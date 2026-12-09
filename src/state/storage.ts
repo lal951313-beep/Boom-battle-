@@ -1,11 +1,22 @@
 import { DEFAULT_FRIENDS } from '../data/catalog';
-import { FriendProfile, PlayerSaveData } from '../types/game';
+import { FriendProfile, GameSettings, PlayerSaveData } from '../types/game';
 
 const STORAGE_KEY = 'ilha_royale_save_v1';
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  adsSensitivity: 1.0,
+  cameraSensitivity: 1.0,
+  buildSensitivity: 1.0,
+  graphicsQuality: 'high',
+  musicVolume: 0.7,
+  sfxVolume: 0.85,
+  voiceVolume: 0.85,
+};
 
 export function createInitialSave(): PlayerSaveData {
   return {
     playerName: 'Player123',
+    isDev: false,
     bcoins: 1250,
     xp: 650,
     hasPremiumPass: false,
@@ -53,6 +64,7 @@ export function createInitialSave(): PlayerSaveData {
       loopback: false,
       sensitivity: 0.08,
     },
+    settings: { ...DEFAULT_SETTINGS },
   };
 }
 
@@ -76,10 +88,17 @@ export function loadSaveData(): PlayerSaveData {
           }))
         : base.friends;
 
+    const isDev = Boolean(parsed.isDev);
+
     return {
       ...base,
       ...parsed,
-      playerName: parsed.playerName && parsed.playerName !== 'Paulo_BR' ? parsed.playerName : base.playerName,
+      isDev,
+      playerName: isDev
+        ? 'Paulo_BOOM'
+        : parsed.playerName && parsed.playerName !== 'Paulo_BR'
+          ? parsed.playerName
+          : base.playerName,
       ownedCosmetics: Array.from(new Set([...base.ownedCosmetics, ...(parsed.ownedCosmetics ?? [])])),
       goldBoomDrops: parsed.goldBoomDrops ?? [],
       chestsOpened: parsed.chestsOpened ?? 0,
@@ -92,6 +111,7 @@ export function loadSaveData(): PlayerSaveData {
       friends,
       stats: { ...base.stats, ...(parsed.stats ?? {}) },
       voiceSettings: { ...base.voiceSettings, ...(parsed.voiceSettings ?? {}) },
+      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
       questProgress: { ...(parsed.questProgress ?? {}) },
       completedQuests: parsed.completedQuests ?? [],
       claimedFreeTiers: parsed.claimedFreeTiers ?? [],

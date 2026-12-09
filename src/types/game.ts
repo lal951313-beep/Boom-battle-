@@ -2,13 +2,25 @@ export type GameMode = 'solo' | 'duo' | 'trio' | 'squad';
 
 export type BuildRule = 'build' | 'no_build';
 
-export type LobbyTab = 'play' | 'news' | 'battlepass' | 'locker' | 'shop' | 'friends';
+export type LobbyTab = 'play' | 'news' | 'battlepass' | 'locker' | 'shop' | 'friends' | 'settings';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
 export type MaterialType = 'wood' | 'stone' | 'metal';
 
 export type BuildPieceType = 'wall' | 'floor' | 'ramp' | 'roof';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
+
+export interface GameSettings {
+  adsSensitivity: number;
+  cameraSensitivity: number;
+  buildSensitivity: number;
+  graphicsQuality: GraphicsQuality;
+  musicVolume: number;
+  sfxVolume: number;
+  voiceVolume: number;
+}
 
 export type WeaponCategory =
   | 'ar'
@@ -17,6 +29,7 @@ export type WeaponCategory =
   | 'sniper'
   | 'launcher'
   | 'pistol'
+  | 'melee'
   | 'heal'
   | 'ammo'
   | 'material';
@@ -107,7 +120,10 @@ export interface CosmeticItem {
   skinTone?: string;
   hasGlasses?: boolean;
   hasFreckles?: boolean;
+  hasBeard?: boolean;
   isDefaultVariant?: boolean;
+  portraitUrl?: string;
+  portraitCropIndex?: number;
   emoteAnim?: EmoteAnimType;
   isGoldBoomOnly?: boolean;
   isBritishTheme?: boolean;
@@ -334,6 +350,11 @@ export interface MatchHudState {
   pickupNotice: { label: string; rarity: Rarity; at: number } | null;
   statusBanner: string | null;
   bossHud: BossHudInfo | null;
+  royaltyBossHud?: BossHudInfo | null;
+  lastPickupSlot?: number | null;
+  lastPickupAt?: number;
+  isDev?: boolean;
+  playerName?: string;
   // Vehicle state
   inVehicle: boolean;
   vehicleName: string | null;
@@ -364,6 +385,7 @@ export interface MatchSummary {
 
 export interface PlayerSaveData {
   playerName: string;
+  isDev?: boolean;
   bcoins: number;
   xp: number;
   hasPremiumPass: boolean;
@@ -398,4 +420,5 @@ export interface PlayerSaveData {
     loopback: boolean;
     sensitivity: number;
   };
+  settings: GameSettings;
 }

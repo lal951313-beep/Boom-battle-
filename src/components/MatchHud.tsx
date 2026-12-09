@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Car,
   Crosshair,
+  Crown,
   Footprints,
   Hammer,
   Heart,
@@ -31,7 +32,9 @@ import { VoiceStatus } from '../audio/voiceChat';
 import { RARITY_COLORS, WEAPONS } from '../data/catalog';
 import {
   BuildPieceType,
+  CosmeticItem,
   DamagePopup,
+  EmoteAnimType,
   MatchHudState,
   MatchSummary,
   MaterialType,
@@ -81,6 +84,10 @@ interface MatchHudProps {
   onHonkVehicle: () => void;
   onToggleHeadlights: () => void;
   onCycleTimeOfDay: () => void;
+  emoteWheelOpen?: boolean;
+  unlockedEmotes?: CosmeticItem[];
+  onCloseEmoteWheel?: () => void;
+  onSelectEmote?: (anim: EmoteAnimType) => void;
 }
 
 const CALLOUTS = [
@@ -144,6 +151,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   onHonkVehicle,
   onToggleHeadlights,
   onCycleTimeOfDay,
+  emoteWheelOpen = false,
+  unlockedEmotes = [],
+  onCloseEmoteWheel,
+  onSelectEmote,
 }) => {
   const now = performance.now();
   const showHitmarker = now - hud.hitMarkerAt < 180;
@@ -224,7 +235,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   return (
     <div className="fixed inset-0 z-20 pointer-events-none select-none overflow-hidden touch-none">
       {/* Full-Screen Touch Look Surface behind HUD controls */}
-      {!mapOpen && !voiceWheelOpen && hud.phase !== 'ended' && (
+      {!mapOpen && !voiceWheelOpen && !emoteWheelOpen && hud.phase !== 'ended' && (
         <div
           onPointerDown={handleLookDown}
           onPointerMove={handleLookMove}
@@ -364,7 +375,13 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               {voiceStatus.active ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
             </div>
             <div className="min-w-0">
-              <div className="font-display font-black italic text-xs text-white truncate">VOCÊ</div>
+              <div
+                className={`font-display font-black italic text-xs truncate ${
+                  hud.isDev ? 'text-[#FFE600]' : 'text-white'
+                }`}
+              >
+                {hud.isDev ? `👑 ${hud.playerName || 'Paulo_BOOM'} [DEV]` : (hud.playerName || 'VOCÊ')}
+              </div>
               <div className="text-[10px] font-bold text-[#00E5FF] truncate">
                 {voiceStatus.speaking ? 'NO AR' : 'ESQUADRÃO'}
               </div>
@@ -551,6 +568,33 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               </div>
               <div className="skew-x-6 text-[9px] font-display font-black mt-0.5 text-center text-[#00D4FF]">
                 {hud.bossHud.active ? 'EM COMBATE!' : 'PASSIVO — ATIRE PARA DESAFIAR'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {hud.royaltyBossHud && (
+          <div className="w-[240px] sm:w-[330px] p-0.5 bg-gradient-to-r from-[#DC2626] via-[#FACC15] to-[#DC2626] -skew-x-6 shadow-[3px_3px_0_#090D16] mt-0.5">
+            <div className="bg-[#090D16] px-2.5 py-1.5">
+              <div className="skew-x-6 flex items-center justify-between gap-2 text-[10px] sm:text-xs font-display font-black">
+                <div className="flex items-center gap-1.5 text-[#FACC15] truncate">
+                  <Crown className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{hud.royaltyBossHud.name}</span>
+                </div>
+                <span className="font-mono-num text-white shrink-0">
+                  {hud.royaltyBossHud.hp} / {hud.royaltyBossHud.maxHp} HP · {hud.royaltyBossHud.distance}m
+                </span>
+              </div>
+              <div className="skew-x-6 w-full h-2 bg-slate-900 border border-[#FACC15]/40 mt-1 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#DC2626] via-[#F59E0B] to-[#FACC15] transition-all duration-150"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (hud.royaltyBossHud.hp / Math.max(1, hud.royaltyBossHud.maxHp)) * 100))}%`,
+                  }}
+                />
+              </div>
+              <div className="skew-x-6 text-[9px] font-display font-black mt-0.5 text-center text-[#FACC15]">
+                {hud.royaltyBossHud.active ? 'CASTELO REAL · EM COMBATE!' : 'CASTELO REAL · CHEFÃO AGUARDANDO'}
               </div>
             </div>
           </div>
@@ -937,7 +981,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   <button
                     onClick={onTouchEmote}
                     className="w-11 h-11 comic-plate-sm bg-[#161F33] text-[#FFE600] flex items-center justify-center cursor-pointer active:scale-95"
-                    title="Emote"
+                    title="Roda de Emotes [B]"
                   >
                     <Sparkles className="w-4 h-4" />
                   </button>
@@ -1116,60 +1160,114 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             </div>
           </div>
 
-          {/* Tappable Arcade Weapon Hotbar with Custom SVG Silhouettes */}
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => onSelectSlot(-1)}
-              className={`w-12 h-11 sm:w-13 sm:h-12 -skew-x-6 comic-plate-sm flex items-center justify-center cursor-pointer ${
-                !hud.buildMode && hud.activeSlot === -1
-                  ? 'bg-[#FFE600] text-[#090D16] -translate-y-1'
-                  : 'bg-[#161F33] text-white'
-              }`}
-            >
-              <WeaponSilhouette
-                kind="pickaxe"
-                color={!hud.buildMode && hud.activeSlot === -1 ? '#090D16' : '#00E5FF'}
-                className="w-7 h-7 skew-x-6"
-              />
-            </button>
-
+          {/* 5 Large Spaced Inventory Slots (20px gap) + Pickaxe [F] */}
+          <div className="flex items-end gap-[20px]">
             {hud.inventory.map((slot, idx) => {
               const spec = slot ? WEAPONS[slot.specId] : null;
-              const active = !hud.buildMode && hud.activeSlot === idx;
+              const isPickaxeFallback = idx === 4 && !spec;
+              const active =
+                !hud.buildMode &&
+                (hud.activeSlot === idx || (isPickaxeFallback && hud.activeSlot === -1));
               const r = spec ? RARITY_COLORS[spec.rarity] : null;
+              const justPicked =
+                hud.lastPickupSlot === idx && now - (hud.lastPickupAt ?? 0) < 900;
+              const slotFallbackNames = [
+                'Arma Principal',
+                'Arma Secundária',
+                'Cura',
+                'Escudo',
+                'Material / Picareta',
+              ];
+              const totalMats = hud.materials.wood + hud.materials.stone + hud.materials.metal;
+
               return (
-                <button
-                  key={idx}
-                  onClick={() => onSelectSlot(idx)}
-                  className={`w-13 h-11 sm:w-16 sm:h-12 -skew-x-6 comic-plate-sm px-1.5 py-1 flex flex-col justify-between text-left cursor-pointer transition-transform ${
-                    active ? 'bg-[#FFE600] text-[#090D16] -translate-y-1' : 'bg-[#161F33] text-white'
-                  }`}
-                  style={{
-                    borderBottomColor: r ? r.hex : '#090D16',
-                    borderBottomWidth: r ? '4px' : '2px',
-                  }}
-                >
-                  <div className="skew-x-6 flex items-center justify-between text-[9px] font-mono-num font-black w-full">
-                    <span className={active ? 'text-[#090D16]' : 'text-slate-400'}>{idx + 1}</span>
-                    {slot && spec && (
-                      <span>{spec.isHeal ? `x${slot.count}` : slot.ammoInMag}</span>
-                    )}
-                  </div>
-                  <div className="skew-x-6 flex items-center justify-center h-6">
-                    {spec ? (
-                      <WeaponSilhouette
-                        kind={spec.category}
-                        specId={spec.id}
-                        color={active ? '#090D16' : r?.hex ?? '#FFFFFF'}
-                        className="w-9 h-5"
-                      />
-                    ) : (
-                      <span className="text-[10px] text-slate-600">—</span>
-                    )}
-                  </div>
-                </button>
+                <div key={idx} className="flex flex-col items-center gap-1">
+                  <button
+                    onClick={() => onSelectSlot(isPickaxeFallback ? -1 : idx)}
+                    className={`w-16 h-16 sm:w-20 sm:h-20 rounded-md border-[3px] px-1.5 py-1 flex flex-col justify-between text-left cursor-pointer transition-all duration-200 shadow-[3px_3px_0_#090D16] ${
+                      active
+                        ? 'bg-[#FFE600] text-[#090D16] -translate-y-1.5 border-white'
+                        : 'bg-[#161F33]/95 text-white border-[#090D16] hover:border-[#00E5FF]'
+                    } ${justPicked ? 'scale-110 ring-2 ring-[#2EE56B] -translate-y-2' : ''}`}
+                    style={{
+                      borderBottomColor: r ? r.hex : active ? '#FFFFFF' : '#090D16',
+                      borderBottomWidth: r ? '5px' : '3px',
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-mono-num font-black w-full">
+                      <span className={active ? 'text-[#090D16]' : 'text-[#00E5FF]'}>
+                        {isPickaxeFallback ? 'F/5' : idx + 1}
+                      </span>
+                      {slot && spec ? (
+                        <span
+                          className={`px-1 rounded text-[9px] ${
+                            active ? 'bg-[#090D16] text-[#FFE600]' : 'bg-[#090D16]/85 text-[#FFE600]'
+                          }`}
+                        >
+                          {spec.isHeal
+                            ? `x${slot.count} (+${spec.healShield || spec.healHp})`
+                            : spec.category === 'melee'
+                              ? '∞'
+                              : `${slot.ammoInMag}`}
+                        </span>
+                      ) : isPickaxeFallback ? (
+                        <span className="px-1 rounded text-[9px] bg-[#090D16]/85 text-[#2EE56B]">
+                          {totalMats}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center justify-center flex-1 w-full">
+                      {spec ? (
+                        <WeaponSilhouette
+                          kind={spec.category}
+                          specId={spec.id}
+                          color={active ? '#090D16' : r?.hex ?? '#FFFFFF'}
+                          className="w-12 h-8 drop-shadow-[0_2px_2px_rgba(0,0,0,0.65)]"
+                        />
+                      ) : isPickaxeFallback ? (
+                        <WeaponSilhouette
+                          kind="pickaxe"
+                          color={active ? '#090D16' : '#00E5FF'}
+                          className="w-11 h-8 drop-shadow-[0_2px_2px_rgba(0,0,0,0.65)]"
+                        />
+                      ) : (
+                        <span className="text-xs font-display font-bold text-slate-500">VAZIO</span>
+                      )}
+                    </div>
+                  </button>
+                  <span
+                    className="max-w-[78px] sm:max-w-[92px] truncate px-1.5 py-0.5 bg-[#090D16]/90 border border-white/15 rounded text-[9px] sm:text-[10px] font-display font-black text-center"
+                    style={{ color: r ? r.hex : active ? '#FFE600' : '#E2E8F0' }}
+                  >
+                    {spec ? spec.name : slotFallbackNames[idx]}
+                  </span>
+                </div>
               );
             })}
+
+            {hud.inventory[4] !== null && (
+              <div className="flex flex-col items-center gap-1">
+                <button
+                  onClick={() => onSelectSlot(-1)}
+                  className={`w-14 h-16 sm:w-16 sm:h-20 rounded-md border-[3px] flex items-center justify-center cursor-pointer shadow-[3px_3px_0_#090D16] ${
+                    !hud.buildMode && hud.activeSlot === -1
+                      ? 'bg-[#FFE600] text-[#090D16] -translate-y-1.5 border-white'
+                      : 'bg-[#161F33]/95 text-white border-[#090D16]'
+                  }`}
+                  title="Picareta [F]"
+                >
+                  <WeaponSilhouette
+                    kind="pickaxe"
+                    color={!hud.buildMode && hud.activeSlot === -1 ? '#090D16' : '#00E5FF'}
+                    className="w-9 h-8"
+                  />
+                </button>
+                <span className="px-1.5 py-0.5 bg-[#090D16]/90 border border-white/15 rounded text-[9px] font-display font-black text-[#00E5FF]">
+                  Picareta [F]
+                </span>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1214,6 +1312,68 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Circular Radial Emote Wheel [B] (Up to 8 unlocked emotes) */}
+      {emoteWheelOpen && (
+        <div
+          onClick={() => onCloseEmoteWheel?.()}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#090D16]/75 pointer-events-auto p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-[310px] h-[310px] sm:w-[370px] sm:h-[370px] flex items-center justify-center"
+          >
+            {/* Outer radial wheel plate */}
+            <div className="absolute inset-4 rounded-full bg-[#161F33]/95 border-[4px] border-[#FFE600] shadow-[0_0_40px_rgba(0,229,255,0.28)]" />
+            <div className="absolute inset-12 rounded-full border-2 border-dashed border-[#00E5FF]/40 pointer-events-none" />
+
+            {/* Central hub */}
+            <div className="relative z-20 w-28 h-28 rounded-full bg-[#090D16] border-[3px] border-[#00E5FF] flex flex-col items-center justify-center text-center p-2 shadow-[4px_4px_0_#090D16]">
+              <Sparkles className="w-5 h-5 text-[#FFE600] mb-0.5" />
+              <span className="font-display text-[11px] font-black text-white leading-tight">
+                RODA DE EMOTES
+              </span>
+              <button
+                onClick={() => onCloseEmoteWheel?.()}
+                className="mt-1.5 px-2.5 py-0.5 bg-[#FF3366] text-white font-display text-[10px] font-black border border-[#090D16] cursor-pointer"
+              >
+                FECHAR [B]
+              </button>
+            </div>
+
+            {/* Up to 8 radial slots */}
+            {unlockedEmotes.slice(0, 8).map((em, idx, arr) => {
+              const total = Math.max(1, arr.length);
+              const angle = (idx / total) * Math.PI * 2 - Math.PI / 2;
+              const radiusPct = 39;
+              const leftPct = 50 + Math.cos(angle) * radiusPct;
+              const topPct = 50 + Math.sin(angle) * radiusPct;
+              const rColor = RARITY_COLORS[em.rarity];
+
+              return (
+                <button
+                  key={em.id}
+                  onClick={() => {
+                    onSelectEmote?.(em.emoteAnim ?? 'dance');
+                    onCloseEmoteWheel?.();
+                  }}
+                  style={{
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
+                    borderColor: rColor.hex,
+                  }}
+                  className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-20 sm:w-24 px-2 py-2 bg-[#090D16] hover:bg-[#FFE600] hover:text-[#090D16] text-white border-[3px] shadow-[3px_3px_0_#090D16] flex flex-col items-center justify-center text-center cursor-pointer transition-transform hover:scale-105"
+                >
+                  <Sparkles className="w-4 h-4 mb-0.5 text-[#FFE600]" />
+                  <span className="font-display text-[10px] sm:text-[11px] font-black leading-tight line-clamp-2">
+                    {em.name}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

@@ -24,12 +24,14 @@ export interface CharacterRig {
   rightCalfPivot: THREE.Group;
   pickaxeGroup: THREE.Group;
   weaponGroup: THREE.Group;
+  swordGroup?: THREE.Group;
   gliderGroup: THREE.Group;
   backBlingGroup: THREE.Group;
   hairLocks: Array<{ mesh: THREE.Object3D; baseRotX: number; baseRotZ: number; phase: number }>;
   setHandGrip: (leftGrip: number, rightGrip: number) => void;
   setExpression: (expr: FacialExpression) => void;
   setWeaponWrap: (wrapId: string) => void;
+  blink: (amt: number) => void;
   allyRing?: THREE.Mesh;
   auraRing?: THREE.Mesh;
   rainbowMaterials?: THREE.MeshStandardMaterial[];
@@ -209,10 +211,57 @@ function ensureSharedCharGeos() {
     sharedBeltGeo = new THREE.LatheGeometry(pts, 16);
     sharedBeltGeo.scale(1.12, 1, 0.76);
   }
-  if (!sharedUpperArmGeo) sharedUpperArmGeo = createSculptedLimb(0.088, 0.082, 0.068, 0.31);
-  if (!sharedForearmGeo) sharedForearmGeo = createSculptedLimb(0.072, 0.066, 0.052, 0.28);
-  if (!sharedThighGeo) sharedThighGeo = createSculptedLimb(0.125, 0.115, 0.092, 0.44);
-  if (!sharedCalfGeo) sharedCalfGeo = createSculptedLimb(0.095, 0.102, 0.072, 0.42);
+  if (!sharedUpperArmGeo) {
+    // Sculpted bicep/tricep upper arm profile
+    const pts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.066, 0.02),
+      new THREE.Vector2(0.088, 0.11),
+      new THREE.Vector2(0.095, 0.18),
+      new THREE.Vector2(0.084, 0.28),
+      new THREE.Vector2(0, 0.31),
+    ];
+    sharedUpperArmGeo = new THREE.LatheGeometry(pts, 14);
+    sharedUpperArmGeo.translate(0, -0.31, 0);
+  }
+  if (!sharedForearmGeo) {
+    const pts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.048, 0.02),
+      new THREE.Vector2(0.062, 0.12),
+      new THREE.Vector2(0.075, 0.21),
+      new THREE.Vector2(0.068, 0.27),
+      new THREE.Vector2(0, 0.28),
+    ];
+    sharedForearmGeo = new THREE.LatheGeometry(pts, 14);
+    sharedForearmGeo.translate(0, -0.28, 0);
+  }
+  if (!sharedThighGeo) {
+    // Sculpted quadriceps + hamstring contour
+    const pts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.09, 0.03),
+      new THREE.Vector2(0.118, 0.18),
+      new THREE.Vector2(0.132, 0.31),
+      new THREE.Vector2(0.124, 0.42),
+      new THREE.Vector2(0, 0.44),
+    ];
+    sharedThighGeo = new THREE.LatheGeometry(pts, 14);
+    sharedThighGeo.translate(0, -0.44, 0);
+  }
+  if (!sharedCalfGeo) {
+    // Sculpted gastrocnemius calf + ankle taper
+    const pts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.065, 0.03),
+      new THREE.Vector2(0.082, 0.14),
+      new THREE.Vector2(0.108, 0.26),
+      new THREE.Vector2(0.094, 0.40),
+      new THREE.Vector2(0, 0.42),
+    ];
+    sharedCalfGeo = new THREE.LatheGeometry(pts, 14);
+    sharedCalfGeo.translate(0, -0.42, 0);
+  }
   if (!sharedShoeUpperGeo) sharedShoeUpperGeo = createShoeProfileGeometry(0.11, 0);
   if (!sharedShoeSoleGeo) sharedShoeSoleGeo = createShoeProfileGeometry(0.042, 0.012);
   if (!sharedPocketGeo) sharedPocketGeo = createPocketGeometry();
@@ -962,76 +1011,84 @@ export function createBackBlingModel(backBlingId: string): THREE.Group {
 
   const metal = createMetalPBR(4);
   if (backBlingId === 'back_raio_red_lock') {
-    // GOLD BOOM EXCLUSIVE: Mochila Raio Red Lock (Crimson Lightning + Bat Wings + Aura!)
-    const corePlate = createStylizedMesh(new THREE.OctahedronGeometry(0.18, 0), '#18181B', {
-      roughness: 0.25,
-      metalness: 0.85,
-      outline: true,
-    });
-    corePlate.scale.set(1.1, 1.35, 0.45);
-    group.add(corePlate);
+    // GOLD BOOM EXCLUSIVE: Mochila Raio Red Lock (3D Red Lightning Bolt + Black Outline + Yellow "Red Lock" Emblem)
+    const boltShape = new THREE.Shape();
+    boltShape.moveTo(0.14, 0.42);
+    boltShape.lineTo(-0.18, 0.08);
+    boltShape.lineTo(-0.02, 0.08);
+    boltShape.lineTo(-0.22, -0.14);
+    boltShape.lineTo(-0.05, -0.14);
+    boltShape.lineTo(-0.18, -0.44);
+    boltShape.lineTo(0.22, -0.02);
+    boltShape.lineTo(0.05, -0.02);
+    boltShape.lineTo(0.24, 0.18);
+    boltShape.lineTo(0.06, 0.18);
+    boltShape.closePath();
 
-    // Sculpted Crimson Bat/Demon Wings
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0.08);
-    wingShape.lineTo(0.46, 0.34);
-    wingShape.lineTo(0.56, 0.04);
-    wingShape.lineTo(0.38, -0.08);
-    wingShape.lineTo(0.42, -0.26);
-    wingShape.lineTo(0.18, -0.14);
-    wingShape.lineTo(0.02, -0.22);
-    wingShape.closePath();
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
-      depth: 0.03,
+    const blackBorderGeo = new THREE.ExtrudeGeometry(boltShape, {
+      depth: 0.055,
       bevelEnabled: true,
-      bevelThickness: 0.01,
-      bevelSize: 0.01,
+      bevelThickness: 0.015,
+      bevelSize: 0.028,
       bevelSegments: 2,
     });
-    for (const s of [-1, 1]) {
-      const wing = createStylizedMesh(wingGeo, '#991B1B', {
-        roughness: 0.22,
-        metalness: 0.55,
-        emissive: '#DC2626',
-        emissiveIntensity: 0.42,
-        outline: true,
-      });
-      wing.scale.x = s;
-      wing.position.set(s * 0.08, 0.04, -0.02);
-      wing.rotation.y = s * -0.32;
-      group.add(wing);
-    }
+    const blackBorder = createStylizedMesh(blackBorderGeo, '#0A0A0A', {
+      roughness: 0.35,
+      metalness: 0.25,
+    });
+    blackBorder.position.set(0, 0, -0.02);
+    group.add(blackBorder);
 
-    // Center Jagged Red/Pink Lightning Crest
-    const boltShape = new THREE.Shape();
-    boltShape.moveTo(0.03, 0.28);
-    boltShape.lineTo(0.14, 0.04);
-    boltShape.lineTo(0.04, 0.04);
-    boltShape.lineTo(0.11, -0.28);
-    boltShape.lineTo(-0.12, 0.02);
-    boltShape.lineTo(-0.01, 0.02);
-    boltShape.closePath();
-    const boltGeo = new THREE.ExtrudeGeometry(boltShape, {
-      depth: 0.045,
+    const redBoltGeo = new THREE.ExtrudeGeometry(boltShape, {
+      depth: 0.075,
       bevelEnabled: true,
-      bevelThickness: 0.01,
-      bevelSize: 0.01,
+      bevelThickness: 0.014,
+      bevelSize: 0.012,
+      bevelSegments: 2,
     });
-    const bolt = createStylizedMesh(boltGeo, '#FF2E88', {
-      emissive: '#EF4444',
-      emissiveIntensity: 1.35,
-      roughness: 0.12,
-      metalness: 0.65,
+    const redBolt = createStylizedMesh(redBoltGeo, '#EF4444', {
+      emissive: '#DC2626',
+      emissiveIntensity: 0.55,
+      roughness: 0.18,
+      metalness: 0.35,
+      clearcoat: 0.75,
     });
-    bolt.position.set(0, 0, -0.08);
-    group.add(bolt);
+    redBolt.position.set(0, 0, -0.045);
+    group.add(redBolt);
 
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.28, 0.022, 8, 24),
-      createStylizedMaterial('#DC2626', { emissive: '#FF2E88', emissiveIntensity: 1.1, rimStrength: 0 })
-    );
-    halo.position.z = -0.07;
-    group.add(halo);
+    // Canvas-textured "Red Lock" Yellow Electric Badge on Center
+    const textCanvas = document.createElement('canvas');
+    textCanvas.width = 256;
+    textCanvas.height = 160;
+    const tCtx = textCanvas.getContext('2d');
+    if (tCtx) {
+      tCtx.clearRect(0, 0, 256, 160);
+      tCtx.font = '900 italic 60px "Bricolage Grotesque", sans-serif';
+      tCtx.textAlign = 'center';
+      tCtx.textBaseline = 'middle';
+      tCtx.lineWidth = 8;
+      tCtx.strokeStyle = '#7F1D1D';
+      tCtx.strokeText('Red', 128, 52);
+      tCtx.strokeText('Lock', 128, 108);
+      tCtx.fillStyle = '#FACC15';
+      tCtx.fillText('Red', 128, 52);
+      tCtx.fillText('Lock', 128, 108);
+    }
+    const textTex = new THREE.CanvasTexture(textCanvas);
+    textTex.colorSpace = THREE.SRGBColorSpace;
+    const emblemMat = new THREE.MeshBasicMaterial({
+      map: textTex,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const emblemFront = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), emblemMat);
+    emblemFront.position.set(0, 0.0, -0.11);
+    emblemFront.rotation.y = Math.PI;
+    const emblemBack = emblemFront.clone();
+    emblemBack.position.set(0, 0.0, 0.05);
+    emblemBack.rotation.y = 0;
+    group.add(emblemFront, emblemBack);
     return group;
   }
 
@@ -1312,6 +1369,39 @@ export function createLootModel(specId: string, colorHex = '#00D4FF'): THREE.Gro
     return g;
   }
 
+  if (specId === 'sword_rei_mitica') {
+    const hilt = createStylizedMesh(new THREE.CylinderGeometry(0.035, 0.04, 0.28, 10), '#1E293B', {
+      roughness: 0.35,
+      outline: true,
+    });
+    hilt.position.y = 0.18;
+    const guard = createStylizedMesh(new THREE.BoxGeometry(0.42, 0.06, 0.09), '#FFD400', {
+      metalness: 0.94,
+      roughness: 0.14,
+      emissive: '#FACC15',
+      emissiveIntensity: 0.45,
+      outline: true,
+    });
+    guard.position.y = 0.32;
+    const blade = createStylizedMesh(new THREE.BoxGeometry(0.11, 1.05, 0.045), '#FFFBEB', {
+      metalness: 0.9,
+      roughness: 0.1,
+      emissive: '#FDE047',
+      emissiveIntensity: 0.9,
+      outline: true,
+    });
+    blade.position.y = 0.85;
+    const tip = createStylizedMesh(new THREE.ConeGeometry(0.075, 0.22, 4), '#FFD400', {
+      emissive: '#FACC15',
+      emissiveIntensity: 1.0,
+    });
+    tip.rotation.y = Math.PI / 4;
+    tip.position.y = 1.48;
+    g.add(hilt, guard, blade, tip);
+    g.rotation.z = -0.35;
+    return g;
+  }
+
   // Rifles / AR-67 / SMG / Sniper 3D Weapon Model
   const isAR67 = specId === 'ar_67';
   const isSniper = specId.startsWith('sniper');
@@ -1349,6 +1439,34 @@ export function createLootModel(specId: string, colorHex = '#00D4FF'): THREE.Gro
     roughness: 0.45,
   });
   stock.position.set(0, 0.26, isSniper ? -0.46 : -0.36);
+
+  if (isAR67) {
+    const c67 = document.createElement('canvas');
+    c67.width = 128;
+    c67.height = 64;
+    const ctx67 = c67.getContext('2d');
+    if (ctx67) {
+      ctx67.fillStyle = '#0F172A';
+      ctx67.fillRect(0, 0, 128, 64);
+      ctx67.strokeStyle = '#FFD400';
+      ctx67.lineWidth = 4;
+      ctx67.strokeRect(2, 2, 124, 60);
+      ctx67.fillStyle = '#FFD400';
+      ctx67.font = '900 44px sans-serif';
+      ctx67.textAlign = 'center';
+      ctx67.textBaseline = 'middle';
+      ctx67.fillText('67', 64, 34);
+    }
+    const tex67 = new THREE.CanvasTexture(c67);
+    tex67.colorSpace = THREE.SRGBColorSpace;
+    const plateMat67 = new THREE.MeshBasicMaterial({ map: tex67 });
+    for (const sx of [-0.058, 0.058]) {
+      const p67 = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.09), plateMat67);
+      p67.position.set(sx, 0.29, -0.04);
+      p67.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      g.add(p67);
+    }
+  }
 
   g.add(receiver, barrel, mag, scope, stock);
   return g;
@@ -1645,6 +1763,10 @@ export function createCartoonCharacter(
   const isBritish = Boolean(skin.isBritishTheme);
   const isKing = resolvedId === 'skin_rei_britanico';
   const isJoreu = resolvedId === 'skin_joreu_dourado';
+  const isDefault = Boolean(skin.isDefaultVariant);
+  const isVolcanoGuardian = resolvedId === 'skin_brit_guardiao';
+  const isArcher = resolvedId === 'skin_brit_arqueiro';
+  const isSentinel = resolvedId === 'skin_brit_sentinela';
   const isRobot = resolvedId === 'skin_shop_robo_tx3000';
   const isAstro = resolvedId === 'skin_shop_astronauta_neon';
   const rainbowMaterials: THREE.MeshStandardMaterial[] = [];
@@ -1652,12 +1774,14 @@ export function createCartoonCharacter(
   const jacketColor = skin.primaryColor;
   const pantsColor = skin.secondaryColor;
   const accentColor = skin.accentColor;
+  const skinTone = skin.skinTone ?? (isJoreu ? '#5C341E' : '#F4C19D');
+  const torsoBaseColor = isVolcanoGuardian ? skinTone : jacketColor;
 
   // 1. Torso (Sculpted with Defined Pectorals + Fabric Fold Bump or Armor + #0A0A0A Ink Outline)
-  const chestMesh = createStylizedMesh(sharedTorsoGeo!, jacketColor, {
-    roughness: isJoreu || isMidgard ? 0.18 : isBritish || isMagmaKnight || isRobot ? 0.24 : 0.48,
-    metalness: isJoreu || isMidgard || isRobot ? 0.88 : isBritish || isMagmaKnight ? 0.58 : 0.08,
-    bumpMap: isBritish || isMagmaKnight || isMidgard ? metalPBR.bumpMap : fabricBump,
+  const chestMesh = createStylizedMesh(sharedTorsoGeo!, torsoBaseColor, {
+    roughness: isJoreu || isMidgard ? 0.14 : isBritish || isMagmaKnight || isRobot ? 0.24 : 0.48,
+    metalness: isJoreu ? 0.92 : isMidgard || isRobot ? 0.88 : isBritish && !isVolcanoGuardian ? 0.58 : 0.06,
+    bumpMap: isBritish && !isVolcanoGuardian ? metalPBR.bumpMap : fabricBump,
     bumpScale: isBritish ? 0.025 : 0.04,
     outline: true,
     outlineScale: 1.035,
@@ -1666,22 +1790,64 @@ export function createCartoonCharacter(
   bodyGroup.add(chestMesh);
 
   for (const s of [-1, 1]) {
-    const pec = createStylizedMesh(new THREE.SphereGeometry(0.088, 10, 8), jacketColor, {
-      roughness: isBritish || isMagmaKnight ? 0.25 : 0.48,
-      metalness: isJoreu || isMidgard ? 0.88 : isBritish ? 0.55 : 0.06,
+    const pec = createStylizedMesh(new THREE.SphereGeometry(0.092, 12, 10), torsoBaseColor, {
+      roughness: isJoreu ? 0.16 : isBritish && !isVolcanoGuardian ? 0.25 : 0.48,
+      metalness: isJoreu ? 0.92 : isMidgard ? 0.88 : isBritish && !isVolcanoGuardian ? 0.55 : 0.05,
       bumpMap: fabricBump,
       bumpScale: 0.025,
     });
-    pec.scale.set(1.1, 0.82, 0.52);
-    pec.position.set(s * 0.092, 1.46, 0.165);
+    pec.scale.set(1.14, 0.84, 0.56);
+    pec.position.set(s * 0.094, 1.46, 0.168);
     bodyGroup.add(pec);
   }
 
-  if (isBritish || isMagmaKnight || resolvedId === 'skin_shop_samurai_dourado' || resolvedId === 'skin_shop_viking_gelo') {
-    const plate = createStylizedMesh(sharedBreastplateGeo!, isKing ? '#FFFFFF' : isMidgard ? '#E2E8F0' : jacketColor, {
-      roughness: 0.16,
-      metalness: isMidgard ? 0.92 : 0.78,
-      clearcoat: 0.65,
+  // Sculpted 6-Pack Ab Muscles + Trapezius & Neck Anatomy
+  for (let row = 0; row < 3; row++) {
+    for (const side of [-1, 1]) {
+      const abPad = createStylizedMesh(new THREE.SphereGeometry(0.044, 8, 8), torsoBaseColor, {
+        roughness: isBritish && !isVolcanoGuardian ? 0.26 : 0.5,
+        metalness: isJoreu ? 0.9 : isBritish && !isVolcanoGuardian ? 0.65 : 0.05,
+        bumpMap: fabricBump,
+      });
+      abPad.scale.set(1.05, 0.72, 0.48);
+      abPad.position.set(side * 0.048, 1.32 - row * 0.088, 0.178 - row * 0.008);
+      bodyGroup.add(abPad);
+    }
+  }
+  const neck = createStylizedMesh(new THREE.CylinderGeometry(0.062, 0.078, 0.16, 12), skinTone, {
+    roughness: 0.46,
+    metalness: 0.02,
+  });
+  neck.position.set(0, 1.72, 0.01);
+  bodyGroup.add(neck);
+  for (const s of [-1, 1]) {
+    const trap = createStylizedMesh(new THREE.CapsuleGeometry(0.056, 0.14, 5, 8), torsoBaseColor, {
+      roughness: 0.45,
+      metalness: isJoreu ? 0.9 : isBritish && !isVolcanoGuardian ? 0.55 : 0.06,
+    });
+    trap.position.set(s * 0.125, 1.66, -0.02);
+    trap.rotation.z = s * 0.92;
+    bodyGroup.add(trap);
+  }
+
+  if (isVolcanoGuardian) {
+    // Glowing magma chest tattoos/fissures over bare muscular torso!
+    for (let i = 0; i < 3; i++) {
+      const glowScar = createStylizedMesh(
+        new THREE.TorusGeometry(0.14 - i * 0.02, 0.012, 5, 10, Math.PI * 0.62),
+        '#FF6B00',
+        { emissive: '#FF4500', emissiveIntensity: 1.4, roughness: 0.2 }
+      );
+      glowScar.position.set(0, 1.44 - i * 0.11, 0.15);
+      glowScar.rotation.x = 0.22;
+      bodyGroup.add(glowScar);
+    }
+  } else if (isBritish || isMagmaKnight || resolvedId === 'skin_shop_samurai_dourado' || resolvedId === 'skin_shop_viking_gelo') {
+    const plateCol = isArcher ? '#14532D' : isSentinel ? '#334155' : isKing ? '#FFFFFF' : isMidgard ? '#E2E8F0' : jacketColor;
+    const plate = createStylizedMesh(sharedBreastplateGeo!, plateCol, {
+      roughness: isArcher || isSentinel ? 0.45 : 0.16,
+      metalness: isMidgard ? 0.94 : isArcher ? 0.2 : 0.78,
+      clearcoat: isMidgard ? 0.9 : 0.65,
       bumpMap: metalPBR.bumpMap,
       bumpScale: 0.02,
       outline: true,
@@ -1699,29 +1865,65 @@ export function createCartoonCharacter(
     crest.scale.set(1, 1.25, 0.45);
     crest.position.set(0, 1.44, 0.22);
     bodyGroup.add(crest);
-  } else if (isJoreu) {
-    for (const s of [-1, 1]) {
-      const ragShape = new THREE.Shape();
-      ragShape.moveTo(-0.11, 0);
-      ragShape.lineTo(0.11, 0);
-      ragShape.lineTo(0.14, -0.34);
-      ragShape.lineTo(0.03, -0.24);
-      ragShape.lineTo(-0.04, -0.38);
-      ragShape.lineTo(-0.13, -0.26);
-      ragShape.closePath();
-      const ragGeo = new THREE.ExtrudeGeometry(ragShape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.005 });
-      const rag = createStylizedMesh(ragGeo, '#FFD400', {
-        roughness: 0.22,
-        metalness: 0.88,
-        bumpMap: fabricBump,
-        bumpScale: 0.04,
+
+    if (isArcher) {
+      // Quiver + belt pouches for Arqueiro Real
+      const quiver = createStylizedMesh(new THREE.CylinderGeometry(0.06, 0.05, 0.48, 8), '#78350F', {
+        roughness: 0.65,
         outline: true,
       });
-      rag.position.set(s * 0.11, 1.0, s === -1 ? -0.17 : 0.16);
-      rag.rotation.x = s === -1 ? 0.2 : -0.14;
-      bodyGroup.add(rag);
+      quiver.position.set(0.18, 1.04, 0.02);
+      quiver.rotation.z = -0.25;
+      bodyGroup.add(quiver);
+      for (const px of [-0.14, 0.12]) {
+        const pouch = createStylizedMesh(sharedPocketGeo!, '#78350F', { roughness: 0.6 });
+        pouch.position.set(px, 0.98, 0.2);
+        bodyGroup.add(pouch);
+      }
+    } else if (isSentinel) {
+      // Glowing cyan potion vials on belt
+      for (const vx of [-0.14, 0.14]) {
+        const vial = createStylizedMesh(new THREE.CapsuleGeometry(0.022, 0.06, 4, 6), '#00D4FF', {
+          emissive: '#0284C7',
+          emissiveIntensity: 1.0,
+        });
+        vial.position.set(vx, 0.99, 0.21);
+        bodyGroup.add(vial);
+      }
     }
-  } else {
+  } else if (isJoreu) {
+    // Tailored 24K Gold Suit Blazer Lapels + Gold Necktie + Heavy Gold Chain!
+    for (const s of [-1, 1]) {
+      const lapel = createStylizedMesh(new THREE.BoxGeometry(0.06, 0.34, 0.03), '#FEF08A', {
+        roughness: 0.12,
+        metalness: 0.95,
+        clearcoat: 0.9,
+      });
+      lapel.position.set(s * 0.065, 1.48, 0.205);
+      lapel.rotation.z = s * 0.24;
+      bodyGroup.add(lapel);
+    }
+    const tie = createStylizedMesh(new THREE.ConeGeometry(0.042, 0.36, 4), '#FFD400', {
+      roughness: 0.1,
+      metalness: 0.96,
+      emissive: '#CA8A04',
+      emissiveIntensity: 0.25,
+      outline: true,
+    });
+    tie.rotation.z = Math.PI;
+    tie.scale.set(1, 1, 0.45);
+    tie.position.set(0, 1.42, 0.22);
+    const goldChain = createStylizedMesh(new THREE.TorusGeometry(0.115, 0.015, 8, 16, Math.PI * 1.15), '#FFE600', {
+      roughness: 0.08,
+      metalness: 0.98,
+      emissive: '#FACC15',
+      emissiveIntensity: 0.35,
+    });
+    goldChain.rotation.x = Math.PI * 0.62;
+    goldChain.rotation.z = Math.PI * 0.92;
+    goldChain.position.set(0, 1.63, 0.07);
+    bodyGroup.add(tie, goldChain);
+  } else if (!isDefault) {
     const zipper = createStylizedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.64, 6), '#E2E8F0', {
       metalness: 0.85,
       roughness: 0.2,
@@ -1809,11 +2011,15 @@ export function createCartoonCharacter(
     bodyGroup.add(backAxe);
   }
 
-  const collar = createStylizedMesh(sharedCollarGeo!, isBoomer ? '#0E7490' : pantsColor, {
-    roughness: 0.45,
-    metalness: isBritish ? 0.5 : 0.1,
-    outline: true,
-  });
+  const collar = createStylizedMesh(
+    sharedCollarGeo!,
+    isDefault ? '#CBD5E1' : isBoomer ? '#0E7490' : isVolcanoGuardian ? skinTone : pantsColor,
+    {
+      roughness: 0.45,
+      metalness: isBritish && !isVolcanoGuardian ? 0.5 : 0.08,
+      outline: !isDefault,
+    }
+  );
   collar.rotation.x = Math.PI / 2;
   collar.rotation.z = Math.PI * 0.26;
   collar.position.set(0, 1.66, -0.01);
@@ -1832,34 +2038,16 @@ export function createCartoonCharacter(
     }
   }
 
-  if (isMidgard) {
-    // 6-Stripe Animated Rainbow Cape!
-    const rainbowCols = ['#FF2E88', '#F97316', '#FACC15', '#22C55E', '#00D4FF', '#A855F7'];
-    rainbowCols.forEach((rc, idx) => {
-      const strip = createStylizedMesh(new THREE.BoxGeometry(0.105, 1.16, 0.03), rc, {
-        emissive: rc,
-        emissiveIntensity: 0.55,
-        roughness: 0.25,
-        metalness: 0.35,
-      });
-      strip.position.set((idx - 2.5) * 0.105, 1.06, -0.25);
-      strip.rotation.x = 0.16;
-      rainbowMaterials.push(strip.material as THREE.MeshStandardMaterial);
-      bodyGroup.add(strip);
-    });
-    const furCollar = createStylizedMesh(new THREE.TorusGeometry(0.22, 0.052, 8, 16, Math.PI * 1.15), '#E2E8F0', {
-      roughness: 0.72,
-    });
-    furCollar.rotation.x = Math.PI / 2;
-    furCollar.rotation.z = Math.PI * 0.92;
-    furCollar.position.set(0, 1.66, -0.1);
-    bodyGroup.add(furCollar);
-  } else if (
-    isTowerLord ||
-    isKing ||
-    resolvedId === 'skin_brit_cavaleiro' ||
-    resolvedId === 'skin_brit_paladino' ||
-    resolvedId === 'skin_brit_sentinela'
+  // Midgärd explicitly has NO cape and NO sword on base skin!
+  if (
+    !isMidgard &&
+    (isTowerLord ||
+      isKing ||
+      isArcher ||
+      resolvedId === 'skin_brit_cavaleiro' ||
+      resolvedId === 'skin_brit_paladino' ||
+      resolvedId === 'skin_brit_sentinela' ||
+      isVolcanoGuardian)
   ) {
     const capeShape = new THREE.Shape();
     capeShape.moveTo(-0.24, 0);
@@ -1870,9 +2058,13 @@ export function createCartoonCharacter(
     const capeGeo = new THREE.ExtrudeGeometry(capeShape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.01 });
     const capeCol = isTowerLord
       ? '#FFFFFF'
-      : resolvedId === 'skin_brit_sentinela'
-        ? '#F8FAFC'
-        : '#991B1B';
+      : isArcher
+        ? '#14532D'
+        : isVolcanoGuardian
+          ? '#1F2937'
+          : resolvedId === 'skin_brit_sentinela'
+            ? '#F8FAFC'
+            : '#991B1B';
     const cape = createStylizedMesh(capeGeo, capeCol, {
       map: isTowerLord ? createBrickTexture(4) : null,
       bumpMap: fabricBump,
@@ -1901,39 +2093,39 @@ export function createCartoonCharacter(
     }
   }
 
-  // Leather Belt + Metallic Buckle
-  const belt = createStylizedMesh(sharedBeltGeo!, isJoreu ? '#8B5A2B' : '#0A0A0A', {
-    roughness: 0.35,
-    clearcoat: 0.45,
-  });
-  belt.position.y = 0.94;
-  const buckle = createStylizedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 8), accentColor, {
-    roughness: 0.2,
-    metalness: 0.88,
-  });
-  buckle.rotation.x = Math.PI / 2;
-  buckle.position.set(0, 0.99, 0.185);
-  bodyGroup.add(belt, buckle);
+  // Leather Belt + Metallic Buckle (skipped on plain Default t-shirt/cargo waist)
+  if (!isDefault) {
+    const belt = createStylizedMesh(sharedBeltGeo!, isJoreu ? '#D97706' : '#0A0A0A', {
+      roughness: 0.35,
+      metalness: isJoreu ? 0.88 : 0.15,
+      clearcoat: 0.45,
+    });
+    belt.position.y = 0.94;
+    const buckle = createStylizedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 8), accentColor, {
+      roughness: 0.2,
+      metalness: 0.88,
+    });
+    buckle.rotation.x = Math.PI / 2;
+    buckle.position.set(0, 0.99, 0.185);
+    bodyGroup.add(belt, buckle);
+  }
 
-  // 2. Sculpted Humanoid Head (1:7.5) + Ears + Nose w/ 2 Nostrils + Eyelashes + 5 Expressions + 12 Hair Styles
+  // 2. Sculpted Humanoid Head (1:7.5) + Ears + Nose w/ 2 Nostrils + Eyelashes + Eyelid Blinking + 5 Expressions + 12 Hair Styles
   const headGroup = new THREE.Group();
   headGroup.position.y = 1.92;
   bodyGroup.add(headGroup);
 
-  const skinTone = isJoreu ? '#FFD400' : skin.skinTone ?? '#F4C19D';
   const headMesh = createStylizedMesh(sharedHeadGeo!, skinTone, {
-    roughness: isJoreu ? 0.18 : 0.48,
-    metalness: isJoreu ? 0.88 : 0.02,
-    clearcoat: isJoreu ? 0.8 : 0,
+    roughness: 0.46,
+    metalness: 0.02,
     outline: true,
     outlineScale: 1.04,
   });
   headGroup.add(headMesh);
 
   for (const s of [-1, 1]) {
-    const ear = createStylizedMesh(new THREE.SphereGeometry(0.034, 8, 8), isJoreu ? '#EAB308' : skinTone, {
-      roughness: isJoreu ? 0.2 : 0.52,
-      metalness: isJoreu ? 0.85 : 0,
+    const ear = createStylizedMesh(new THREE.SphereGeometry(0.034, 8, 8), skinTone, {
+      roughness: 0.5,
       outline: true,
     });
     ear.scale.set(0.48, 1.25, 0.75);
@@ -1942,9 +2134,8 @@ export function createCartoonCharacter(
   }
 
   // Sculpted 3D Nose + 2 Distinct Nostrils
-  const nose = createStylizedMesh(new THREE.ConeGeometry(0.021, 0.052, 6), isJoreu ? '#EAB308' : skinTone, {
-    roughness: isJoreu ? 0.2 : 0.5,
-    metalness: isJoreu ? 0.85 : 0,
+  const nose = createStylizedMesh(new THREE.ConeGeometry(0.021, 0.052, 6), skinTone, {
+    roughness: 0.48,
   });
   nose.rotation.x = Math.PI * 0.38;
   nose.position.set(0, -0.012, 0.165);
@@ -2006,28 +2197,22 @@ export function createCartoonCharacter(
   mouthOpen.position.set(0, -0.070, 0.151);
 
   if (isJoreu) {
-    // JORÉU DOURADO keeps his iconic 3-missing-teeth grin + scruffy beard!
+    // JORÉU DOURADO beaming white smile + golden sculpted beard!
     const mouthCavity = new THREE.Mesh(
-      new THREE.SphereGeometry(0.054, 12, 10),
+      new THREE.SphereGeometry(0.052, 12, 10),
       createStylizedMaterial('#3B0712', { roughness: 0.7, rimStrength: 0 })
     );
     mouthCavity.scale.set(1.25, 0.55, 0.38);
     mouthCavity.position.set(0, -0.068, 0.145);
     headGroup.add(mouthCavity);
 
-    const toothMat = createStylizedMaterial('#FEF9C3', { roughness: 0.2, rimStrength: 0 });
-    [-0.042, -0.028, 0.008, 0.040].forEach((tx) => {
-      const tooth = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.01, 4, 6), toothMat);
-      tooth.position.set(tx, -0.054, 0.162);
-      headGroup.add(tooth);
-    });
-    const beardMat = createStylizedMaterial('#573B1A', { roughness: 0.88, rimStrength: 0.1 });
-    for (let b = -3; b <= 3; b++) {
-      const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.032 + (b === 0 ? 0.01 : 0), 0), beardMat);
-      tuft.scale.set(0.95, 1.15, 0.7);
-      tuft.position.set(b * 0.024, -0.105 + Math.abs(b) * 0.014, 0.135 - Math.abs(b) * 0.012);
-      headGroup.add(tuft);
-    }
+    const teethRow = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.012, 0.068, 4, 8),
+      createStylizedMaterial('#FFFFFF', { roughness: 0.15, rimStrength: 0 })
+    );
+    teethRow.rotation.z = Math.PI / 2;
+    teethRow.position.set(0, -0.064, 0.16);
+    headGroup.add(teethRow);
   } else {
     headGroup.add(mouthNeutral, mouthSmile, mouthAngry, mouthOpen);
     mouthNeutral.visible = false;
@@ -2035,18 +2220,18 @@ export function createCartoonCharacter(
     mouthOpen.visible = false;
   }
 
-  // Glossy Stylized Eyes + Eyelashes + Expressive 3D Eyebrows
+  // Glossy Stylized Eyes + Eyelashes + Eyelid Blink Pivots + Expressive 3D Eyebrows
   const scleraMat = createStylizedMaterial('#FFFFFF', { roughness: 0.12, rimStrength: 0 });
   const irisMat = createStylizedMaterial(
-    isJoreu ? '#FEF08A' : isMidgard ? '#38BDF8' : isBoomer ? '#00D4FF' : isBritish ? '#2563EB' : accentColor,
+    isJoreu ? '#FEF08A' : isMidgard ? '#38BDF8' : isBoomer ? '#00D4FF' : resolvedId === 'default_ruiva' ? '#16A34A' : isBritish ? '#2563EB' : accentColor,
     {
       roughness: 0.1,
       rimStrength: 0,
-      emissive: isMidgard ? '#38BDF8' : '#000000',
-      emissiveIntensity: isMidgard ? 1.4 : 0,
+      emissive: isMidgard ? '#38BDF8' : isJoreu ? '#FACC15' : '#000000',
+      emissiveIntensity: isMidgard ? 1.4 : isJoreu ? 0.9 : 0,
     }
   );
-  const pupilMat = createStylizedMaterial(isMidgard ? '#E0F2FE' : '#0A0A0A', { roughness: 0.08, rimStrength: 0 });
+  const pupilMat = createStylizedMaterial(isMidgard ? '#E0F2FE' : isJoreu ? '#FEF9C3' : '#0A0A0A', { roughness: 0.08, rimStrength: 0 });
   const glintMat = createStylizedMaterial('#FFFFFF', {
     emissive: '#FFFFFF',
     emissiveIntensity: 1.0,
@@ -2055,7 +2240,7 @@ export function createCartoonCharacter(
   const hairCol =
     skin.hairColor ??
     (isJoreu
-      ? '#78350F'
+      ? '#FACC15'
       : isBoomer
         ? '#18181B'
         : isKing || isMidgard
@@ -2063,11 +2248,13 @@ export function createCartoonCharacter(
           : isTowerLord
             ? '#78350F'
             : resolvedId === 'skin_brit_rainha'
-              ? '#FFD400'
+              ? '#18181B'
               : '#27272A');
   const browMat = createStylizedMaterial(hairCol, { roughness: 0.45, rimStrength: 0 });
   const lashMat = createStylizedMaterial('#0A0A0A', { roughness: 0.35, rimStrength: 0 });
+  const lidMat = createStylizedMaterial(skinTone, { roughness: 0.46, rimStrength: 0.08 });
   const browMeshes: THREE.Mesh[] = [];
+  const eyelidPivots: THREE.Group[] = [];
 
   for (const s of [-1, 1]) {
     const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), scleraMat);
@@ -2088,12 +2275,37 @@ export function createCartoonCharacter(
     lash.rotation.z = 0.44;
     lash.position.set(s * 0.055, 0.036, 0.152);
 
+    const eyelidPivot = new THREE.Group();
+    eyelidPivot.position.set(s * 0.056, 0.025, 0.144);
+    const lidGeo = new THREE.SphereGeometry(0.0385, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.54);
+    const lidMesh = new THREE.Mesh(lidGeo, lidMat);
+    lidMesh.scale.set(1.06, 1.22, 0.56);
+    eyelidPivot.add(lidMesh);
+    eyelidPivot.rotation.x = -0.92; // Open by default
+    eyelidPivots.push(eyelidPivot);
+
     const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.044, 4, 6), browMat);
     brow.rotation.z = Math.PI / 2 + s * -0.12;
     brow.position.set(s * 0.056, 0.074, 0.152);
     browMeshes.push(brow);
 
-    headGroup.add(sclera, iris, pupil, glint, lash, brow);
+    headGroup.add(sclera, iris, pupil, glint, lash, eyelidPivot, brow);
+  }
+
+  // Sculpted Facial Beard / Stubble when skin.hasBeard is set
+  if (skin.hasBeard) {
+    const beardMat = createStylizedMaterial(hairCol, { roughness: 0.65, rimStrength: 0.12 });
+    const jawTufts = isDefault && resolvedId === 'default_boomer_jonesy' ? 3 : 5;
+    for (let b = -jawTufts; b <= jawTufts; b++) {
+      const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.026 + (b === 0 ? 0.008 : 0), 0), beardMat);
+      tuft.scale.set(0.9, 1.05, 0.6);
+      tuft.position.set(b * 0.02, -0.105 + Math.abs(b) * 0.011, 0.132 - Math.abs(b) * 0.012);
+      headGroup.add(tuft);
+    }
+    const stache = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.052, 4, 6), beardMat);
+    stache.rotation.z = Math.PI / 2;
+    stache.position.set(0, -0.046, 0.156);
+    headGroup.add(stache);
   }
 
   if (skin.hasGlasses) {
@@ -2183,7 +2395,7 @@ export function createCartoonCharacter(
     const helm = createStylizedMesh(
       new THREE.SphereGeometry(0.194, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.65),
       helmCol,
-      { roughness: 0.16, metalness: 0.88, bumpMap: metalPBR.bumpMap, outline: true }
+      { roughness: 0.14, metalness: 0.92, clearcoat: 0.85, bumpMap: metalPBR.bumpMap, outline: true }
     );
     helm.scale.set(0.95, 1.12, 1.06);
     helm.rotation.x = -0.22;
@@ -2197,12 +2409,11 @@ export function createCartoonCharacter(
       ]);
       const horn = createStylizedMesh(
         new THREE.TubeGeometry(hornCurve, 10, 0.034, 8, false),
-        isMidgard ? '#FACC15' : '#E0F2FE',
+        isMidgard ? '#F1F5F9' : '#E0F2FE',
         {
-          metalness: isMidgard ? 0.92 : 0.4,
-          roughness: 0.18,
-          emissive: isMidgard ? '#CA8A04' : '#38BDF8',
-          emissiveIntensity: 0.35,
+          metalness: isMidgard ? 0.94 : 0.4,
+          roughness: 0.14,
+          clearcoat: 0.9,
           outline: true,
         }
       );
@@ -2292,28 +2503,8 @@ export function createCartoonCharacter(
     mask.position.set(0, -0.02, 0.03);
     headGroup.add(hood, mask);
   } else if (isJoreu) {
-    addHairByStyle(headGroup, 'spiky', '#573B1A', '#A16207', hairLocks, 0.85);
-    const brimGeo = new THREE.CylinderGeometry(0.24, 0.26, 0.025, 14);
-    const bPos = brimGeo.attributes.position;
-    for (let i = 0; i < bPos.count; i++) {
-      const bx = bPos.getX(i);
-      const bz = bPos.getZ(i);
-      bPos.setY(i, bPos.getY(i) + Math.sin(bx * 18 + bz * 12) * 0.024);
-    }
-    brimGeo.computeVertexNormals();
-    const hatBrim = createStylizedMesh(brimGeo, '#CA8A04', { roughness: 0.32, metalness: 0.82, outline: true });
-    hatBrim.position.set(0.01, 0.145, -0.01);
-    hatBrim.rotation.set(-0.18, 0.2, 0.12);
-
-    const hatCrown = createStylizedMesh(new THREE.CylinderGeometry(0.11, 0.155, 0.16, 12), '#FFD400', {
-      roughness: 0.25,
-      metalness: 0.88,
-      outline: true,
-    });
-    hatCrown.scale.set(1.0, 0.9, 1.1);
-    hatCrown.position.set(0.01, 0.22, -0.02);
-    hatCrown.rotation.set(-0.22, 0.15, 0.14);
-    headGroup.add(hatBrim, hatCrown);
+    // Rich golden afro curls matching Joréu Dourado portrait (no hobo hat!)
+    addHairByStyle(headGroup, 'cacheado', '#FACC15', '#FEF08A', hairLocks, 1.18);
   } else if (isBritish && skin.headStyle === 'helmet') {
     const helm = createStylizedMesh(
       new THREE.SphereGeometry(0.192, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.68),
@@ -2424,55 +2615,65 @@ export function createCartoonCharacter(
     });
     calfPivot.add(calf);
 
-    const pocketOffsets: Array<[number, number, number, number]> = [
-      [side * 0.115, -0.22, 0.02, side * Math.PI / 2],
-      [side * 0.015, -0.18, 0.105, 0],
-    ];
-    pocketOffsets.forEach(([px, py, pz, ry]) => {
-      const p = createStylizedMesh(
+    if (!isDefault) {
+      const pocketOffsets: Array<[number, number, number, number]> = [
+        [side * 0.115, -0.22, 0.02, side * Math.PI / 2],
+        [side * 0.015, -0.18, 0.105, 0],
+      ];
+      pocketOffsets.forEach(([px, py, pz, ry]) => {
+        const p = createStylizedMesh(
+          sharedPocketGeo!,
+          isBoomer ? '#166534' : isBritish ? accentColor : jacketColor,
+          { roughness: 0.5, metalness: isBritish ? 0.65 : 0.05 }
+        );
+        p.position.set(px, py, pz);
+        p.rotation.y = ry;
+        leg.add(p);
+      });
+
+      const lowerPocket = createStylizedMesh(
         sharedPocketGeo!,
         isBoomer ? '#166534' : isBritish ? accentColor : jacketColor,
         { roughness: 0.5, metalness: isBritish ? 0.65 : 0.05 }
       );
-      p.position.set(px, py, pz);
-      p.rotation.y = ry;
-      leg.add(p);
-    });
-
-    const lowerPocket = createStylizedMesh(
-      sharedPocketGeo!,
-      isBoomer ? '#166534' : isBritish ? accentColor : jacketColor,
-      { roughness: 0.5, metalness: isBritish ? 0.65 : 0.05 }
-    );
-    lowerPocket.position.set(side * 0.095, -0.13, 0.01);
-    lowerPocket.rotation.y = (side * Math.PI) / 2;
-    calfPivot.add(lowerPocket);
+      lowerPocket.position.set(side * 0.095, -0.13, 0.01);
+      lowerPocket.rotation.y = (side * Math.PI) / 2;
+      calfPivot.add(lowerPocket);
+    } else {
+      // Single clean cargo side pocket on upper thigh for all 4 Defaults
+      const cargoPocket = createStylizedMesh(sharedPocketGeo!, '#334155', { roughness: 0.6 });
+      cargoPocket.position.set(side * 0.11, -0.22, 0.01);
+      cargoPocket.rotation.y = (side * Math.PI) / 2;
+      leg.add(cargoPocket);
+    }
 
     const shoeGroup = new THREE.Group();
     shoeGroup.position.set(0, -0.41, 0.04);
     const shoeUpper = createStylizedMesh(
       sharedShoeUpperGeo!,
-      resolvedId === 'default_lina'
-        ? '#FF2E88'
+      isDefault
+        ? '#F8FAFC'
         : isMagmaKnight
           ? '#18181B'
           : isJoreu
-            ? '#A16207'
+            ? '#FACC15'
             : '#FFFFFF',
-      { roughness: 0.28, metalness: isBritish || isJoreu ? 0.55 : 0.1, outline: true, outlineScale: 1.05 }
+      { roughness: isJoreu ? 0.14 : 0.28, metalness: isBritish || isJoreu ? 0.85 : 0.08, outline: true, outlineScale: 1.05 }
     );
     const shoeSole = createStylizedMesh(
       sharedShoeSoleGeo!,
-      isMagmaKnight ? '#F97316' : isBritish ? '#334155' : '#0A0A0A',
-      { roughness: 0.65 }
+      isDefault ? '#FFFFFF' : isMagmaKnight ? '#F97316' : isBritish ? '#334155' : '#0A0A0A',
+      { roughness: 0.55 }
     );
     shoeSole.position.y = -0.055;
     shoeGroup.add(shoeUpper, shoeSole);
 
     for (let l = 0; l < 3; l++) {
-      const lace = createStylizedMesh(new THREE.CapsuleGeometry(0.008, 0.06, 4, 6), accentColor, {
-        roughness: 0.4,
-      });
+      const lace = createStylizedMesh(
+        new THREE.CapsuleGeometry(0.008, 0.06, 4, 6),
+        isDefault ? '#FFFFFF' : accentColor,
+        { roughness: 0.4 }
+      );
       lace.rotation.z = Math.PI / 2;
       lace.position.set(0, 0.04 - l * 0.012, 0.025 + l * 0.032);
       shoeGroup.add(lace);
@@ -2494,10 +2695,10 @@ export function createCartoonCharacter(
     if ((isBoomer && side === -1) || isMagmaKnight || isBritish) {
       const shoulderPad = createStylizedMesh(
         sharedShoulderGeo!,
-        isBoomer ? accentColor : isKing ? '#FFD400' : jacketColor,
+        isBoomer ? accentColor : isVolcanoGuardian ? '#3F3F46' : isKing ? '#FFD400' : jacketColor,
         {
-          roughness: 0.22,
-          metalness: isBritish || isMagmaKnight ? 0.72 : 0.35,
+          roughness: isVolcanoGuardian ? 0.82 : 0.22,
+          metalness: isVolcanoGuardian ? 0.15 : isBritish || isMagmaKnight ? 0.72 : 0.35,
           bumpMap: metalPBR.bumpMap,
           bumpScale: 0.015,
           outline: true,
@@ -2508,9 +2709,9 @@ export function createCartoonCharacter(
       arm.add(shoulderPad);
     }
 
-    const upperArm = createStylizedMesh(sharedUpperArmGeo!, jacketColor, {
-      roughness: isBritish ? 0.3 : 0.46,
-      metalness: isBritish || isJoreu ? 0.55 : 0.06,
+    const upperArm = createStylizedMesh(sharedUpperArmGeo!, isVolcanoGuardian ? skinTone : jacketColor, {
+      roughness: isBritish && !isVolcanoGuardian ? 0.3 : isJoreu ? 0.16 : 0.46,
+      metalness: isJoreu ? 0.92 : isBritish && !isVolcanoGuardian ? 0.55 : 0.05,
       bumpMap: fabricBump,
       bumpScale: 0.025,
       outline: true,
@@ -2520,35 +2721,50 @@ export function createCartoonCharacter(
     const forearmPivot = new THREE.Group();
     forearmPivot.position.y = -0.30;
 
-    const elbowJoint = createStylizedMesh(new THREE.SphereGeometry(0.062, 8, 8), jacketColor, {
-      roughness: 0.46,
-    });
+    const elbowJoint = createStylizedMesh(
+      new THREE.SphereGeometry(0.062, 8, 8),
+      isDefault || isVolcanoGuardian ? skinTone : jacketColor,
+      { roughness: 0.46, metalness: isJoreu ? 0.9 : 0.05 }
+    );
     forearmPivot.add(elbowJoint);
 
-    const cuff = createStylizedMesh(new THREE.TorusGeometry(0.068, 0.018, 6, 12), isBoomer ? '#0E7490' : accentColor, {
-      roughness: 0.4,
-      metalness: isBritish ? 0.75 : 0.2,
-    });
-    cuff.rotation.x = Math.PI / 2;
-    forearmPivot.add(cuff);
+    if (!isDefault && !isVolcanoGuardian) {
+      const cuff = createStylizedMesh(
+        new THREE.TorusGeometry(0.068, 0.018, 6, 12),
+        isBoomer ? '#0E7490' : isJoreu ? '#FEF08A' : accentColor,
+        { roughness: 0.4, metalness: isBritish || isJoreu ? 0.82 : 0.2 }
+      );
+      cuff.rotation.x = Math.PI / 2;
+      forearmPivot.add(cuff);
+    }
 
     const forearm = createStylizedMesh(
       sharedForearmGeo!,
-      isBritish ? jacketColor : skinTone,
+      (isBritish && !isVolcanoGuardian) || isJoreu ? jacketColor : skinTone,
       {
-        roughness: isBritish || isJoreu ? 0.25 : 0.55,
-        metalness: isBritish || isJoreu ? 0.65 : 0.02,
+        roughness: isJoreu ? 0.16 : isBritish && !isVolcanoGuardian ? 0.25 : 0.55,
+        metalness: isJoreu ? 0.92 : isBritish && !isVolcanoGuardian ? 0.65 : 0.02,
         outline: true,
         outlineScale: 1.05,
       }
     );
     forearmPivot.add(forearm);
 
+    // Subtle forearm vein/tendon anatomical ridge on exposed forearms
+    if ((!isBritish || isVolcanoGuardian) && !isJoreu) {
+      const veinRidge = createStylizedMesh(new THREE.CapsuleGeometry(0.008, 0.15, 4, 6), skinTone, {
+        roughness: 0.45,
+      });
+      veinRidge.position.set(side * 0.016, -0.14, 0.052);
+      veinRidge.rotation.z = side * 0.12;
+      forearmPivot.add(veinRidge);
+    }
+
     const handRig = createFiveFingerHand(
       side,
       skinTone,
-      isBritish ? pantsColor : isJoreu ? '#CA8A04' : '#0A0A0A',
-      isJoreu
+      isBritish && !isVolcanoGuardian ? pantsColor : skinTone,
+      false
     );
     handRig.group.position.set(0, -0.29, 0.01);
     forearmPivot.add(handRig.group);
@@ -2654,24 +2870,67 @@ export function createCartoonCharacter(
 
   // Subtle Ground Contact Shadow Disc
   const contactShadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 16),
-    new THREE.MeshBasicMaterial({ color: '#0A0A0A', transparent: true, opacity: 0.24, depthWrite: false })
+    new THREE.CircleGeometry(0.48, 18),
+    new THREE.MeshBasicMaterial({ color: '#0A0A0A', transparent: true, opacity: 0.34, depthWrite: false })
   );
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.02;
   root.add(contactShadow);
 
+  // Espada Mítica do Rei attached to hand (visible when sword_rei_mitica equipped)
+  const swordGroup = new THREE.Group();
+  swordGroup.position.set(0, -0.32, 0.12);
+  swordGroup.rotation.x = Math.PI / 2.15;
+  const sHilt = createStylizedMesh(new THREE.CylinderGeometry(0.025, 0.028, 0.24, 8), '#1E293B', { roughness: 0.4 });
+  sHilt.position.y = 0.04;
+  const sGuard = createStylizedMesh(new THREE.BoxGeometry(0.32, 0.048, 0.065), '#FFD400', {
+    metalness: 0.94,
+    roughness: 0.14,
+    emissive: '#FACC15',
+    emissiveIntensity: 0.45,
+    outline: true,
+  });
+  sGuard.position.y = 0.18;
+  const sBlade = createStylizedMesh(new THREE.BoxGeometry(0.088, 0.96, 0.036), '#FFFBEB', {
+    metalness: 0.9,
+    roughness: 0.1,
+    emissive: '#FDE047',
+    emissiveIntensity: 0.85,
+    outline: true,
+  });
+  sBlade.position.y = 0.68;
+  const sTip = createStylizedMesh(new THREE.ConeGeometry(0.062, 0.18, 4), '#FFD400', {
+    emissive: '#FACC15',
+    emissiveIntensity: 0.95,
+  });
+  sTip.rotation.y = Math.PI / 4;
+  sTip.position.y = 1.24;
+  swordGroup.add(sHilt, sGuard, sBlade, sTip);
+  swordGroup.visible = false;
+  rightArmBuilt.forearmPivot.add(swordGroup);
+
+  // Enable real shadows across all sculpted meshes
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj !== contactShadow) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+
   let auraRing: THREE.Mesh | undefined;
-  if (isJoreu || isMidgard) {
+  if (isJoreu || isMidgard || isKing) {
     const auraGeo = new THREE.TorusGeometry(0.70, 0.045, 8, 28);
     auraGeo.rotateX(Math.PI / 2);
-    const auraMat = createStylizedMaterial(isMidgard ? '#38BDF8' : '#FFD400', {
-      emissive: isMidgard ? '#FF2E88' : '#FEF08A',
-      emissiveIntensity: 1.4,
-      transparent: true,
-      opacity: 0.78,
-      rimStrength: 0,
-    });
+    const auraMat = createStylizedMaterial(
+      isMidgard ? '#38BDF8' : isKing ? '#FFFFFF' : '#FFD400',
+      {
+        emissive: isMidgard ? '#FF2E88' : isKing ? '#FDE047' : '#FEF08A',
+        emissiveIntensity: 1.4,
+        transparent: true,
+        opacity: 0.78,
+        rimStrength: 0,
+      }
+    );
     if (isMidgard) rainbowMaterials.push(auraMat);
     auraRing = new THREE.Mesh(auraGeo, auraMat);
     auraRing.position.y = 0.08;
@@ -2724,6 +2983,7 @@ export function createCartoonCharacter(
     rightCalfPivot: rightLegBuilt.calfPivot,
     pickaxeGroup,
     weaponGroup,
+    swordGroup,
     gliderGroup,
     backBlingGroup,
     hairLocks,
@@ -2733,6 +2993,13 @@ export function createCartoonCharacter(
     },
     setExpression,
     setWeaponWrap,
+    blink: (amt: number) => {
+      const clamped = Math.max(0, Math.min(1, amt));
+      const rotX = -0.92 + clamped * 0.98;
+      for (const piv of eyelidPivots) {
+        piv.rotation.x = rotX;
+      }
+    },
     allyRing,
     auraRing,
     rainbowMaterials,
@@ -2781,6 +3048,75 @@ export function createMidgardBossRig(): CharacterRig & { swordGroup: THREE.Group
   rig.rightForearmPivot.add(swordGroup);
 
   return { ...rig, swordGroup };
+}
+
+export function createKingBossRig(): CharacterRig & { swordGroup: THREE.Group } {
+  const rig = createCartoonCharacter('skin_rei_britanico', 'pick_brit_espada', 'glider_padrao');
+  rig.root.scale.setScalar(2.22); // 4.0m Rei Britânico Boss!
+  rig.pickaxeGroup.visible = false;
+  rig.weaponGroup.visible = false;
+  if (rig.swordGroup) rig.swordGroup.visible = false;
+
+  // Giant Golden Royal Sword in Right Hand
+  const swordGroup = new THREE.Group();
+  swordGroup.position.set(0, -0.32, 0.14);
+  swordGroup.rotation.x = Math.PI / 2.1;
+
+  const hilt = createStylizedMesh(new THREE.CylinderGeometry(0.035, 0.04, 0.34, 8), '#78350F', { roughness: 0.4 });
+  hilt.position.y = 0.04;
+  const guard = createStylizedMesh(new THREE.BoxGeometry(0.46, 0.07, 0.09), '#FFD400', {
+    metalness: 0.94,
+    roughness: 0.14,
+    emissive: '#CA8A04',
+    emissiveIntensity: 0.5,
+    outline: true,
+  });
+  guard.position.y = 0.20;
+  const blade = createStylizedMesh(new THREE.BoxGeometry(0.12, 1.56, 0.048), '#FFFBEB', {
+    metalness: 0.9,
+    roughness: 0.1,
+    emissive: '#FDE047',
+    emissiveIntensity: 0.95,
+    outline: true,
+  });
+  blade.position.y = 1.0;
+  const tip = createStylizedMesh(new THREE.ConeGeometry(0.085, 0.26, 4), '#FFD400', {
+    emissive: '#FACC15',
+    emissiveIntensity: 1.1,
+  });
+  tip.rotation.y = Math.PI / 4;
+  tip.position.y = 1.88;
+  swordGroup.add(hilt, guard, blade, tip);
+  rig.rightForearmPivot.add(swordGroup);
+
+  // Royal Lion Shield on Left Forearm
+  const shieldGroup = new THREE.Group();
+  shieldGroup.position.set(-0.08, -0.22, 0.12);
+  shieldGroup.rotation.y = -0.35;
+  const shieldPlate = createStylizedMesh(new THREE.CylinderGeometry(0.32, 0.24, 0.06, 10), '#FFFFFF', {
+    metalness: 0.78,
+    roughness: 0.2,
+    outline: true,
+  });
+  shieldPlate.rotation.x = Math.PI / 2;
+  const lionBoss = createStylizedMesh(new THREE.OctahedronGeometry(0.12, 0), '#FFD400', {
+    metalness: 0.94,
+    emissive: '#FACC15',
+    emissiveIntensity: 0.55,
+  });
+  lionBoss.position.z = 0.05;
+  shieldGroup.add(shieldPlate, lionBoss);
+  rig.leftForearmPivot.add(shieldGroup);
+
+  return { ...rig, swordGroup };
+}
+
+export function createRoyalGuardRig(): CharacterRig {
+  const rig = createCartoonCharacter('skin_brit_paladino', 'pick_brit_espada', 'glider_padrao');
+  rig.root.scale.setScalar(1.0);
+  rig.pickaxeGroup.visible = true;
+  rig.weaponGroup.visible = false;
+  return rig;
 }
 
 export function createSilverSoldierRig(): CharacterRig {

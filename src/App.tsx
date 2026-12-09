@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Coins, Mic, MicOff, Newspaper, Sparkles } from 'lucide-react';
+import { Coins, Crown, Lock, Mic, MicOff, Newspaper, Settings, Sparkles } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { voiceChat, VoiceStatus } from './audio/voiceChat';
 import { CosmeticThumbnail } from './components/CosmeticThumbnail';
 import { LobbyOverlays } from './components/LobbyOverlays';
 import { MatchHud } from './components/MatchHud';
-import { BATTLE_PASS_PRICE, BATTLE_PASS_TIERS, getCosmetic, QUESTS } from './data/catalog';
+import {
+  BATTLE_PASS_BUNDLE_PRICE,
+  BATTLE_PASS_PRICE,
+  BATTLE_PASS_TIERS,
+  COSMETICS,
+  getCosmetic,
+  QUESTS,
+} from './data/catalog';
 import { BattleRoyaleEngine } from './engine/BattleRoyaleEngine';
 import { LobbySceneController } from './engine/LobbyScene';
 import { roomSync } from './state/roomSync';
@@ -16,7 +23,9 @@ import {
   BuildRule,
   CosmeticItem,
   DamagePopup,
+  EmoteAnimType,
   GameMode,
+  GameSettings,
   GoldBoomDropEvent,
   LobbyTab,
   MatchHudState,
@@ -46,10 +55,15 @@ export default function App() {
   const [popups, setPopups] = useState<DamagePopup[]>([]);
   const [mapOpen, setMapOpen] = useState(false);
   const [voiceWheelOpen, setVoiceWheelOpen] = useState(false);
+  const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
   const [summary, setSummary] = useState<MatchSummary | null>(null);
   const [goldBoomDrop, setGoldBoomDrop] = useState<GoldBoomDropEvent | null>(null);
   const [midgardCelebration, setMidgardCelebration] = useState(false);
+  const [devModalOpen, setDevModalOpen] = useState(false);
+  const [devCodeInput, setDevCodeInput] = useState('');
+  const [devError, setDevError] = useState<string | null>(null);
 
+  const logoClickRef = useRef<{ count: number; timer: number | null }>({ count: 0, timer: null });
   const lobbyMountRef = useRef<HTMLDivElement | null>(null);
   const lobbyCtrlRef = useRef<LobbySceneController | null>(null);
   const matchMountRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +83,13 @@ export default function App() {
       muted: saveData.voiceSettings.muted,
       loopback: saveData.voiceSettings.loopback,
     });
+    soundEngine.setVolumes({
+      sfx: saveData.settings.sfxVolume,
+      music: saveData.settings.musicVolume,
+    });
+    voiceChat.setVoiceVolume(saveData.settings.voiceVolume);
+    lobbyCtrlRef.current?.setSettings(saveData.settings);
+    engineRef.current?.updateSettings(saveData.settings);
   }, [saveData]);
 
   useEffect(() => {
@@ -147,10 +168,28 @@ export default function App() {
 
   const levelInfo = useMemo(() => getLevelFromXp(saveData.xp), [saveData.xp]);
 
+  const unlockedEmotes = useMemo(() => {
+    const owned = COSMETICS.filter(
+      (c) => c.type === 'emote' && saveData.ownedCosmetics.includes(c.id)
+    );
+    if (owned.length === 0) {
+      return COSMETICS.filter((c) => c.type === 'emote').slice(0, 2);
+    }
+    const equippedIdx = owned.findIndex((c) => c.id === saveData.equippedEmote);
+    if (equippedIdx > 0) {
+      const copy = [...owned];
+      const [eq] = copy.splice(equippedIdx, 1);
+      copy.unshift(eq);
+      return copy.slice(0, 8);
+    }
+    return owned.slice(0, 8);
+  }, [saveData.ownedCosmetics, saveData.equippedEmote]);
+
   useEffect(() => {
     if (screen !== 'lobby' || !lobbyMountRef.current) return;
     const ctrl = new LobbySceneController(lobbyMountRef.current);
     lobbyCtrlRef.current = ctrl;
+    ctrl.setSettings(saveData.settings);
     ctrl.setParty(
       party,
       saveData.equippedPickaxe,
@@ -158,7 +197,8 @@ export default function App() {
       levelInfo.level,
       saveData.hasPremiumPass,
       saveData.equippedBackBling,
-      saveData.equippedWrap
+      saveData.equippedWrap,
+      Boolean(saveData.isDev)
     );
     return () => {
       ctrl.dispose();
@@ -175,7 +215,8 @@ export default function App() {
         levelInfo.level,
         saveData.hasPremiumPass,
         saveData.equippedBackBling,
-        saveData.equippedWrap
+        saveData.equippedWrap,
+        Boolean(saveData.isDev)
       );
       if (activeTab !== 'battlepass') {
         lobbyCtrlRef.current.setBattlePassPreview(false);
@@ -186,6 +227,7 @@ export default function App() {
     activeTab,
     party,
     saveData.playerName,
+    saveData.isDev,
     saveData.equippedSkin,
     saveData.equippedBackBling,
     saveData.equippedPickaxe,
@@ -243,6 +285,7 @@ export default function App() {
     setSummary(null);
     setMapOpen(false);
     setVoiceWheelOpen(false);
+    setEmoteWheelOpen(false);
 
     const engine = new BattleRoyaleEngine(
       matchMountRef.current,
@@ -304,11 +347,13 @@ export default function App() {
         },
         onToggleMap: () => setMapOpen((prev) => !prev),
         onToggleVoiceWheel: () => setVoiceWheelOpen((prev) => !prev),
+        onToggleEmoteWheel: () => setEmoteWheelOpen((prev) => !prev),
         onVoicePttChange: (held) => voiceChat.setPushToTalkHeld(held),
       },
       {
         buildEnabled: buildRule === 'build',
         roomCode: activeRoomRef.current?.code ?? null,
+        settings: saveRef.current.settings,
       }
     );
     engineRef.current = engine;
@@ -323,10 +368,13 @@ export default function App() {
   useEffect(() => {
     if (engineRef.current) {
       engineRef.current.setOverlayPaused(
-        mapOpen || voiceWheelOpen || Boolean(summary) || Boolean(goldBoomDrop)
+        voiceWheelOpen || emoteWheelOpen || Boolean(summary) || Boolean(goldBoomDrop)
       );
     }
-  }, [mapOpen, voiceWheelOpen, summary, goldBoomDrop]);
+    if (mapOpen && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+  }, [mapOpen, voiceWheelOpen, emoteWheelOpen, summary, goldBoomDrop]);
 
   const handleStartMatch = () => {
     soundEngine.unlock();
@@ -387,13 +435,97 @@ export default function App() {
     showToast('Passe de Batalha Premium desbloqueado!');
   };
 
-  const handleAddBCoins = (amount: number) => {
-    soundEngine.playChestOpen();
+  const handleBuyPassBundle50 = () => {
+    if (saveData.hasPremiumPass || saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) return;
+    soundEngine.playVictory();
+    setSaveData((prev) => {
+      let bonusBcoins = 0;
+      const owned = new Set(prev.ownedCosmetics);
+      const claimedFree = new Set(prev.claimedFreeTiers);
+      const claimedPrem = new Set(prev.claimedPremiumTiers);
+
+      for (const tier of BATTLE_PASS_TIERS) {
+        if (tier.tier > 50) continue;
+        if (tier.freeReward && !claimedFree.has(tier.tier)) {
+          claimedFree.add(tier.tier);
+          if (tier.freeReward.kind === 'bcoins') bonusBcoins += tier.freeReward.amount ?? 0;
+          if (tier.freeReward.kind === 'cosmetic' && tier.freeReward.cosmeticId) {
+            owned.add(tier.freeReward.cosmeticId);
+          }
+        }
+        if (!claimedPrem.has(tier.tier)) {
+          claimedPrem.add(tier.tier);
+          if (tier.premiumReward.kind === 'bcoins') bonusBcoins += tier.premiumReward.amount ?? 0;
+          if (tier.premiumReward.kind === 'cosmetic' && tier.premiumReward.cosmeticId) {
+            owned.add(tier.premiumReward.cosmeticId);
+          }
+        }
+      }
+
+      return {
+        ...prev,
+        bcoins: prev.bcoins - BATTLE_PASS_BUNDLE_PRICE + bonusBcoins,
+        xp: Math.max(prev.xp, 50 * 250),
+        hasPremiumPass: true,
+        ownedCosmetics: Array.from(owned),
+        claimedFreeTiers: Array.from(claimedFree),
+        claimedPremiumTiers: Array.from(claimedPrem),
+      };
+    });
+    setPassCelebration(true);
+    window.setTimeout(() => setPassCelebration(false), 3800);
+    showToast('Passe + Nível 50 ativado! Todas as recompensas até o Nível 50 liberadas!');
+  };
+
+  const handleLogoSecretClick = () => {
+    const tracker = logoClickRef.current;
+    tracker.count += 1;
+    if (tracker.timer) window.clearTimeout(tracker.timer);
+    if (tracker.count >= 5) {
+      tracker.count = 0;
+      setDevError(null);
+      setDevCodeInput('');
+      setDevModalOpen(true);
+      return;
+    }
+    tracker.timer = window.setTimeout(() => {
+      tracker.count = 0;
+    }, 2200);
+  };
+
+  const handleActivateDevCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (devCodeInput.trim().toUpperCase() !== 'DEV-PAULO-2026') {
+      setDevError('Código DEV inválido. Acesso negado.');
+      return;
+    }
+    soundEngine.playMidgardUnlock();
+    const allTiers = Array.from({ length: 101 }, (_, i) => i);
+    const goldBoomIds = [
+      'pick_bisteca_dourada',
+      'skin_joreu_dourado',
+      'weapon_ar67_gold',
+      'back_raio_red_lock',
+    ];
     setSaveData((prev) => ({
       ...prev,
-      bcoins: prev.bcoins + amount,
+      isDev: true,
+      playerName: 'Paulo_BOOM',
+      bcoins: 5_000_000_000,
+      xp: 25_000,
+      hasPremiumPass: true,
+      midgardClaimed: true,
+      claimedFreeTiers: allTiers,
+      claimedPremiumTiers: allTiers,
+      ownedCosmetics: Array.from(
+        new Set([...prev.ownedCosmetics, ...COSMETICS.map((c) => c.id), ...goldBoomIds])
+      ),
+      goldBoomDrops: Array.from(new Set([...prev.goldBoomDrops, ...goldBoomIds])),
     }));
-    showToast(`+${amount.toLocaleString('pt-BR')} B-Coins adicionados!`);
+    setDevModalOpen(false);
+    setDevCodeInput('');
+    setDevError(null);
+    showToast('👑 Paulo_BOOM [DEV] ativado permanentemente!');
   };
 
   const handleClaimPassReward = (tierNum: number, track: 'free' | 'premium') => {
@@ -559,7 +691,10 @@ export default function App() {
 
           {/* BOOM BATTLE Top Bar (Dark Blue Brushed Metal + Boom Yellow) */}
           <header className="fixed top-0 inset-x-0 z-30 h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-8 boom-metal-bg border-b-[3px] border-[#FFD400]">
-            <span className="font-display text-base sm:text-xl font-black italic tracking-tight text-[#FFD400] comic-text-stroke whitespace-nowrap shrink-0">
+            <span
+              onClick={handleLogoSecretClick}
+              className="font-display text-base sm:text-xl font-black italic tracking-tight text-[#FFD400] comic-text-stroke whitespace-nowrap shrink-0 select-none"
+            >
               BOOM BATTLE
             </span>
 
@@ -572,6 +707,7 @@ export default function App() {
                   ['locker', 'Vestiário'],
                   ['shop', 'Loja'],
                   ['friends', 'Amigos'],
+                  ['settings', 'Configurações'],
                 ] as Array<[LobbyTab, string]>
               ).map(([tab, label]) => (
                 <button
@@ -588,12 +724,20 @@ export default function App() {
                   }`}
                 >
                   {tab === 'news' && <Newspaper className="w-3.5 h-3.5 skew-x-6" />}
+                  {tab === 'settings' && <Settings className="w-3.5 h-3.5 skew-x-6" />}
                   <span className="skew-x-6 inline-block">{label}</span>
                 </button>
               ))}
             </nav>
 
             <div className="flex items-center gap-2 shrink-0">
+              {saveData.isDev && (
+                <div className="hidden lg:flex items-center gap-1 px-2.5 py-1 -skew-x-6 bg-[#FFD400] border-2 border-[#090D16] text-[11px] font-display font-black text-[#090D16] whitespace-nowrap">
+                  <Crown className="w-3.5 h-3.5 skew-x-6" />
+                  <span className="skew-x-6">{saveData.playerName} [DEV]</span>
+                </div>
+              )}
+
               <button
                 onClick={() =>
                   setSaveData((prev) => ({
@@ -649,7 +793,7 @@ export default function App() {
             onBuyCosmetic={handleBuyCosmetic}
             onEquipCosmetic={handleEquipCosmetic}
             onBuyPremiumPass={handleBuyPremiumPass}
-            onAddBCoins={handleAddBCoins}
+            onBuyPassBundle50={handleBuyPassBundle50}
             onClaimPassReward={handleClaimPassReward}
             onPreviewBattlePassItem={handlePreviewBattlePassItem}
             onAddFriend={handleAddFriend}
@@ -665,7 +809,14 @@ export default function App() {
                 voiceSettings: { ...prev.voiceSettings, ...patch },
               }))
             }
+            onUpdateSettings={(patch: Partial<GameSettings>) =>
+              setSaveData((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, ...patch },
+              }))
+            }
             onUpdatePlayerName={(rawName) => {
+              if (saveRef.current.isDev) return;
               const trimmed = rawName.trim().slice(0, 15);
               if (!trimmed) return;
               soundEngine.playClick();
@@ -715,13 +866,20 @@ export default function App() {
               onTouchRotateBuild={() => engineRef.current?.rotateBuildPiece()}
               onTouchReload={() => engineRef.current?.triggerReload()}
               onTouchInteract={() => engineRef.current?.triggerInteract()}
-              onTouchEmote={() => engineRef.current?.triggerEmote()}
+              onTouchEmote={() => setEmoteWheelOpen((prev) => !prev)}
               onVehicleThrottle={(t) => engineRef.current?.setTouchVehicleThrottle(t)}
               onSetDriftHeld={(held) => engineRef.current?.setDriftHeld(held)}
               onSetReviveHeld={(held) => engineRef.current?.setReviveHeld(held)}
               onHonkVehicle={() => engineRef.current?.honkVehicle()}
               onToggleHeadlights={() => engineRef.current?.toggleHeadlights()}
               onCycleTimeOfDay={() => engineRef.current?.cycleTimeOfDay()}
+              emoteWheelOpen={emoteWheelOpen}
+              unlockedEmotes={unlockedEmotes}
+              onCloseEmoteWheel={() => setEmoteWheelOpen(false)}
+              onSelectEmote={(anim: EmoteAnimType) => {
+                engineRef.current?.triggerEmote(anim);
+                setEmoteWheelOpen(false);
+              }}
             />
           )}
         </>
@@ -861,6 +1019,48 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* SECRET DEV CODE MODAL (5x click on BOOM BATTLE logo) */}
+      {devModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/90 p-4">
+          <form
+            onSubmit={handleActivateDevCode}
+            className="max-w-sm w-full boom-metal-bg comic-plate-lg border-[#FFD400] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
+              <h2 className="font-display text-xl font-black italic text-[#FFE600] flex items-center gap-2">
+                <Lock className="w-5 h-5" />
+                CÓDIGO DEV
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDevModalOpen(false)}
+                className="px-2.5 py-1 bg-[#FF3366] text-white font-display text-xs font-black border-2 border-[#090D16] cursor-pointer"
+              >
+                FECHAR
+              </button>
+            </div>
+            <p className="text-xs text-slate-300">
+              Acesso exclusivo do desenvolvedor. Insira o código privado para autenticar a conta.
+            </p>
+            <input
+              type="password"
+              value={devCodeInput}
+              onChange={(e) => setDevCodeInput(e.target.value)}
+              placeholder="Digite o código DEV..."
+              autoFocus
+              className="w-full px-3 py-2.5 bg-[#090D16] border-2 border-[#FFD400] font-mono-num text-sm text-white placeholder-slate-500 focus:outline-none"
+            />
+            {devError && <p className="text-xs font-bold text-[#FF3366]">{devError}</p>}
+            <button
+              type="submit"
+              className="w-full py-3 min-h-[44px] -skew-x-6 comic-plate boom-btn-cta font-display text-sm font-black cursor-pointer"
+            >
+              <span className="skew-x-6 inline-block">ATIVAR CONTA DEV</span>
+            </button>
+          </form>
         </div>
       )}
 

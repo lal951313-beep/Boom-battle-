@@ -4,6 +4,8 @@ import { MaterialType } from '../types/game';
 import {
   createAnimatedWaterMaterial,
   createBrickPBR,
+  createCrackedStonePBR,
+  createMarblePBR,
   createMetalPBR,
   createMossyStonePBR,
   createSkyDomeRig,
@@ -12,7 +14,7 @@ import {
   createWoodPBR,
   SkyDomeUniforms,
 } from './celMaterials';
-import { BRIDGE_CROSSINGS, distanceToRiver, distanceToRoad, groundHeightAt, ROAD_SEGMENTS, WATER_LEVEL } from './terrain';
+import { BRIDGE_CROSSINGS, distanceToRiver, distanceToRoad, groundHeightAt, MOUNTAIN_PEAKS, ROAD_SEGMENTS, WATER_LEVEL } from './terrain';
 
 export const WATERFALL_CENTER = { x: -640, z: 480 };
 
@@ -110,6 +112,7 @@ export interface WorldBuildResult {
     windmillBlades: THREE.Group[];
     ferrisWheel: THREE.Group | null;
     aerialCrests: THREE.Mesh[];
+    aerialFlags: THREE.Mesh[];
     lavaPool: THREE.Mesh | null;
     clouds: THREE.Group;
     volcanoSmokePuffs: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number }>;
@@ -153,64 +156,187 @@ function addBoxCollider(
   return box;
 }
 
+function createBoomBalloonTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Stripes
+    ctx.fillStyle = '#EAB308';
+    for (let x = 0; x < 512; x += 64) {
+      ctx.fillRect(x, 0, 32, 256);
+    }
+
+    // Center dark boom badge + bold yellow/red BOOM text on both sides
+    for (const cx of [128, 384]) {
+      ctx.fillStyle = '#090D16';
+      ctx.beginPath();
+      ctx.arc(cx, 128, 66, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#00E5FF';
+      ctx.stroke();
+
+      ctx.font = '900 42px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFE600';
+      ctx.fillText('BOOM', cx, 128);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createBattleBus(): THREE.Group {
   const bus = new THREE.Group();
 
-  const hull = createStylizedMesh(new THREE.CapsuleGeometry(1.9, 6.8, 8, 14), '#2563EB', {
+  // Turquoise-Blue School Bus Main Body
+  const body = createStylizedMesh(new THREE.BoxGeometry(3.4, 2.35, 9.4), '#0284C7', {
     roughness: 0.28,
+    metalness: 0.5,
+  });
+  body.position.set(0, 2.0, -0.3);
+  bus.add(body);
+
+  // Classic front engine nose
+  const hood = createStylizedMesh(new THREE.BoxGeometry(3.1, 1.45, 2.1), '#00D4FF', {
+    roughness: 0.25,
     metalness: 0.55,
   });
-  hull.rotation.x = Math.PI / 2;
-  hull.scale.set(1.05, 1.0, 0.85);
-  hull.position.y = 1.8;
-  bus.add(hull);
+  hood.position.set(0, 1.55, 5.2);
+  bus.add(hood);
 
-  const stripe = createStylizedMesh(new THREE.CylinderGeometry(2.05, 2.05, 6.2, 14), '#FACC15', {
-    roughness: 0.25,
-    metalness: 0.65,
+  // School bus roof cap + neon rail
+  const roof = createStylizedMesh(new THREE.BoxGeometry(3.55, 0.35, 9.6), '#F8FAFC', {
+    roughness: 0.3,
   });
-  stripe.rotation.x = Math.PI / 2;
-  stripe.scale.set(1.02, 1.0, 0.3);
-  stripe.position.y = 1.8;
-  bus.add(stripe);
+  roof.position.set(0, 3.28, -0.3);
+  bus.add(roof);
 
-  const glass = createStylizedMesh(new THREE.SphereGeometry(1.55, 12, 10), '#38BDF8', {
+  // Bright Neon Side Trim + Underglow
+  const neonMat = createStylizedMaterial('#00E5FF', {
+    emissive: '#00E5FF',
+    emissiveIntensity: 1.4,
+    roughness: 0.15,
+  });
+  for (const sx of [-1.74, 1.74]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 9.2), neonMat);
+    strip.position.set(sx, 1.35, -0.3);
+    bus.add(strip);
+  }
+  const underglow = new THREE.Mesh(
+    new THREE.BoxGeometry(3.1, 0.12, 8.8),
+    createStylizedMaterial('#FF2E88', { emissive: '#FF2E88', emissiveIntensity: 1.5 })
+  );
+  underglow.position.set(0, 0.85, -0.3);
+  bus.add(underglow);
+
+  // Side windows + Visible Seated Passengers inside!
+  const windowGlassMat = createStylizedMaterial('#BAE6FD', {
     roughness: 0.1,
-    metalness: 0.9,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.55,
   });
-  glass.scale.set(1.05, 0.72, 0.85);
-  glass.position.set(0, 2.2, 3.8);
-  bus.add(glass);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.0, 0.22), windowGlassMat);
+  windshield.position.set(0, 2.65, 4.38);
+  bus.add(windshield);
 
+  const passengerColors = ['#FFE600', '#FF2E88', '#2EE56B', '#F97316', '#A855F7', '#38BDF8'];
+  for (let row = 0; row < 3; row++) {
+    const pz = 2.1 - row * 2.2;
+    for (const sx of [-1.71, 1.71]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.92, 1.65), windowGlassMat);
+      win.position.set(sx, 2.55, pz);
+      bus.add(win);
+    }
+    // Two visible seated passengers per row
+    for (let col = 0; col < 2; col++) {
+      const idx = row * 2 + col;
+      const px = col === 0 ? -0.95 : 0.95;
+      const torso = createStylizedMesh(
+        new THREE.CapsuleGeometry(0.32, 0.45, 4, 8),
+        passengerColors[idx % passengerColors.length],
+        { roughness: 0.4 }
+      );
+      torso.position.set(px, 2.15, pz);
+      const head = createStylizedMesh(new THREE.SphereGeometry(0.28, 8, 8), '#FDBA74', { roughness: 0.5 });
+      head.position.set(px, 2.7, pz);
+      bus.add(torso, head);
+    }
+  }
+
+  // Airplane Wings mounted to flanks
+  for (const side of [-1, 1]) {
+    const wing = createStylizedMesh(new THREE.BoxGeometry(5.6, 0.22, 2.4), '#0EA5E9', {
+      roughness: 0.25,
+      metalness: 0.65,
+    });
+    wing.position.set(side * 4.2, 2.0, -0.4);
+    wing.rotation.z = side * 0.08;
+    const wingTip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.26, 2.45),
+      createStylizedMaterial('#FFE600', { emissive: '#FFE600', emissiveIntensity: 0.9 })
+    );
+    wingTip.position.set(side * 6.9, 2.22, -0.4);
+    bus.add(wing, wingTip);
+  }
+
+  // 4 Glowing Wheels
+  const wheelMat = createStylizedMaterial('#090D16', { roughness: 0.5 });
+  const rimGlowMat = createStylizedMaterial('#00E5FF', { emissive: '#00E5FF', emissiveIntensity: 1.4 });
+  for (const wx of [-1.85, 1.85]) {
+    for (const wz of [-2.9, 3.2]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.55, 14), wheelMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.75, wz);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.09, 8, 14), rimGlowMat);
+      rim.rotation.y = Math.PI / 2;
+      rim.position.set(wx + (wx > 0 ? 0.28 : -0.28), 0.75, wz);
+      bus.add(wheel, rim);
+    }
+  }
+
+  // Rear Jet Flame
   const flame = new THREE.Mesh(
-    new THREE.ConeGeometry(0.95, 2.6, 10),
-    createStylizedMaterial('#FB923C', { emissive: '#F97316', emissiveIntensity: 1.0, rimStrength: 0 })
+    new THREE.ConeGeometry(1.05, 3.2, 10),
+    createStylizedMaterial('#FB923C', { emissive: '#F97316', emissiveIntensity: 1.15, rimStrength: 0 })
   );
   flame.rotation.x = -Math.PI / 2;
-  flame.position.set(0, 1.8, -5.6);
+  flame.position.set(0, 1.85, -6.4);
   bus.add(flame);
 
-  const balloon = createStylizedMesh(new THREE.SphereGeometry(5.2, 18, 14), '#1D4ED8', {
-    roughness: 0.45,
-    metalness: 0.15,
-  });
-  balloon.scale.set(1, 1.15, 1.28);
-  balloon.position.y = 10.4;
+  // Giant Yellow Balloon with BOOM logo
+  const balloonTex = createBoomBalloonTexture();
+  const balloon = new THREE.Mesh(
+    new THREE.SphereGeometry(5.6, 22, 16),
+    createStylizedMaterial('#FFFFFF', { map: balloonTex, roughness: 0.35, metalness: 0.12 })
+  );
+  balloon.scale.set(1, 1.14, 1.32);
+  balloon.position.y = 11.2;
   bus.add(balloon);
 
-  const balloonBand = createStylizedMesh(new THREE.TorusGeometry(5.28, 0.36, 8, 22), '#FACC15', {
-    roughness: 0.3,
+  const balloonBand = createStylizedMesh(new THREE.TorusGeometry(5.66, 0.34, 8, 24), '#00E5FF', {
+    emissive: '#00E5FF',
+    emissiveIntensity: 0.45,
+    roughness: 0.25,
     metalness: 0.5,
   });
   balloonBand.rotation.x = Math.PI / 2;
-  balloonBand.position.y = 10.4;
+  balloonBand.position.y = 11.2;
   bus.add(balloonBand);
 
-  const cableMat = createStylizedMaterial('#334155', { metalness: 0.7 });
+  const cableMat = createStylizedMaterial('#334155', { metalness: 0.75 });
   for (const cx of [-1.6, 1.6]) {
     for (const cz of [-2.8, 2.8]) {
-      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.6, 6), cableMat);
-      cable.position.set(cx, 5.4, cz);
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.2, 6), cableMat);
+      cable.position.set(cx, 5.8, cz);
       bus.add(cable);
     }
   }
@@ -583,6 +709,7 @@ function buildEnterableBuilding(
 
   const wood = createWoodPBR(4);
   const brick = createBrickPBR(4);
+  const crackedStone = createCrackedStonePBR(4);
   const wallT = 0.5;
   const doorW = 3.2;
   const doorH = 3.3;
@@ -606,8 +733,10 @@ function buildEnterableBuilding(
   });
 
   const wallMatOpts = options?.useBrickMap
-    ? { map: brick.map, bumpMap: brick.bumpMap, bumpScale: 0.04, roughness: 0.65 }
-    : { roughness: 0.62 };
+    ? { map: brick.map, bumpMap: brick.bumpMap, bumpScale: 0.045, roughness: 0.62 }
+    : furnitureStyle === 'barn'
+      ? { map: wood.map, bumpMap: wood.bumpMap, bumpScale: 0.035, roughness: 0.65 }
+      : { map: crackedStone.map, bumpMap: crackedStone.bumpMap, bumpScale: 0.04, roughness: 0.68 };
 
   // Back Wall (-Z)
   const backWall = createStylizedMesh(new THREE.BoxGeometry(w, h, wallT), wallColor, wallMatOpts);
@@ -615,14 +744,17 @@ function buildEnterableBuilding(
   group.add(backWall);
   addBoxCollider(colliders, x, gy + h / 2, z - d / 2 + wallT / 2, w, h, wallT);
 
-  // Left & Right Side Walls with Glass Windows
+  // Left & Right Side Walls with Reflective Glass Windows
   const winMat = new THREE.MeshPhysicalMaterial({
     color: '#BAE6FD',
-    roughness: 0.08,
-    metalness: 0.15,
-    transmission: 0.35,
+    roughness: 0.04,
+    metalness: 0.25,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 1.0,
+    envMapIntensity: 2.2,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.58,
   });
   for (const sx of [-1, 1]) {
     const sideWall = createStylizedMesh(new THREE.BoxGeometry(wallT, h, d), wallColor, wallMatOpts);
@@ -731,6 +863,8 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
   const wood = createWoodPBR(4);
   const metal = createMetalPBR(4);
   const mossyStone = createMossyStonePBR(4);
+  const crackedStone = createCrackedStonePBR(4);
+  const marble = createMarblePBR(4);
 
   const skyRig = createSkyDomeRig();
   scene.add(skyRig.mesh);
@@ -1061,6 +1195,21 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
       'hall',
       { useBrickMap: true, hasChestInside: true }
     );
+
+    // Volumetric Sunbeam Shafts inside Salão Real das Torres
+    const hallBeamMat = new THREE.MeshBasicMaterial({
+      color: '#FEF08A',
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (const sx of [-1, 1]) {
+      const shaft = new THREE.Mesh(new THREE.ConeGeometry(3.4, 12, 8, 1, true), hallBeamMat);
+      shaft.position.set(tx + sx * 6.5, ty + 4.8, tz - 42);
+      shaft.rotation.z = sx * 0.55;
+      sunRays.add(shaft);
+    }
 
     // Elevated Skybridge connecting Twin Clock Towers
     const skybridgeDeck = createStylizedMesh(new THREE.BoxGeometry(36, 1.8, 7.6), '#1E293B', {
@@ -1891,6 +2040,383 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
   }
 
   // =========================================================================
+  // 5C. CASTELO REAL (165, -835) — Castelo Medieval 120m + Masmorra + Salão do Trono
+  // =========================================================================
+  const aerialFlags: THREE.Mesh[] = [];
+  {
+    const cx = 165;
+    const cz = -835;
+    const y0 = 14.0;
+
+    // Courtyard paved plaza + Moat accent ring
+    const courtyardFloor = createStylizedMesh(new THREE.BoxGeometry(102, 0.6, 114), '#E2E8F0', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.65,
+    });
+    courtyardFloor.position.set(cx, y0 + 0.15, cz - 8);
+    scene.add(courtyardFloor);
+    walkableSurfaces.push({ minX: cx - 51, maxX: cx + 51, minZ: cz - 65, maxZ: cz + 49, y: y0 + 0.45 });
+
+    // South Drawbridge (Ponte Levadiça) across moat channel
+    const moatWater = new THREE.Mesh(
+      new THREE.RingGeometry(60, 74, 32),
+      createAnimatedWaterMaterial()
+    );
+    moatWater.rotation.x = -Math.PI / 2;
+    moatWater.position.set(cx, y0 - 0.15, cz - 4);
+    scene.add(moatWater);
+
+    const drawbridge = createStylizedMesh(new THREE.BoxGeometry(14, 0.75, 24), '#92400E', {
+      map: wood.map,
+      bumpMap: wood.bumpMap,
+      roughness: 0.68,
+    });
+    drawbridge.position.set(cx, y0 + 0.35, cz + 60);
+    scene.add(drawbridge);
+    walkableSurfaces.push({ minX: cx - 7, maxX: cx + 7, minZ: cz + 48, maxZ: cz + 72, y: y0 + 0.72 });
+
+    // Gatehouse Wall + Opening Iron/Oak Gate + Twin Front Gate Towers (62m)
+    const gateLeft = createStylizedMesh(new THREE.BoxGeometry(36, 13, 3.6), '#CBD5E1', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.05,
+      roughness: 0.7,
+    });
+    gateLeft.position.set(cx - 28, y0 + 6.5, cz + 46);
+    const gateRight = gateLeft.clone();
+    gateRight.position.set(cx + 28, y0 + 6.5, cz + 46);
+    const gateArchTop = createStylizedMesh(new THREE.BoxGeometry(20, 6.0, 3.8), '#94A3B8', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      roughness: 0.7,
+    });
+    gateArchTop.position.set(cx, y0 + 11.5, cz + 46);
+    scene.add(gateLeft, gateRight, gateArchTop);
+    addBoxCollider(colliders, cx - 28, y0 + 6.5, cz + 46, 36, 13, 3.8);
+    addBoxCollider(colliders, cx + 28, y0 + 6.5, cz + 46, 36, 13, 3.8);
+
+    // Hinged Castle Main Gate (DoorNode)
+    const gatePivot = new THREE.Group();
+    gatePivot.position.set(cx - 4.5, y0, cz + 46);
+    const gatePanel = createStylizedMesh(new THREE.BoxGeometry(9.0, 8.2, 0.75), '#78350F', {
+      map: wood.map,
+      bumpMap: wood.bumpMap,
+      roughness: 0.62,
+    });
+    gatePanel.position.set(4.5, 4.1, 0);
+    gatePivot.add(gatePanel);
+    scene.add(gatePivot);
+    const gateCollider = addBoxCollider(colliders, cx, y0 + 4.1, cz + 46, 9.0, 8.2, 1.1);
+    doors.push({
+      id: 'door_castelo_portao',
+      pivot: gatePivot,
+      x: cx,
+      y: y0,
+      z: cz + 46,
+      open: false,
+      openProgress: 0,
+      collider: gateCollider,
+    });
+
+    // Side & Back Curtain Walls
+    const westWall = createStylizedMesh(new THREE.BoxGeometry(3.6, 14, 114), '#CBD5E1', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.05,
+    });
+    westWall.position.set(cx - 48, y0 + 7, cz - 8);
+    const eastWall = westWall.clone();
+    eastWall.position.set(cx + 48, y0 + 7, cz - 8);
+    const northWall = createStylizedMesh(new THREE.BoxGeometry(98, 14, 3.6), '#CBD5E1', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.05,
+    });
+    northWall.position.set(cx, y0 + 7, cz - 64);
+    scene.add(westWall, eastWall, northWall);
+    addBoxCollider(colliders, cx - 48, y0 + 7, cz - 8, 3.8, 14, 114);
+    addBoxCollider(colliders, cx + 48, y0 + 7, cz - 8, 3.8, 14, 114);
+    addBoxCollider(colliders, cx, y0 + 7, cz - 64, 98, 14, 3.8);
+
+    // 4 Corner Royal Turrets (72m-86m)
+    for (const [tx, tz, th] of [
+      [cx - 48, cz + 46, 72],
+      [cx + 48, cz + 46, 72],
+      [cx - 48, cz - 64, 84],
+      [cx + 48, cz - 64, 84],
+    ]) {
+      const turret = createStylizedMesh(new THREE.CylinderGeometry(6.8, 7.6, th, 14), '#E2E8F0', {
+        map: crackedStone.map,
+        bumpMap: crackedStone.bumpMap,
+        bumpScale: 0.045,
+        roughness: 0.68,
+      });
+      turret.position.set(tx, y0 + th / 2, tz);
+      const spire = createStylizedMesh(new THREE.ConeGeometry(8.2, 16, 14), '#991B1B', { roughness: 0.35 });
+      spire.position.set(tx, y0 + th + 8, tz);
+      scene.add(turret, spire);
+      addBoxCollider(colliders, tx, y0 + th / 2, tz, 14.5, th, 14.5);
+    }
+
+    // Courtyard Fountain (Fonte do Pátio) + Golden Royal Statue (Estátua Real)
+    const fountainBase = createStylizedMesh(new THREE.CylinderGeometry(8.5, 9.2, 1.8, 18), '#F8FAFC', {
+      map: marble.map,
+      bumpMap: marble.bumpMap,
+      roughness: 0.16,
+      clearcoat: 0.75,
+    });
+    fountainBase.position.set(cx, y0 + 0.9, cz + 18);
+    const fountainWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.6, 7.6, 0.5, 18),
+      createAnimatedWaterMaterial()
+    );
+    fountainWater.position.set(cx, y0 + 1.65, cz + 18);
+    const fountainSpout = createStylizedMesh(new THREE.CylinderGeometry(1.2, 2.0, 5.2, 12), '#F8FAFC', {
+      map: marble.map,
+      roughness: 0.18,
+      clearcoat: 0.7,
+    });
+    fountainSpout.position.set(cx, y0 + 3.2, cz + 18);
+    scene.add(fountainBase, fountainWater, fountainSpout);
+    addBoxCollider(colliders, cx, y0 + 2.0, cz + 18, 17, 4.5, 17);
+
+    // Royal Statue on Marble Pedestal
+    const pedestal = createStylizedMesh(new THREE.BoxGeometry(5.5, 4.2, 5.5), '#F8FAFC', {
+      map: marble.map,
+      bumpMap: marble.bumpMap,
+      roughness: 0.15,
+      clearcoat: 0.85,
+    });
+    pedestal.position.set(cx - 28, y0 + 2.1, cz + 18);
+    const statueBody = createStylizedMesh(new THREE.CylinderGeometry(1.1, 1.4, 5.5, 10), '#FACC15', {
+      metalness: 0.92,
+      roughness: 0.14,
+      clearcoat: 0.85,
+      bumpMap: metal.bumpMap,
+    });
+    statueBody.position.set(cx - 28, y0 + 6.9, cz + 18);
+    const statueCrown = createStylizedMesh(new THREE.CylinderGeometry(1.25, 0.95, 1.2, 8), '#FDE047', {
+      emissive: '#FACC15',
+      emissiveIntensity: 0.4,
+    });
+    statueCrown.position.set(cx - 28, y0 + 10.6, cz + 18);
+    scene.add(pedestal, statueBody, statueCrown);
+    addBoxCollider(colliders, cx - 28, y0 + 4.5, cz + 18, 5.6, 9, 5.6);
+
+    // =========================================================================
+    // SALÃO DO TRONO + QUARTO DO REI (2º ANDAR) + MASMORRA (ALA OESTE) + TORRE 120M
+    // =========================================================================
+    const kx = cx;
+    const kz = cz - 26;
+    const keepW = 46;
+    const keepD = 42;
+    const keepH = 24;
+
+    // Keep Ground Floor (Polished Marble PBR!) & Second Floor Deck & Roof Rampart
+    const keepFloor = createStylizedMesh(new THREE.BoxGeometry(keepW, 0.7, keepD), '#FFFFFF', {
+      map: marble.map,
+      bumpMap: marble.bumpMap,
+      bumpScale: 0.02,
+      roughness: 0.14,
+      metalness: 0.12,
+      clearcoat: 0.85,
+      envMapIntensity: 1.85,
+    });
+    keepFloor.position.set(kx, y0 + 0.35, kz);
+    const secondFloor = createStylizedMesh(new THREE.BoxGeometry(keepW - 2, 0.7, 16), '#F8FAFC', {
+      map: marble.map,
+      bumpMap: marble.bumpMap,
+      roughness: 0.18,
+      clearcoat: 0.75,
+    });
+    secondFloor.position.set(kx, y0 + 14.0, kz - 11);
+    const keepRoof = createStylizedMesh(new THREE.BoxGeometry(keepW + 2, 1.2, keepD + 2), '#CBD5E1', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      roughness: 0.65,
+    });
+    keepRoof.position.set(kx, y0 + keepH, kz);
+    scene.add(keepFloor, secondFloor, keepRoof);
+    walkableSurfaces.push({ minX: kx - keepW / 2, maxX: kx + keepW / 2, minZ: kz - keepD / 2, maxZ: kz + keepD / 2, y: y0 + 0.7 });
+    walkableSurfaces.push({ minX: kx - keepW / 2 + 1, maxX: kx + keepW / 2 - 1, minZ: kz - 19, maxZ: kz - 3, y: y0 + 14.35 });
+    walkableSurfaces.push({ minX: kx - keepW / 2 - 1, maxX: kx + keepW / 2 + 1, minZ: kz - keepD / 2 - 1, maxZ: kz + keepD / 2 + 1, y: y0 + keepH + 0.6 });
+
+    // Front Keep Wall with clean 9m wide open entrance
+    const fWallL = createStylizedMesh(new THREE.BoxGeometry(18.5, keepH, 2.2), '#F1F5F9', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.045,
+    });
+    fWallL.position.set(kx - 13.75, y0 + keepH / 2, kz + keepD / 2);
+    const fWallR = fWallL.clone();
+    fWallR.position.set(kx + 13.75, y0 + keepH / 2, kz + keepD / 2);
+    const fWallTop = createStylizedMesh(new THREE.BoxGeometry(10, keepH - 9.5, 2.2), '#F1F5F9', { map: mossyStone.map });
+    fWallTop.position.set(kx, y0 + 9.5 + (keepH - 9.5) / 2, kz + keepD / 2);
+    scene.add(fWallL, fWallR, fWallTop);
+    addBoxCollider(colliders, kx - 13.75, y0 + keepH / 2, kz + keepD / 2, 18.5, keepH, 2.4);
+    addBoxCollider(colliders, kx + 13.75, y0 + keepH / 2, kz + keepD / 2, 18.5, keepH, 2.4);
+
+    // Back & Side Keep Walls (West Wall leaves a doorway into the Dungeon) + Throne Hall God Rays
+    const backKeepWall = createStylizedMesh(new THREE.BoxGeometry(keepW, keepH, 2.2), '#F1F5F9', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.045,
+    });
+    backKeepWall.position.set(kx, y0 + keepH / 2, kz - keepD / 2);
+    const eastKeepWall = createStylizedMesh(new THREE.BoxGeometry(2.2, keepH, keepD), '#F1F5F9', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+      bumpScale: 0.045,
+    });
+    eastKeepWall.position.set(kx + keepW / 2, y0 + keepH / 2, kz);
+    const westKeepN = createStylizedMesh(new THREE.BoxGeometry(2.2, keepH, 16), '#F1F5F9', {
+      map: crackedStone.map,
+      bumpMap: crackedStone.bumpMap,
+    });
+    westKeepN.position.set(kx - keepW / 2, y0 + keepH / 2, kz - 13);
+    const westKeepS = westKeepN.clone();
+    westKeepS.position.set(kx - keepW / 2, y0 + keepH / 2, kz + 13);
+    scene.add(backKeepWall, eastKeepWall, westKeepN, westKeepS);
+    addBoxCollider(colliders, kx, y0 + keepH / 2, kz - keepD / 2, keepW, keepH, 2.4);
+    addBoxCollider(colliders, kx + keepW / 2, y0 + keepH / 2, kz, 2.4, keepH, keepD);
+    addBoxCollider(colliders, kx - keepW / 2, y0 + keepH / 2, kz - 13, 2.4, keepH, 16);
+    addBoxCollider(colliders, kx - keepW / 2, y0 + keepH / 2, kz + 13, 2.4, keepH, 16);
+
+    // Tall Cathedral Glass Windows + Volumetric God Rays inside Salão do Trono
+    const castleWinMat = new THREE.MeshPhysicalMaterial({
+      color: '#FEF08A',
+      roughness: 0.05,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      reflectivity: 1.0,
+      transparent: true,
+      opacity: 0.65,
+      emissive: '#FACC15',
+      emissiveIntensity: 0.35,
+    });
+    const throneRayMat = new THREE.MeshBasicMaterial({
+      color: '#FEF08A',
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    for (const wz of [kz - 8, kz + 6]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.5, 4.2), castleWinMat);
+      win.position.set(kx + keepW / 2, y0 + 10.5, wz);
+      scene.add(win);
+      const godShaft = new THREE.Mesh(new THREE.ConeGeometry(4.6, 18, 8, 1, true), throneRayMat);
+      godShaft.position.set(kx + keepW / 2 - 6.5, y0 + 5.8, wz);
+      godShaft.rotation.z = 0.62;
+      sunRays.add(godShaft);
+    }
+
+    // Red Royal Carpet & Golden Throne
+    const carpet = createStylizedMesh(new THREE.BoxGeometry(6.5, 0.14, 34), '#B91C1C', { roughness: 0.8 });
+    carpet.position.set(kx, y0 + 0.78, kz);
+    const throneBase = createStylizedMesh(new THREE.BoxGeometry(6.4, 2.4, 4.4), '#FACC15', {
+      metalness: 0.75,
+      roughness: 0.25,
+    });
+    throneBase.position.set(kx, y0 + 1.9, kz - 15);
+    const throneBack = createStylizedMesh(new THREE.BoxGeometry(4.2, 6.2, 1.0), '#B91C1C', { roughness: 0.4 });
+    throneBack.position.set(kx, y0 + 5.2, kz - 16.5);
+    scene.add(carpet, throneBase, throneBack);
+    addBoxCollider(colliders, kx, y0 + 3.5, kz - 15.5, 6.4, 7.0, 4.4);
+
+    // Dungeon Wing (Masmorra) on West Side of Keep
+    const dungX = kx - 33;
+    const dungZ = kz;
+    const dungFloor = createStylizedMesh(new THREE.BoxGeometry(18, 0.6, 22), '#334155', { roughness: 0.8 });
+    dungFloor.position.set(dungX, y0 + 0.3, dungZ);
+    const dungRoof = createStylizedMesh(new THREE.BoxGeometry(18, 1.0, 22), '#475569', { roughness: 0.75 });
+    dungRoof.position.set(dungX, y0 + 9.5, dungZ);
+    const dungW = createStylizedMesh(new THREE.BoxGeometry(1.8, 9.5, 22), '#334155', { map: mossyStone.map });
+    dungW.position.set(dungX - 8.2, y0 + 4.75, dungZ);
+    const dungN = createStylizedMesh(new THREE.BoxGeometry(18, 9.5, 1.8), '#334155', { map: mossyStone.map });
+    dungN.position.set(dungX, y0 + 4.75, dungZ - 10.2);
+    const dungS = dungN.clone();
+    dungS.position.set(dungX, y0 + 4.75, dungZ + 10.2);
+    scene.add(dungFloor, dungRoof, dungW, dungN, dungS);
+    walkableSurfaces.push({ minX: dungX - 9, maxX: dungX + 9, minZ: dungZ - 11, maxZ: dungZ + 11, y: y0 + 0.6 });
+    addBoxCollider(colliders, dungX - 8.2, y0 + 4.75, dungZ, 2.0, 9.5, 22);
+    addBoxCollider(colliders, dungX, y0 + 4.75, dungZ - 10.2, 18, 9.5, 2.0);
+    addBoxCollider(colliders, dungX, y0 + 4.75, dungZ + 10.2, 18, 9.5, 2.0);
+
+    // Iron cell bars inside Dungeon
+    for (let b = 0; b < 5; b++) {
+      const bar = createStylizedMesh(new THREE.CylinderGeometry(0.14, 0.14, 8.6, 6), '#0F172A', { metalness: 0.8 });
+      bar.position.set(dungX - 4.5 + b * 2.2, y0 + 4.6, dungZ - 5.2);
+      scene.add(bar);
+    }
+
+    // Walkable Spiral Staircase (Escada em Espiral) inside Keep East Side up to King's Chamber & Roof
+    const stairCenterX = kx + 16;
+    const stairCenterZ = kz + 2;
+    const stepCount = 20;
+    for (let s = 0; s < stepCount; s++) {
+      const ang = (s / stepCount) * Math.PI * 3.0;
+      const sy = y0 + 0.85 + (s + 1) * (keepH / stepCount);
+      const sx = stairCenterX + Math.cos(ang) * 4.2;
+      const sz = stairCenterZ + Math.sin(ang) * 4.2;
+      const tread = createStylizedMesh(new THREE.BoxGeometry(3.8, 0.55, 3.8), '#F1F5F9', { roughness: 0.5 });
+      tread.position.set(sx, sy, sz);
+      scene.add(tread);
+      walkableSurfaces.push({
+        minX: sx - 2.1,
+        maxX: sx + 2.1,
+        minZ: sz - 2.1,
+        maxZ: sz + 2.1,
+        y: sy + 0.28,
+      });
+    }
+
+    // 120m Colossal Royal Central Spire + Waving Red Flag!
+    const grandSpire = createStylizedMesh(new THREE.CylinderGeometry(6.5, 9.2, 92, 16), '#F8FAFC', {
+      map: mossyStone.map,
+      roughness: 0.55,
+    });
+    grandSpire.position.set(kx, y0 + keepH + 46, kz - 14);
+    const spireCone = createStylizedMesh(new THREE.ConeGeometry(9.6, 20, 16), '#991B1B', { roughness: 0.3 });
+    spireCone.position.set(kx, y0 + keepH + 102, kz - 14);
+    const pole = createStylizedMesh(new THREE.CylinderGeometry(0.32, 0.32, 14, 8), '#FACC15', { metalness: 0.85 });
+    pole.position.set(kx, y0 + keepH + 114, kz - 14);
+    const royalFlag = createStylizedMesh(new THREE.PlaneGeometry(11, 6, 10, 4), '#DC2626', {
+      roughness: 0.45,
+      emissive: '#991B1B',
+      emissiveIntensity: 0.25,
+    });
+    royalFlag.position.set(kx + 5.6, y0 + keepH + 118, kz - 14);
+    scene.add(grandSpire, spireCone, pole, royalFlag);
+    aerialFlags.push(royalFlag);
+    addBoxCollider(colliders, kx, y0 + keepH + 46, kz - 14, 15, 92, 15);
+
+    // Gardens, hedges, flowers & cypress trees around Castelo Real
+    for (let g = 0; g < 16; g++) {
+      const side = g % 2 === 0 ? -1 : 1;
+      const gx = cx + side * (22 + (g % 4) * 7);
+      const gz = cz + 56 + Math.floor(g / 4) * 14;
+      const gy = groundHeightAt(gx, gz);
+      const trunk = createStylizedMesh(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 6), '#78350F');
+      trunk.position.set(gx, gy + 1.1, gz);
+      const cypress = createStylizedMesh(new THREE.ConeGeometry(1.5, 6.2, 8), g % 3 === 0 ? '#16A34A' : '#15803D');
+      cypress.position.set(gx, gy + 5.0, gz);
+      scene.add(trunk, cypress);
+      addBoxCollider(colliders, gx, gy + 3.0, gz, 1.8, 6.5, 1.8);
+    }
+
+    // 6 Castle Chests (Dungeon, Throne Hall, King's Chamber, Roof, Garden)
+    spawnChest(scene, chests, 'chest_castelo_masmorra_1', dungX - 2, dungZ - 2, y0 + 0.65, 'legendary');
+    spawnChest(scene, chests, 'chest_castelo_masmorra_2', dungX + 3, dungZ + 4, y0 + 0.65, 'legendary');
+    spawnChest(scene, chests, 'chest_castelo_trono', kx + 10, kz - 12, y0 + 0.72, 'epic');
+    spawnChest(scene, chests, 'chest_castelo_quarto', kx - 12, kz - 11, y0 + 14.38, 'legendary');
+    spawnChest(scene, chests, 'chest_castelo_topo', kx - 10, kz + 6, y0 + keepH + 0.65, 'legendary');
+    spawnChest(scene, chests, 'chest_castelo_jardim', cx + 26, cz + 20, y0 + 0.46, 'rare');
+  }
+
+  // =========================================================================
   // 6. RICH BIOME VEGETATION: 1200 TREES, 2500 BUSHES, 5000 GRASS TUFTS, FLOWERS & LOGS
   // =========================================================================
   const oakAndPalmLimit = 900;
@@ -1930,9 +2456,10 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
     if (Math.hypot(x + 80, z + 60) < 165) continue;
     if (Math.hypot(x - 680, z + 580) < 165) continue;
     if (Math.hypot(x - 560, z - 600) < 160) continue;
+    if (Math.hypot(x - 165, z + 835) < 155) continue;
     if (Math.hypot(x - 1110, z - 260) < 235) continue;
 
-    const inFazenda = Math.hypot(x + 480, z + 700) < 250;
+    const inFazenda = Math.hypot(x + 480, z + 700) < 250 || y > 48;
     const inTorresSnow = Math.hypot(x + 80, z + 60) < 245 && Math.hypot(x + 80, z + 60) >= 165;
     const inCachoeira = Math.hypot(x + 640, z - 480) < 285;
     if (inCachoeira && y > 24) continue;
@@ -2198,6 +2725,7 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
       rock.scale.set(1.2, 0.78, 1.1);
       rock.rotation.set(rand(), rand(), rand());
       scene.add(rock);
+      addBoxCollider(colliders, rx, ry + 1.2, rz, 3.8, 3.0, 3.8);
       harvestNodes.push({
         id: `rock_${i}`,
         mesh: rock,
@@ -2212,6 +2740,28 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
         yieldAmount: 30,
         destroyed: false,
       });
+    }
+  }
+
+  // Alpine Mountain Peak Boulders & Summit Snow Pines (with solid colliders)
+  for (let m = 0; m < MOUNTAIN_PEAKS.length; m++) {
+    const mt = MOUNTAIN_PEAKS[m];
+    for (let b = 0; b < 5; b++) {
+      const ang = (b / 5) * Math.PI * 2 + m * 0.6;
+      const dist = 24 + b * 18;
+      const bx = mt.x + Math.cos(ang) * dist;
+      const bz = mt.z + Math.sin(ang) * dist;
+      const by = groundHeightAt(bx, bz);
+      const rScale = 2.6 + (b % 3) * 0.9;
+      const boulder = createStylizedMesh(new THREE.DodecahedronGeometry(rScale, 1), by > 65 ? '#E2E8F0' : '#64748B', {
+        map: mossyStone.map,
+        bumpMap: mossyStone.bumpMap,
+        roughness: 0.8,
+      });
+      boulder.position.set(bx, by + rScale * 0.55, bz);
+      boulder.rotation.set(b, m, 0.4);
+      scene.add(boulder);
+      addBoxCollider(colliders, bx, by + rScale * 0.55, bz, rScale * 1.75, rScale * 1.7, rScale * 1.75);
     }
   }
 
@@ -2287,6 +2837,7 @@ export function buildWorldPropsAndPOIs(scene: THREE.Scene): WorldBuildResult {
       windmillBlades,
       ferrisWheel,
       aerialCrests,
+      aerialFlags,
       lavaPool,
       clouds,
       volcanoSmokePuffs,

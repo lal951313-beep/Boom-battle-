@@ -1,21 +1,22 @@
-import React, { useEffect, useRef } from 'react';
-import { RARITY_COLORS } from '../data/catalog';
-import { Rarity } from '../types/game';
+import React, { useEffect, useRef, useState } from 'react';
+import { COSMETICS, DEFAULT_META, RARITY_COLORS } from '../data/catalog';
 import { drawFallbackCosmetic2D, request3DPreviewFrames } from '../engine/mini3dPreview';
+import { CosmeticItem, Rarity } from '../types/game';
 
 interface CosmeticThumbnailProps {
   previewKey: string; // cosmetic ID or 'bcoins'
   rarity?: Rarity;
   className?: string;
   size?: number;
+  hybrid?: boolean;
 }
 
-export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
-  previewKey,
-  rarity = 'common',
-  className = '',
-  size = 128,
-}) => {
+const Mini3DCanvas: React.FC<{
+  previewKey: string;
+  rarity: Rarity;
+  size: number;
+  className?: string;
+}> = ({ previewKey, rarity, size, className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const framesRef = useRef<HTMLCanvasElement[] | null>(null);
 
@@ -43,9 +44,15 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
           const src = frames[frameIdx % frames.length];
           frameIdx = (frameIdx + 1) % frames.length;
           ctx.clearRect(0, 0, size, size);
-          // Subtle metallic radial stage behind the 360° 3D miniature
           const hex = RARITY_COLORS[rarity].hex;
-          const grad = ctx.createRadialGradient(size * 0.5, size * 0.45, 4, size * 0.5, size * 0.55, size * 0.55);
+          const grad = ctx.createRadialGradient(
+            size * 0.5,
+            size * 0.45,
+            4,
+            size * 0.5,
+            size * 0.55,
+            size * 0.55
+          );
           grad.addColorStop(0, hex + '4D');
           grad.addColorStop(0.65, '#0F1E3A');
           grad.addColorStop(1, '#070E1E');
@@ -75,5 +82,74 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
       className={`block ${className}`}
       aria-label={`Prévia 3D giratória de ${previewKey}`}
     />
+  );
+};
+
+export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
+  previewKey,
+  rarity = 'common',
+  className = '',
+  size = 128,
+  hybrid = true,
+}) => {
+  const [hovered, setHovered] = useState(false);
+
+  const cosmetic: CosmeticItem | null =
+    COSMETICS.find((c) => c.id === previewKey) ??
+    (previewKey === 'default'
+      ? { ...DEFAULT_META, portraitUrl: '/assets/aistudio/IMG-20261209-WA6853_4d193601.jpg' }
+      : null);
+
+  const portraitUrl = cosmetic?.portraitUrl;
+  const cropIdx = cosmetic?.portraitCropIndex;
+
+  if (!portraitUrl) {
+    return (
+      <div className={`relative overflow-hidden ${className}`}>
+        <Mini3DCanvas previewKey={previewKey} rarity={rarity} size={size} className="w-full h-full" />
+      </div>
+    );
+  }
+
+  const showCorner3D = hybrid && size >= 92 && !hovered;
+
+  return (
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className={`relative overflow-hidden bg-[#070E1E] ${className}`}
+    >
+      {hovered ? (
+        <Mini3DCanvas
+          previewKey={previewKey}
+          rarity={rarity}
+          size={size}
+          className="w-full h-full"
+        />
+      ) : typeof cropIdx === 'number' ? (
+        <div className="w-full h-full overflow-hidden">
+          <img
+            src={portraitUrl}
+            alt={cosmetic?.name ?? previewKey}
+            loading="lazy"
+            className="h-full w-[400%] max-w-none object-cover object-top select-none"
+            style={{ marginLeft: `-${cropIdx * 100}%` }}
+          />
+        </div>
+      ) : (
+        <img
+          src={portraitUrl}
+          alt={cosmetic?.name ?? previewKey}
+          loading="lazy"
+          className="w-full h-full object-cover object-top select-none"
+        />
+      )}
+
+      {showCorner3D && (
+        <div className="absolute bottom-1 right-1 w-10 h-10 rounded border-2 border-[#FFE600] bg-[#070E1E] overflow-hidden shadow-[2px_2px_0_#090D16] pointer-events-none">
+          <Mini3DCanvas previewKey={previewKey} rarity={rarity} size={64} className="w-full h-full" />
+        </div>
+      )}
+    </div>
   );
 };

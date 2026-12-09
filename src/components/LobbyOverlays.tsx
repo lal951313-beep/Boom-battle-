@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Clock,
   Coins,
+  Crosshair,
   Crown,
   Flame,
   Lock,
   Mic,
   MicOff,
+  Monitor,
   Newspaper,
   PackageOpen,
   Pencil,
@@ -19,6 +21,7 @@ import {
   Shirt,
   ShoppingBag,
   Shuffle,
+  Sliders,
   Sparkles,
   UserMinus,
   UserPlus,
@@ -27,6 +30,7 @@ import {
 } from 'lucide-react';
 import { VoiceStatus } from '../audio/voiceChat';
 import {
+  BATTLE_PASS_BUNDLE_PRICE,
   BATTLE_PASS_PRICE,
   BATTLE_PASS_TIERS,
   COSMETICS,
@@ -44,6 +48,8 @@ import {
   CosmeticItem,
   CosmeticType,
   GameMode,
+  GameSettings,
+  GraphicsQuality,
   LobbyTab,
   PartyMember,
   PlayerSaveData,
@@ -76,7 +82,7 @@ interface LobbyOverlaysProps {
   onBuyCosmetic: (item: CosmeticItem) => void;
   onEquipCosmetic: (item: CosmeticItem) => void;
   onBuyPremiumPass: () => void;
-  onAddBCoins: (amount: number) => void;
+  onBuyPassBundle50: () => void;
   onClaimPassReward: (tier: number, track: 'free' | 'premium') => void;
   onPreviewBattlePassItem: (reward: BattlePassReward, track: 'free' | 'premium') => void;
   onAddFriend: (name: string) => void;
@@ -87,6 +93,7 @@ interface LobbyOverlaysProps {
   onLeaveRoom: () => void;
   onSendQuickChat: (text: string) => void;
   onUpdateVoiceSettings: (patch: Partial<PlayerSaveData['voiceSettings']>) => void;
+  onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onUpdatePlayerName: (name: string) => void;
   onClaimMidgardSecret: () => void;
   onNavigateTab?: (tab: LobbyTab) => void;
@@ -109,7 +116,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   onBuyCosmetic,
   onEquipCosmetic,
   onBuyPremiumPass,
-  onAddBCoins,
+  onBuyPassBundle50,
   onClaimPassReward,
   onPreviewBattlePassItem,
   onAddFriend,
@@ -120,6 +127,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   onLeaveRoom,
   onSendQuickChat,
   onUpdateVoiceSettings,
+  onUpdateSettings,
   onUpdatePlayerName,
   onClaimMidgardSecret,
   onNavigateTab,
@@ -137,6 +145,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   const [selectedTrack, setSelectedTrack] = useState<'free' | 'premium'>('premium');
   const [shopNow, setShopNow] = useState<Date>(() => new Date());
   const [boughtConfettiAt, setBoughtConfettiAt] = useState(0);
+  const [testerPos, setTesterPos] = useState({ x: 50, y: 50 });
+  const [testerAds, setTesterAds] = useState(false);
+  const testerLastRef = useRef<{ x: number; y: number } | null>(null);
 
   const { level, currentXp, nextLevelXp } = getLevelFromXp(saveData.xp);
 
@@ -232,21 +243,27 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   <>
                     <div className="min-w-0 flex items-center gap-1.5">
                       <span className="text-[10px] font-display font-black text-[#00D4FF]">JOGADOR:</span>
-                      <span className="font-display text-xs sm:text-sm font-black text-white truncate">
-                        {saveData.playerName}
+                      <span
+                        className={`font-display text-xs sm:text-sm font-black truncate ${
+                          saveData.isDev ? 'text-[#FFE600]' : 'text-white'
+                        }`}
+                      >
+                        {saveData.isDev ? `👑 ${saveData.playerName} [DEV]` : saveData.playerName}
                       </span>
                     </div>
-                    <button
-                      onClick={() => {
-                        setNameDraft(saveData.playerName);
-                        setEditingName(true);
-                      }}
-                      className="px-2 py-1 bg-[#0A0A0A] hover:bg-[#FFD400] hover:text-[#0A0A0A] text-[#00D4FF] border border-white/25 cursor-pointer shrink-0 flex items-center gap-1 font-display text-[10px] font-black"
-                      title="Editar nome"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span className="hidden sm:inline">EDITAR NOME</span>
-                    </button>
+                    {!saveData.isDev && (
+                      <button
+                        onClick={() => {
+                          setNameDraft(saveData.playerName);
+                          setEditingName(true);
+                        }}
+                        className="px-2 py-1 bg-[#0A0A0A] hover:bg-[#FFD400] hover:text-[#0A0A0A] text-[#00D4FF] border border-white/25 cursor-pointer shrink-0 flex items-center gap-1 font-display text-[10px] font-black"
+                        title="Editar nome"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        <span className="hidden sm:inline">EDITAR NOME</span>
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -439,9 +456,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
             <div className="pointer-events-auto hidden md:block bg-[#161F33] comic-plate-sm -skew-x-6 px-4 py-2 text-xs text-slate-200">
               <div className="skew-x-6">
-                <span className="font-display font-black text-[#FFD400]">ILHA 3200m · 6 BIOMAS · 4 RIOS · CHEFÃO MIDGÄRD</span>
+                <span className="font-display font-black text-[#FFD400]">ILHA 3200m · 8 MONTANHAS · CASTELO REAL · 2 CHEFÕES</span>
                 <div className="text-[11px] text-slate-300">
-                  Cachoeira Colorida · Torres Inglesas · Fazenda Fria · Pântano Sombrio · Vulcão Ativo · Deserto Ardente
+                  Cachoeira Colorida · Torres Inglesas · Fazenda Fria · Castelo Real · Pântano Sombrio · Vulcão Ativo
                 </div>
               </div>
             </div>
@@ -804,16 +821,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   </div>
                 </div>
                 {!saveData.hasPremiumPass && (
-                  <div className="flex items-center gap-2">
-                    {saveData.bcoins < BATTLE_PASS_PRICE && (
-                      <button
-                        onClick={() => setBuyCoinsModalOpen(true)}
-                        className="px-3 py-2 min-h-[40px] -skew-x-6 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs flex items-center gap-1 cursor-pointer"
-                      >
-                        <Coins className="w-3.5 h-3.5 skew-x-6" />
-                        <span className="skew-x-6">COMPRAR B-COINS</span>
-                      </button>
-                    )}
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => {
                         if (saveData.bcoins < BATTLE_PASS_PRICE) {
@@ -825,9 +833,20 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       className="px-3.5 py-2 min-h-[40px] -skew-x-6 comic-plate-sm boom-btn-cta hover:brightness-110 font-display font-black text-xs flex items-center gap-1.5 cursor-pointer"
                     >
                       <Crown className="w-4 h-4 skew-x-6" />
-                      <span className="skew-x-6">
-                        COMPRAR ({BATTLE_PASS_PRICE.toLocaleString('pt-BR')})
-                      </span>
+                      <span className="skew-x-6">PASSE - 15.000.000 B-Coins</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) {
+                          setBuyCoinsModalOpen(true);
+                        } else {
+                          onBuyPassBundle50();
+                        }
+                      }}
+                      className="px-3.5 py-2 min-h-[40px] -skew-x-6 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 skew-x-6" />
+                      <span className="skew-x-6">COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins</span>
                     </button>
                   </div>
                 )}
@@ -1090,14 +1109,24 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 )}
               </div>
 
-              <h3 className="font-display text-2xl font-black italic text-white comic-text-stroke mb-1">
-                {activeReward.label}
-              </h3>
-              <p className="text-xs text-slate-200 mb-4">
-                {activeCosmetic
-                  ? activeCosmetic.description
-                  : 'Moedas oficiais do BOOM BATTLE para desbloquear itens na Loja ou Passe.'}
-              </p>
+              <div className="flex items-start gap-3 mb-4">
+                <CosmeticThumbnail
+                  previewKey={activeCosmetic ? activeCosmetic.id : 'bcoins'}
+                  rarity={activeReward.rarity}
+                  size={108}
+                  className="w-24 h-24 border-2 border-[#FFD400] shrink-0"
+                />
+                <div className="min-w-0">
+                  <h3 className="font-display text-xl sm:text-2xl font-black italic text-white comic-text-stroke mb-1">
+                    {activeReward.label}
+                  </h3>
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    {activeCosmetic
+                      ? activeCosmetic.description
+                      : 'Moedas oficiais do BOOM BATTLE para desbloquear itens na Loja ou Passe.'}
+                  </p>
+                </div>
+              </div>
 
               {isClaimed ? (
                 <div className="w-full py-3 bg-[#2EE56B] text-[#090D16] comic-plate-sm font-display font-black text-sm text-center">
@@ -1127,18 +1156,27 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     className="w-full py-3 min-h-[48px] -skew-x-3 comic-plate boom-btn-cta hover:brightness-110 font-display font-black text-sm cursor-pointer"
                   >
                     <span className="skew-x-3 inline-block">
-                      DESBLOQUEAR PASSE PREMIUM ({BATTLE_PASS_PRICE.toLocaleString('pt-BR')} B-COINS)
+                      PASSE - 15.000.000 B-Coins
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) {
+                        setBuyCoinsModalOpen(true);
+                      } else {
+                        onBuyPassBundle50();
+                      }
+                    }}
+                    className="w-full py-2.5 min-h-[44px] -skew-x-3 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs cursor-pointer"
+                  >
+                    <span className="skew-x-3 inline-block">
+                      COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins
                     </span>
                   </button>
                   {saveData.bcoins < BATTLE_PASS_PRICE && (
-                    <button
-                      onClick={() => setBuyCoinsModalOpen(true)}
-                      className="w-full py-2.5 -skew-x-3 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs cursor-pointer"
-                    >
-                      <span className="skew-x-3 inline-block">
-                        SALDO INSUFICIENTE · COMPRAR B-COINS AGORA
-                      </span>
-                    </button>
+                    <div className="w-full py-2 px-3 bg-[#090D16] border border-[#FF3366] text-center font-display font-black text-xs text-[#FF3366]">
+                      SALDO INSUFICIENTE · JOGUE PARA GANHAR MAIS B-COINS
+                    </div>
                   )}
                 </div>
               )}
@@ -1170,14 +1208,14 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
         )}
 
-        {/* Modal Comprar B-Coins */}
+        {/* Modal Saldo Insuficiente (Sem pacotes grátis de B-Coins) */}
         {buyCoinsModalOpen && (
           <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4">
-            <div className="boom-metal-bg comic-plate-lg max-w-lg w-full p-5">
-              <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b-2 border-[#FFD400]/40">
-                <h3 className="font-display text-xl font-black italic text-[#FFE600] flex items-center gap-2">
+            <div className="boom-metal-bg comic-plate-lg max-w-md w-full p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#FF3366]/50">
+                <h3 className="font-display text-xl font-black italic text-[#FF3366] flex items-center gap-2">
                   <Coins className="w-5 h-5" />
-                  COMPRAR B-COINS
+                  SALDO INSUFICIENTE
                 </h3>
                 <button
                   onClick={() => setBuyCoinsModalOpen(false)}
@@ -1186,35 +1224,32 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   FECHAR
                 </button>
               </div>
-              <p className="text-xs text-slate-200 mb-4">
-                O Passe de Batalha Premium custa{' '}
-                <strong className="text-[#FFE600]">{BATTLE_PASS_PRICE.toLocaleString('pt-BR')} B-Coins</strong>.
-                Escolha um pacote para adicionar ao seu saldo na hora:
-              </p>
-              <div className="grid grid-cols-1 gap-2.5">
-                {[
-                  { amount: 5_000_000, label: '+5.000.000 B-COINS', tag: 'PACOTE TÁTICO' },
-                  { amount: 20_000_000, label: '+20.000.000 B-COINS', tag: 'PASSE COMPLETO' },
-                  { amount: 50_000_000, label: '+50.000.000 B-COINS', tag: 'MEGA ROYALE' },
-                ].map((pack) => (
-                  <button
-                    key={pack.amount}
-                    onClick={() => {
-                      onAddBCoins(pack.amount);
-                      setBuyCoinsModalOpen(false);
-                    }}
-                    className="p-3.5 bg-[#090D16] hover:bg-[#161F33] border-2 border-[#FFD400] flex items-center justify-between cursor-pointer"
-                  >
-                    <div className="text-left">
-                      <div className="text-[10px] font-display font-black text-[#00E5FF]">{pack.tag}</div>
-                      <div className="font-display text-base font-black text-[#FFE600]">{pack.label}</div>
-                    </div>
-                    <span className="px-3 py-1.5 bg-[#2EE56B] text-[#090D16] font-display text-xs font-black">
-                      RESGATAR
-                    </span>
-                  </button>
-                ))}
+              <div className="space-y-2 text-xs text-slate-200 leading-relaxed">
+                <p>
+                  Seu saldo atual é de{' '}
+                  <strong className="text-[#FFE600] font-mono-num">
+                    {saveData.bcoins.toLocaleString('pt-BR')} B-Coins
+                  </strong>
+                  .
+                </p>
+                <p>
+                  O Passe Temporada 1 custa{' '}
+                  <strong className="text-white">15.000.000 B-Coins</strong> (ou{' '}
+                  <strong className="text-[#00E5FF]">25.000.000 B-Coins</strong> para começar direto no Nível 50).
+                </p>
+                <p className="text-[#2EE56B] font-bold">
+                  Jogue partidas, elimine oponentes, vença na Ilha Royale e complete missões para ganhar mais B-Coins!
+                </p>
               </div>
+              <button
+                onClick={() => {
+                  setBuyCoinsModalOpen(false);
+                  onNavigateTab?.('play');
+                }}
+                className="w-full py-3 min-h-[46px] -skew-x-6 comic-plate boom-btn-cta font-display text-sm font-black cursor-pointer"
+              >
+                <span className="skew-x-6 inline-block">JOGAR PARA GANHAR B-COINS</span>
+              </button>
             </div>
           </div>
         )}
@@ -1238,9 +1273,29 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           <h2 className="font-display text-2xl font-black italic text-white comic-text-stroke mb-1">
             VESTIÁRIO
           </h2>
-          <p className="text-xs text-slate-300 mb-4">
-            Selecione seu visual para atualizar o modelo 3D detalhado ao vivo
+          <p className="text-xs text-slate-300 mb-3">
+            Selecione seu visual para ver o retrato oficial e o modelo 3D detalhado ao vivo
           </p>
+
+          <div className="mb-4 p-2.5 bg-[#090D16] border-2 border-[#00D4FF] flex items-center gap-3">
+            <CosmeticThumbnail
+              previewKey={saveData.equippedSkin}
+              rarity={getCosmetic(saveData.equippedSkin).rarity}
+              size={104}
+              className="w-20 h-20 border-2 border-[#FFD400] shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[10px] font-display font-black text-[#00D4FF]">
+                TRAJE EQUIPADO · RETRATO + 3D
+              </div>
+              <div className="font-display text-base font-black text-white truncate">
+                {getCosmetic(saveData.equippedSkin).name}
+              </div>
+              <div className="text-[11px] text-slate-300 line-clamp-2">
+                {getCosmetic(saveData.equippedSkin).description}
+              </div>
+            </div>
+          </div>
 
           <div className="flex items-center gap-1 p-1 bg-[#0A0A0A] comic-plate-sm mb-5 overflow-x-auto">
             {(
@@ -1373,7 +1428,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 className="w-32 h-32"
               />
               <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 bg-[#090D16]/85 border border-[#FFE600] text-[9px] font-mono-num font-black text-[#FFE600]">
-                360° 3D
+                RETRATO + 3D
               </span>
               {owned && (
                 <span className="absolute top-1.5 left-1.5 px-2 py-0.5 bg-[#2EE56B] text-[#090D16] border border-[#090D16] text-[9px] font-display font-black">
@@ -1525,6 +1580,196 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'settings') {
+    const s = saveData.settings;
+    const qualities: Array<{ id: GraphicsQuality; label: string; desc: string }> = [
+      { id: 'low', label: 'Baixa', desc: 'FPS máximo, sombras reduzidas' },
+      { id: 'medium', label: 'Média', desc: 'Equilíbrio ideal para qualquer tela' },
+      { id: 'high', label: 'Alta', desc: 'Sombras nítidas e alta resolução' },
+      { id: 'ultra', label: 'Ultra', desc: 'Máxima fidelidade 3D e sombras 2048px' },
+    ];
+
+    return (
+      <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 boom-metal-bg overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-5xl mx-auto space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-[#FFE600]/40">
+            <h2 className="font-display text-2xl sm:text-3xl font-black italic text-white comic-text-stroke flex items-center gap-2.5">
+              <Sliders className="w-7 h-7 text-[#FFE600]" />
+              CONFIGURAÇÕES DO JOGO
+            </h2>
+            <span className="px-3 py-1 bg-[#090D16] border border-[#2EE56B] text-xs font-display font-black text-[#2EE56B]">
+              SALVO AUTOMATICAMENTE
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* Sensibilidade + Teste Interativo */}
+            <div className="boom-metal-bg comic-plate p-5 space-y-4">
+              <h3 className="font-display text-lg font-black italic text-[#00E5FF] flex items-center gap-2">
+                <Crosshair className="w-5 h-5" />
+                SENSIBILIDADE (0.1 A 10.0)
+              </h3>
+
+              {(
+                [
+                  ['adsSensitivity', 'Sensibilidade da Mira (ADS)', s.adsSensitivity],
+                  ['cameraSensitivity', 'Sensibilidade da Câmera', s.cameraSensitivity],
+                  ['buildSensitivity', 'Sensibilidade de Construção', s.buildSensitivity],
+                ] as Array<[keyof GameSettings, string, number]>
+              ).map(([key, label, value]) => (
+                <div key={key} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-display font-black">
+                    <span className="text-white">{label}</span>
+                    <span className="font-mono-num text-[#FFE600]">{value.toFixed(1)}x</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={10}
+                    step={0.1}
+                    value={value}
+                    onChange={(e) =>
+                      onUpdateSettings({ [key]: Number(parseFloat(e.target.value).toFixed(1)) })
+                    }
+                    className="w-full accent-[#FFE600] cursor-pointer"
+                  />
+                </div>
+              ))}
+
+              {/* Testador de Sensibilidade ao Vivo */}
+              <div className="pt-2 border-t border-white/15">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-display font-black text-[#2EE56B]">
+                    TESTE DE SENSIBILIDADE AO VIVO
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTesterPos({ x: 50, y: 50 })}
+                    className="px-2 py-0.5 bg-[#090D16] border border-[#00E5FF] text-[10px] font-display font-black text-[#00E5FF] cursor-pointer"
+                  >
+                    CENTRALIZAR
+                  </button>
+                </div>
+                <div
+                  onMouseMove={(e) => {
+                    const last = testerLastRef.current;
+                    if (!last) {
+                      testerLastRef.current = { x: e.clientX, y: e.clientY };
+                      return;
+                    }
+                    const dx = e.clientX - last.x;
+                    const dy = e.clientY - last.y;
+                    testerLastRef.current = { x: e.clientX, y: e.clientY };
+                    const mult = (testerAds ? s.adsSensitivity : s.cameraSensitivity) * 0.22;
+                    setTesterPos((p) => ({
+                      x: Math.max(6, Math.min(94, p.x + dx * mult)),
+                      y: Math.max(8, Math.min(92, p.y + dy * mult)),
+                    }));
+                  }}
+                  onMouseLeave={() => {
+                    testerLastRef.current = null;
+                    setTesterAds(false);
+                  }}
+                  onMouseDown={() => setTesterAds(true)}
+                  onMouseUp={() => setTesterAds(false)}
+                  className="relative h-40 bg-[#090D16] border-2 border-[#00E5FF] overflow-hidden cursor-crosshair select-none"
+                >
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="w-16 h-16 rounded-full border border-dashed border-white/25 flex items-center justify-center">
+                      <div className="w-3 h-3 rounded-full bg-[#FF3366]/70" />
+                    </div>
+                  </div>
+                  <div
+                    className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                    style={{ left: `${testerPos.x}%`, top: `${testerPos.y}%` }}
+                  >
+                    <div className="w-6 h-6 flex items-center justify-center">
+                      <div className="w-5 h-0.5 bg-[#FFE600] absolute" />
+                      <div className="h-5 w-0.5 bg-[#FFE600] absolute" />
+                      <div className="w-2 h-2 rounded-full border border-[#090D16] bg-[#2EE56B]" />
+                    </div>
+                  </div>
+                  <div className="absolute bottom-1.5 left-2 text-[10px] text-slate-300 pointer-events-none">
+                    Passe o mouse (segure clique para testar ADS{' '}
+                    <strong className="text-[#FFE600]">
+                      {testerAds ? s.adsSensitivity.toFixed(1) : s.cameraSensitivity.toFixed(1)}x
+                    </strong>
+                    )
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Gráficos + Áudio */}
+            <div className="space-y-5">
+              <div className="boom-metal-bg comic-plate p-5 space-y-3">
+                <h3 className="font-display text-lg font-black italic text-[#FFE600] flex items-center gap-2">
+                  <Monitor className="w-5 h-5" />
+                  QUALIDADE GRÁFICA
+                </h3>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {qualities.map((q) => {
+                    const active = s.graphicsQuality === q.id;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ graphicsQuality: q.id })}
+                        className={`p-3 border-2 text-left cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#FFE600] text-[#090D16] border-white'
+                            : 'bg-[#090D16] text-white border-[#090D16] hover:border-[#00E5FF]'
+                        }`}
+                      >
+                        <div className="font-display text-sm font-black">{q.label}</div>
+                        <div className={`text-[11px] ${active ? 'text-[#090D16] font-bold' : 'text-slate-400'}`}>
+                          {q.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="boom-metal-bg comic-plate p-5 space-y-4">
+                <h3 className="font-display text-lg font-black italic text-[#2EE56B] flex items-center gap-2">
+                  <Volume2 className="w-5 h-5" />
+                  ÁUDIO & VOLUMES
+                </h3>
+
+                {(
+                  [
+                    ['musicVolume', 'Volume da Música', s.musicVolume],
+                    ['sfxVolume', 'Volume dos Efeitos (SFX)', s.sfxVolume],
+                    ['voiceVolume', 'Volume do Chat de Voz', s.voiceVolume],
+                  ] as Array<[keyof GameSettings, string, number]>
+                ).map(([key, label, value]) => (
+                  <div key={key} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs font-display font-black">
+                      <span className="text-white">{label}</span>
+                      <span className="font-mono-num text-[#2EE56B]">{Math.round(value * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={value}
+                      onChange={(e) =>
+                        onUpdateSettings({ [key]: Number(parseFloat(e.target.value).toFixed(2)) })
+                      }
+                      className="w-full accent-[#2EE56B] cursor-pointer"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

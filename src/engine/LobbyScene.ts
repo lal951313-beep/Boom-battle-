@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { resolveLobbyPreviewSkin } from '../data/catalog';
-import { EmoteAnimType, PartyMember } from '../types/game';
+import { EmoteAnimType, GameSettings, PartyMember } from '../types/game';
 import {
   createMarblePBR,
   createSkyDome,
@@ -20,31 +20,33 @@ import {
   createSprayModel,
 } from './characterMesh';
 
-function createNameplateSprite(name: string, level: number, hasPremium: boolean): THREE.Sprite {
+function createNameplateSprite(name: string, level: number, hasPremium: boolean, isDev = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  canvas.width = isDev ? 680 : 512;
   canvas.height = 144;
   const ctx = canvas.getContext('2d')!;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+  const boxW = canvas.width - 48;
+
   // Comic ink plate background
   ctx.fillStyle = '#0A0A0A';
   ctx.beginPath();
-  ctx.roundRect(24, 24, 464, 92, 16);
+  ctx.roundRect(24, 24, boxW, 92, 16);
   ctx.fill();
 
-  ctx.fillStyle = hasPremium ? '#1E1B4B' : '#0B162C';
+  ctx.fillStyle = isDev ? '#451A03' : hasPremium ? '#1E1B4B' : '#0B162C';
   ctx.beginPath();
-  ctx.roundRect(20, 18, 464, 92, 16);
+  ctx.roundRect(20, 18, boxW, 92, 16);
   ctx.fill();
 
   ctx.lineWidth = 5;
-  ctx.strokeStyle = hasPremium ? '#FFD400' : '#00D4FF';
+  ctx.strokeStyle = isDev || hasPremium ? '#FFD400' : '#00D4FF';
   ctx.stroke();
 
   // Level badge
-  ctx.fillStyle = hasPremium ? '#FFD400' : '#00D4FF';
+  ctx.fillStyle = isDev || hasPremium ? '#FFD400' : '#00D4FF';
   ctx.beginPath();
   ctx.roundRect(34, 32, 108, 64, 10);
   ctx.fill();
@@ -56,17 +58,17 @@ function createNameplateSprite(name: string, level: number, hasPremium: boolean)
   ctx.fillText(`NV ${level}`, 88, 65);
 
   // Player Name
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 36px system-ui, sans-serif';
+  ctx.fillStyle = isDev ? '#FEF08A' : '#FFFFFF';
+  ctx.font = isDev ? '900 33px system-ui, sans-serif' : '900 36px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  const safeName = (name || 'Paulo_BR').slice(0, 15);
+  const safeName = isDev ? `👑 ${name || 'Paulo_BOOM'} [DEV]` : (name || 'Paulo_BR').slice(0, 15);
   ctx.fillText(safeName, 158, 66);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(1.65, 0.46, 1);
+  sprite.scale.set(isDev ? 2.15 : 1.65, 0.46, 1);
   return sprite;
 }
 
@@ -277,6 +279,23 @@ export class LobbySceneController {
     });
   }
 
+  public setSettings(settings: GameSettings) {
+    if (this.disposed) return;
+    const q = settings.graphicsQuality;
+    const pr = this.isSoftwareGl
+      ? 1
+      : q === 'low'
+        ? 0.75
+        : q === 'medium'
+          ? 1
+          : q === 'ultra'
+            ? Math.min(window.devicePixelRatio, 2)
+            : Math.min(window.devicePixelRatio, 1.5);
+    this.renderer.setPixelRatio(pr);
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && q !== 'low';
+    this.handleResize();
+  }
+
   public setParty(
     members: PartyMember[],
     playerPickaxeId: string,
@@ -284,7 +303,8 @@ export class LobbySceneController {
     playerLevel = 1,
     hasPremium = false,
     playerBackBlingId = 'back_none',
-    playerWrapId = 'wrap_padrao'
+    playerWrapId = 'wrap_padrao',
+    isDev = false
   ) {
     while (this.partyGroup.children.length > 0) {
       this.partyGroup.remove(this.partyGroup.children[0]);
@@ -340,7 +360,7 @@ export class LobbySceneController {
       this.partyGroup.add(rig.root);
 
       if (m.isPlayer) {
-        const nameplate = createNameplateSprite(m.name, playerLevel, hasPremium);
+        const nameplate = createNameplateSprite(m.name, playerLevel, hasPremium, isDev);
         nameplate.position.set(0, 2.25, 0);
         rig.root.add(nameplate);
       }
@@ -500,6 +520,9 @@ export class LobbySceneController {
         }
       });
       if (this.previewRig) {
+        const previewBlinkPhase = (t * 0.34) % 1;
+        const previewBlink = previewBlinkPhase > 0.94 ? Math.sin(((previewBlinkPhase - 0.94) / 0.06) * Math.PI) : 0;
+        this.previewRig.blink(previewBlink);
         this.previewRig.hairLocks.forEach((h) => {
           h.mesh.rotation.x = h.baseRotX + Math.sin(t * 2.4 + h.phase) * 0.06;
         });
@@ -509,11 +532,16 @@ export class LobbySceneController {
         if (this.emoteTimeLeft > 0) {
           this.previewRig.leftArm.rotation.z = 0.6 + Math.sin(t * 9) * 0.7;
           this.previewRig.rightArm.rotation.z = -0.6 + Math.cos(t * 9) * 0.7;
+        } else {
+          this.previewRig.headGroup.rotation.y = Math.sin(t * 0.75) * 0.09;
         }
       }
     } else {
       this.rigs.forEach(({ rig, isPlayer }, idx) => {
         const breath = Math.sin(t * 2.3 + idx);
+        const blinkPhase = (t * 0.31 + idx * 0.27) % 1;
+        const blinkAmt = blinkPhase > 0.945 ? Math.sin(((blinkPhase - 0.945) / 0.055) * Math.PI) : 0;
+        rig.blink(blinkAmt);
         rig.bodyGroup.position.y = breath * 0.024;
         rig.chestMesh.scale.z = 1 + breath * 0.04;
         rig.hairLocks.forEach((h) => {
@@ -589,7 +617,12 @@ export class LobbySceneController {
           rig.bodyGroup.rotation.y = THREE.MathUtils.damp(rig.bodyGroup.rotation.y, 0, 8, dt);
           rig.bodyGroup.rotation.x = THREE.MathUtils.damp(rig.bodyGroup.rotation.x, 0, 8, dt);
           rig.bodyGroup.position.x = THREE.MathUtils.damp(rig.bodyGroup.position.x, 0, 8, dt);
-          rig.headGroup.rotation.y = THREE.MathUtils.damp(rig.headGroup.rotation.y, 0, 8, dt);
+          rig.headGroup.rotation.y = THREE.MathUtils.damp(
+            rig.headGroup.rotation.y,
+            Math.sin(t * 0.65 + idx * 1.4) * 0.08,
+            6,
+            dt
+          );
         }
 
         if (isPlayer) {

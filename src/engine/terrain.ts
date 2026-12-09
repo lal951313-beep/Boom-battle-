@@ -59,6 +59,28 @@ export const ROAD_SEGMENTS: Array<[number, number, number, number]> = [
   [-80, -60, 680, -580],
   [-480, -700, 680, -580],
   [-640, 480, 560, 600],
+  [680, -580, 165, -835],
+  [165, -835, 170, -230],
+];
+
+export interface MountainPeakSpec {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
+export const MOUNTAIN_PEAKS: MountainPeakSpec[] = [
+  { id: 'mt_norte', name: 'Pico Norte Real', x: -45, z: -1160, radius: 195, height: 98 },
+  { id: 'mt_rubi', name: 'Monte Rubi', x: 520, z: -1040, radius: 190, height: 92 },
+  { id: 'mt_glacial', name: 'Pico Glacial Oeste', x: -940, z: -840, radius: 205, height: 104 },
+  { id: 'mt_cachoeira', name: 'Serra da Cachoeira', x: -1060, z: 110, radius: 185, height: 88 },
+  { id: 'mt_esmeralda', name: 'Monte Esmeralda', x: -850, z: 960, radius: 200, height: 95 },
+  { id: 'mt_sul', name: 'Cume Sul', x: 110, z: 1080, radius: 190, height: 86 },
+  { id: 'mt_trovao', name: 'Pico do Trovão', x: 1020, z: 860, radius: 195, height: 100 },
+  { id: 'mt_leste', name: 'Cordilheira Leste', x: 1140, z: -360, radius: 185, height: 90 },
 ];
 
 // 4 Winding Rivers carving across the 3200m island
@@ -197,20 +219,49 @@ export function isInDesertBiome(x: number, z: number): boolean {
 
 export function groundHeightAt(x: number, z: number): number {
   const radial = Math.sqrt(x * x + z * z);
-  const islandMask = THREE.MathUtils.clamp(1 - Math.pow(radial / 1480, 4.4), 0, 1);
+  const islandMask = THREE.MathUtils.clamp(1 - Math.pow(radial / 1490, 4.4), 0, 1);
   if (islandMask <= 0.001) {
     return -5.8;
   }
 
-  let h = 4.8 + fbm(x + 350, z + 350) * 18;
+  // Rolling hills, valleys, ridges & natural undulations everywhere (nothing flat)
+  const hillBase = fbm(x + 350, z + 350) * 26;
+  const valleyWave = Math.sin(x * 0.0065) * Math.cos(z * 0.0065) * 7.5;
+  let h = 5.4 + hillBase + valleyWave;
 
-  // Gentle scenic mountains up to 60m-80m on outer ridges
+  // Gentle scenic ridges on outer countryside
   const dCenter = dist2(x, z, 0, 0);
-  if (dCenter > 420 && dCenter < 1260) {
-    const ridgeNoise = smoothNoise(x * 0.0042 + 12, z * 0.0042 - 7);
-    if (ridgeNoise > 0.66) {
-      const mT = THREE.MathUtils.smoothstep(ridgeNoise, 0.66, 0.94);
-      h += mT * 34;
+  if (dCenter > 360 && dCenter < 1280) {
+    const ridgeNoise = smoothNoise(x * 0.0046 + 12, z * 0.0046 - 7);
+    if (ridgeNoise > 0.56) {
+      const mT = THREE.MathUtils.smoothstep(ridgeNoise, 0.56, 0.94);
+      h += mT * 36;
+    }
+  }
+
+  // Scenic natural impact craters & basins
+  for (const [cx, cz, cr, depth] of [
+    [-310, 320, 95, 11],
+    [410, -240, 105, 12],
+    [320, 920, 88, 10],
+  ]) {
+    const dc = dist2(x, z, cx, cz);
+    if (dc < cr) {
+      const rim = Math.sin((dc / cr) * Math.PI);
+      const bowl = 1 - THREE.MathUtils.smoothstep(dc, 0, cr * 0.65);
+      h += rim * 7.5 - bowl * depth;
+    }
+  }
+
+  // 8 Giant Sculpted Alpine Mountains (86m - 104m peaks with walkable ridges)
+  for (let i = 0; i < MOUNTAIN_PEAKS.length; i++) {
+    const mt = MOUNTAIN_PEAKS[i];
+    const dm = dist2(x, z, mt.x, mt.z);
+    if (dm < mt.radius) {
+      const falloff = 1 - dm / mt.radius;
+      const crag = 0.88 + smoothNoise(x * 0.022 + i * 7, z * 0.022 - i * 5) * 0.24;
+      const peakLift = Math.pow(falloff, 1.45) * mt.height * crag;
+      h = Math.max(h, 6 + peakLift);
     }
   }
 
@@ -227,14 +278,13 @@ export function groundHeightAt(x: number, z: number): number {
     const inLagoon = dist2(x, z, -602, 480);
     const inCaveAlcove = x >= -698 && x <= -646 && Math.abs(z - 480) < 28;
     const dArena = dist2(x, z, -690, 480);
-    // Natural north-side ramp climbing smoothly from (-595, 390) up to (-675, 452)
     const dRamp = distToSegment(x, z, -590, 385, -678, 450);
     let targetH = 3.4;
 
     if (inCaveAlcove && dArena > 34) {
       targetH = 2.0;
     } else if (dArena < 36) {
-      targetH = 82.0; // Flat 36m summit stone arena for Boss Midgärd!
+      targetH = 82.0;
     } else if (dRamp < 18) {
       const rampFrac = THREE.MathUtils.clamp((-590 - x) / 88, 0, 1);
       targetH = THREE.MathUtils.lerp(4.2, 82.0, rampFrac);
@@ -258,6 +308,13 @@ export function groundHeightAt(x: number, z: number): number {
     const t = THREE.MathUtils.smoothstep(260 - dFazenda, 0, 75);
     const rolling = 13.5 + Math.sin(x * 0.02) * 1.1 + Math.cos(z * 0.02) * 1.1;
     h = THREE.MathUtils.lerp(h, rolling, t);
+  }
+
+  // 3B. Castelo Real (165, -835) - elevated stone plateau with grand approach ramp
+  const dCastelo = dist2(x, z, 165, -835);
+  if (dCastelo < 235) {
+    const t = THREE.MathUtils.smoothstep(235 - dCastelo, 0, 88);
+    h = THREE.MathUtils.lerp(h, 14.0, t);
   }
 
   // 4. Pântano Sombrio (560, 600) - low flooded marsh basin
@@ -292,13 +349,40 @@ export function groundHeightAt(x: number, z: number): number {
   // Carve the 4 winding rivers cleanly below WATER_LEVEL (-0.5)
   const { dist: dRiver, halfWidth } = distanceToRiver(x, z);
   const bankOuter = halfWidth + 24;
-  if (dRiver < bankOuter && dVulcao > 220 && dTorres > 175 && dDeserto > 240) {
+  if (dRiver < bankOuter && dVulcao > 220 && dTorres > 175 && dDeserto > 240 && dCastelo > 180) {
     const carve = THREE.MathUtils.smoothstep(bankOuter - dRiver, 0, bankOuter - halfWidth * 0.35);
     const riverBedY = dRiver < halfWidth * 0.65 ? -3.0 : -1.2;
     h = THREE.MathUtils.lerp(h, riverBedY, carve);
   }
 
   return h * islandMask - (1 - islandMask) * 5.8;
+}
+
+/**
+ * Returns horizontal terrain gradient (downhill vector + steepness magnitude).
+ * Used for realistic uphill climb slowdown and steep cliff sliding.
+ */
+export function terrainSlopeAt(x: number, z: number): {
+  slope: number;
+  downX: number;
+  downZ: number;
+} {
+  const eps = 1.6;
+  const hL = groundHeightAt(x - eps, z);
+  const hR = groundHeightAt(x + eps, z);
+  const hD = groundHeightAt(x, z - eps);
+  const hU = groundHeightAt(x, z + eps);
+  const dhdx = (hR - hL) / (eps * 2);
+  const dhdz = (hU - hD) / (eps * 2);
+  const slope = Math.hypot(dhdx, dhdz);
+  if (slope < 0.001) {
+    return { slope: 0, downX: 0, downZ: 0 };
+  }
+  return {
+    slope,
+    downX: -dhdx / slope,
+    downZ: -dhdz / slope,
+  };
 }
 
 export function isInWaterAt(x: number, z: number): boolean {
@@ -313,6 +397,11 @@ export function getCurrentPOIName(x: number, z: number): string {
   for (const poi of POIS) {
     if (dist2(x, z, poi.x, poi.z) <= poi.radius) {
       return poi.name;
+    }
+  }
+  for (const mt of MOUNTAIN_PEAKS) {
+    if (dist2(x, z, mt.x, mt.z) < mt.radius * 0.65) {
+      return mt.name;
     }
   }
   if (isInDesertBiome(x, z)) return 'Deserto Ardente';
@@ -336,7 +425,7 @@ export function buildIslandTerrain(maxAnisotropy = 4): {
   terrainMesh: THREE.Mesh;
   waterMesh: THREE.Mesh;
 } {
-  const segs = 192;
+  const segs = 220;
   const geo = new THREE.PlaneGeometry(MAP_HALF * 2.35, MAP_HALF * 2.35, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -354,6 +443,7 @@ export function buildIslandTerrain(maxAnisotropy = 4): {
     const dTorres = dist2(x, z, -80, -60);
     const dCachoeira = dist2(x, z, -640, 480);
     const dFazenda = dist2(x, z, -480, -700);
+    const dCastelo = dist2(x, z, 165, -835);
     const dPantano = dist2(x, z, 560, 600);
     const dVulcao = dist2(x, z, 680, -580);
     const dDeserto = dist2(x, z, 1110, 260);
@@ -362,29 +452,35 @@ export function buildIslandTerrain(maxAnisotropy = 4): {
     const grassPatch = smoothNoise(x * 0.028, z * 0.028);
 
     if (y < 1.35 && radial > 1230) {
-      c.set('#FEF3C7'); // White-sand coastal Praia biome
+      c.set('#FEF3C7');
     } else if (dRiver < halfWidth + 10 && y < 1.6) {
-      c.set('#E2C78B'); // Warm riverbanks
-    } else if (dRoad < 11 && y > 1.2 && dVulcao > 110 && dRiver > halfWidth + 4) {
-      c.set(dRoad < 2.0 ? '#FFD400' : '#0F172A'); // Asphalt + Boom Yellow centerline
-    } else if (dRoad < 14.5 && y > 1.2 && dVulcao > 110 && dRiver > halfWidth + 4) {
+      c.set('#E2C78B');
+    } else if (dRoad < 11 && y > 1.2 && dVulcao > 110 && dRiver > halfWidth + 4 && y < 44) {
+      c.set(dRoad < 2.0 ? '#FFD400' : '#0F172A');
+    } else if (dRoad < 14.5 && y > 1.2 && dVulcao > 110 && dRiver > halfWidth + 4 && y < 44) {
       c.set('#64748B');
     } else if (dVulcao < 72) {
       c.set('#C2410C');
     } else if (dVulcao < 275) {
       c.set(y > 52 ? '#09090B' : '#3F3F46');
+    } else if (dCastelo < 145) {
+      c.set(dCastelo < 82 ? '#CBD5E1' : grassPatch > 0.45 ? '#22C55E' : '#16A34A');
+    } else if (y > 68 && dCachoeira > 120) {
+      c.set('#FFFFFF'); // Crisp alpine snow-capped summits
+    } else if (y > 42 && dCachoeira > 120) {
+      c.set(grassPatch > 0.5 ? '#64748B' : '#475569'); // Steep rocky mountain slopes
     } else if (dDeserto < 255) {
-      c.set(grassPatch > 0.45 ? '#F59E0B' : '#D97706'); // Orange Desert Biome
+      c.set(grassPatch > 0.45 ? '#F59E0B' : '#D97706');
     } else if (dTorres < 250) {
-      c.set(dTorres < 92 ? '#475569' : grassPatch > 0.35 ? '#F8FAFC' : '#CBD5E1'); // Neve em Torres Inglesas!
+      c.set(dTorres < 92 ? '#475569' : grassPatch > 0.35 ? '#FFFFFF' : '#E0F2FE');
     } else if (dFazenda < 250) {
-      c.set(grassPatch > 0.48 ? '#E2E8F0' : '#16A34A');
+      c.set(grassPatch > 0.48 ? '#F8FAFC' : '#16A34A');
     } else if (dPantano < 260) {
-      c.set(grassPatch > 0.5 ? '#1B4332' : '#2D6A4F');
+      c.set(grassPatch > 0.5 ? '#14532D' : '#166534');
     } else if (dCachoeira < 310) {
-      c.set(y > 68 ? '#475569' : y > 24 ? '#334155' : '#15803D');
+      c.set(y > 68 ? '#475569' : y > 24 ? '#334155' : '#16A34A');
     } else {
-      c.set(grassPatch > 0.5 ? '#279B00' : '#3DDC00'); // Floresta Verde
+      c.set(grassPatch > 0.5 ? '#22A000' : '#2FB800');
     }
 
     colors[i * 3] = c.r;

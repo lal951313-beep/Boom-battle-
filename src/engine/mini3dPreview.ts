@@ -145,11 +145,13 @@ function buildPreviewSubject(key: string): { group: THREE.Group; camPos: THREE.V
     const gun = createLootModel(cos.id === 'weapon_ar67_gold' ? 'ar_67' : 'ar_rare', cos.primaryColor);
     gun.traverse((child) => {
       if ((child as THREE.Mesh).isMesh && cos.id === 'weapon_ar67_gold') {
-        const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
-        m.color.set('#FFD400');
-        m.emissive.set('#CA8A04');
-        m.emissiveIntensity = 0.45;
-        m.metalness = 0.94;
+        const m = (child as THREE.Mesh).material;
+        if (m instanceof THREE.MeshStandardMaterial) {
+          m.color.set('#FFD400');
+          m.emissive.set('#CA8A04');
+          m.emissiveIntensity = 0.45;
+          m.metalness = 0.94;
+        }
       }
     });
     gun.scale.setScalar(1.35);

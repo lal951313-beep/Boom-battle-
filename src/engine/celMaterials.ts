@@ -6,6 +6,7 @@ let cachedWoodPBR: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | 
 let cachedMetalPBR: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
 let cachedMarblePBR: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
 let cachedMossyStonePBR: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
+let cachedCrackedStonePBR: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
 let cachedFabricBump: THREE.CanvasTexture | null = null;
 let cachedGrassTex: THREE.CanvasTexture | null = null;
 let cachedGrassBump: THREE.CanvasTexture | null = null;
@@ -344,8 +345,27 @@ export function createMetalPBR(maxAnisotropy = 4): { map: THREE.CanvasTexture; b
     bCtx.fillStyle = y % 4 === 0 ? '#969696' : '#6A6A6A';
     bCtx.fillRect(0, y, 256, 1);
   }
-  // Subtle panel seams
-  ctx.strokeStyle = 'rgba(15,23,42,0.22)';
+  // Brushed metal scratches & panel seams
+  for (let s = 0; s < 36; s++) {
+    const sx = ((s * 73) % 240) + 8;
+    const sy = ((s * 41) % 240) + 8;
+    const dx = 18 + (s % 5) * 9;
+    const dy = ((s % 3) - 1) * 7;
+    ctx.strokeStyle = s % 2 === 0 ? 'rgba(255,255,255,0.28)' : 'rgba(15,23,42,0.22)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + dx, sy + dy);
+    ctx.stroke();
+
+    bCtx.strokeStyle = s % 2 === 0 ? '#ACACAC' : '#3C3C3C';
+    bCtx.lineWidth = 1.3;
+    bCtx.beginPath();
+    bCtx.moveTo(sx, sy);
+    bCtx.lineTo(sx + dx, sy + dy);
+    bCtx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(15,23,42,0.26)';
   ctx.lineWidth = 2;
   ctx.strokeRect(2, 2, 252, 252);
   bCtx.strokeStyle = '#303030';
@@ -490,6 +510,89 @@ export function createMossyStonePBR(maxAnisotropy = 4): { map: THREE.CanvasTextu
 
   cachedMossyStonePBR = { map, bumpMap };
   return cachedMossyStonePBR;
+}
+
+export function createCrackedStonePBR(maxAnisotropy = 4): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  if (cachedCrackedStonePBR) return cachedCrackedStonePBR;
+  const w = 256;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+
+  const b = document.createElement('canvas');
+  b.width = w;
+  b.height = h;
+  const bCtx = b.getContext('2d')!;
+
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 0, w, h);
+  bCtx.fillStyle = '#2A2A2A';
+  bCtx.fillRect(0, 0, w, h);
+
+  const stoneTones = ['#94A3B8', '#CBD5E1', '#8592A6', '#A1AEBF'];
+  const rows = 6;
+  const cols = 4;
+  const rh = h / rows;
+  const cw = w / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.48);
+    for (let col = -1; col <= cols; col++) {
+      const bx = col * cw + off + 3;
+      const by = r * rh + 3;
+      const bw = cw - 6;
+      const bh = rh - 6;
+      ctx.fillStyle = stoneTones[(r * 5 + col * 3 + 12) % stoneTones.length];
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(bx, by, bw, 3);
+      ctx.fillStyle = 'rgba(15,23,42,0.22)';
+      ctx.fillRect(bx, by + bh - 3, bw, 3);
+
+      bCtx.fillStyle = '#D4D4D4';
+      bCtx.fillRect(bx, by, bw, bh);
+      bCtx.fillStyle = '#9C9C9C';
+      bCtx.fillRect(bx + 4, by + 4, bw - 8, bh - 8);
+
+      // Deep realistic stone cracks
+      if ((r + col * 2) % 2 === 0) {
+        ctx.strokeStyle = 'rgba(15,23,42,0.58)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx + bw * 0.2, by + 2);
+        ctx.lineTo(bx + bw * 0.42, by + bh * 0.45);
+        ctx.lineTo(bx + bw * 0.31, by + bh * 0.72);
+        ctx.lineTo(bx + bw * 0.52, by + bh - 2);
+        ctx.stroke();
+
+        bCtx.strokeStyle = '#181818';
+        bCtx.lineWidth = 2.0;
+        bCtx.beginPath();
+        bCtx.moveTo(bx + bw * 0.2, by + 2);
+        bCtx.lineTo(bx + bw * 0.42, by + bh * 0.45);
+        bCtx.lineTo(bx + bw * 0.31, by + bh * 0.72);
+        bCtx.lineTo(bx + bw * 0.52, by + bh - 2);
+        bCtx.stroke();
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = maxAnisotropy;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+
+  const bumpMap = new THREE.CanvasTexture(b);
+  bumpMap.anisotropy = maxAnisotropy;
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+
+  cachedCrackedStonePBR = { map, bumpMap };
+  return cachedCrackedStonePBR;
 }
 
 export function createFabricFoldBump(): THREE.CanvasTexture {
@@ -637,9 +740,9 @@ export function createAnimatedWaterMaterial(): THREE.MeshPhysicalMaterial {
 export function createSkyDomeRig(): { mesh: THREE.Mesh; uniforms: SkyDomeUniforms } {
   const geo = new THREE.SphereGeometry(4200, 32, 20);
   const uniforms: SkyDomeUniforms = {
-    uTopColor: { value: new THREE.Color('#0284C7') },
-    uMidColor: { value: new THREE.Color('#00D4FF') },
-    uHorizonColor: { value: new THREE.Color('#E0F7FA') },
+    uTopColor: { value: new THREE.Color('#0369A1') },
+    uMidColor: { value: new THREE.Color('#0EA5E9') },
+    uHorizonColor: { value: new THREE.Color('#BAE6FD') },
     uSunDir: { value: new THREE.Vector3(0.55, 0.62, 0.45).normalize() },
   };
   const mat = new THREE.ShaderMaterial({

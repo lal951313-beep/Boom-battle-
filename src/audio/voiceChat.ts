@@ -25,6 +25,7 @@ class VoiceChatManager {
   private loopback = false;
   private enabled = false;
   private level = 0;
+  private voiceVolume = 0.85;
   private lastCallout: { sender: string; text: string; at: number } | null = null;
   private listeners = new Set<(status: VoiceStatus) => void>();
 
@@ -159,10 +160,15 @@ class VoiceChatManager {
     this.emit();
   }
 
+  public setVoiceVolume(v: number) {
+    this.voiceVolume = Math.max(0, Math.min(1, v));
+    this.updateLoopback();
+  }
+
   private updateLoopback() {
     if (!this.loopbackGain || !this.audioCtx) return;
     const active = this.enabled && !this.muted && this.loopback && (!this.pushToTalk || this.pttHeld);
-    this.loopbackGain.gain.setTargetAtTime(active ? 0.55 : 0, this.audioCtx.currentTime, 0.03);
+    this.loopbackGain.gain.setTargetAtTime(active ? 0.6 * this.voiceVolume : 0, this.audioCtx.currentTime, 0.03);
   }
 
   private startMeter() {
@@ -194,7 +200,7 @@ class VoiceChatManager {
         utter.lang = 'pt-BR';
         utter.rate = 1.12;
         utter.pitch = 1.05;
-        utter.volume = 0.65;
+        utter.volume = 0.75 * this.voiceVolume;
         window.speechSynthesis.speak(utter);
       } catch {
         // ignore speech synthesis restrictions
@@ -212,7 +218,7 @@ class VoiceChatManager {
             replyUtter.lang = 'pt-BR';
             replyUtter.rate = 1.1;
             replyUtter.pitch = 0.92;
-            replyUtter.volume = 0.55;
+            replyUtter.volume = 0.65 * this.voiceVolume;
             window.speechSynthesis.speak(replyUtter);
           } catch {
             // ignore

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { soundEngine } from '../audio/soundEngine';
 import {
+  BOSS_KING_SPAWN,
   BOSS_MIDGARD_SPAWN,
   BOT_NAMES,
   COSMETICS,
@@ -21,8 +22,11 @@ import {
   BossHudInfo,
   BuildPieceType,
   DamagePopup,
+  EmoteAnimType,
   GameMode,
+  GameSettings,
   GoldBoomDropEvent,
+  GraphicsQuality,
   InventoryItem,
   KillFeedEntry,
   MatchHudState,
@@ -43,8 +47,10 @@ import {
 import {
   CharacterRig,
   createCartoonCharacter,
+  createKingBossRig,
   createLootModel,
   createMidgardBossRig,
+  createRoyalGuardRig,
   createSilverSoldierRig,
   createVehicleMesh,
   VehicleRig,
@@ -55,6 +61,8 @@ import {
   getCurrentPOIName,
   groundHeightAt,
   isInWaterAt,
+  terrainSlopeAt,
+  WATER_LEVEL,
 } from './terrain';
 import {
   buildWorldPropsAndPOIs,
@@ -76,6 +84,7 @@ const _vec3A = new THREE.Vector3();
 const _vec3B = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _camFwd = new THREE.Vector3();
+const _downDir = new THREE.Vector3(0, -1, 0);
 
 interface BuiltPiece {
   id: string;
@@ -200,6 +209,7 @@ export interface EngineCallbacks {
   onShotgunElim?: () => void;
   onToggleMap: () => void;
   onToggleVoiceWheel: () => void;
+  onToggleEmoteWheel?: () => void;
   onVoicePttChange: (held: boolean) => void;
 }
 
@@ -220,8 +230,11 @@ export class BattleRoyaleEngine {
   private frameId = 0;
   private clock = new THREE.Clock();
   private hudThrottle = 0;
+  private settings: GameSettings;
+  private downRaycaster = new THREE.Raycaster();
 
   // World
+  private terrainMesh!: THREE.Mesh;
   private colliders: ColliderBox[] = [];
   private walkableSurfaces: WalkableSurface[] = [];
   private doors: DoorNode[] = [];
@@ -286,8 +299,10 @@ export class BattleRoyaleEngine {
   private activeSlot = -1;
   private fireCooldown = 0;
   private pickaxeSwing = 0;
+  private pickupAnimTimer = 0;
   private chestOpenAnimTimer = 0;
   private slidingTimer = 0;
+  private crouchToggled = false;
   private isSwimming = false;
   private smileTimer = 0;
   private isReloading = false;
@@ -296,6 +311,11 @@ export class BattleRoyaleEngine {
   private healElapsed = 0;
   private gliderOpen = false;
   private emoteTimer = 0;
+  private activeEmoteAnim: EmoteAnimType = 'dance';
+  private fpsAccumTime = 0;
+  private fpsAccumFrames = 0;
+  private autoPerfTier: 0 | 1 | 2 = 0;
+  private shadowFrameTick = 0;
   private eliminations = 0;
   private damageDealt = 0;
   private structuresBuilt = 0;
@@ -304,6 +324,8 @@ export class BattleRoyaleEngine {
   private lastDamageNote: { amount: number; at: number } | null = null;
   private elimBanner: { victim: string; xp: number; at: number } | null = null;
   private pickupNotice: { label: string; rarity: Rarity; at: number } | null = null;
+  private lastPickupSlot: number | null = null;
+  private lastPickupAt = 0;
   private statusBanner: string | null = 'Toque em PULAR DO ÔNIBUS ou pressione ESPAÇO!';
   private statusBannerTimer = 6;
   private matchElapsed = 0;
@@ -341,11 +363,43 @@ export class BattleRoyaleEngine {
     attackCd: number;
   }> = [];
 
+  // Boss Rei Britânico at Castelo Real + 4 Royal Guards
+  private kingBossRig!: CharacterRig & { swordGroup: THREE.Group };
+  private kingBoss = {
+    x: BOSS_KING_SPAWN.x,
+    y: 14.7,
+    z: BOSS_KING_SPAWN.z - 22,
+    yaw: 0,
+    hp: 2000,
+    maxHp: 2000,
+    alive: true,
+    active: false,
+    respawnTimer: 0,
+    attackCooldown: 1.5,
+    attackCycle: 0,
+    swingTimer: 0,
+    healedOnce: false,
+  };
+  private kingShockwaves: Array<{ mesh: THREE.Mesh; age: number; maxAge: number; hitPlayer: boolean }> = [];
+  private royalGuards: Array<{
+    id: string;
+    rig: CharacterRig;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    hp: number;
+    alive: boolean;
+    attackCd: number;
+  }> = [];
+
   // Bus state
   private busStart = new THREE.Vector3(-1320, 195, -920);
   private busEnd = new THREE.Vector3(1320, 195, 920);
   private busProgress = 0;
   private busDuration = 42;
+  private busSmokeCooldown = 0;
+  private busMotorCooldown = 0;
 
   // Storm state
   private stormPhase = 0;
@@ -422,13 +476,22 @@ export class BattleRoyaleEngine {
     saveData: PlayerSaveData,
     party: PartyMember[],
     callbacks: EngineCallbacks,
-    options?: { buildEnabled?: boolean; roomCode?: string | null }
+    options?: { buildEnabled?: boolean; roomCode?: string | null; settings?: GameSettings }
   ) {
     this.container = container;
     this.mode = mode;
     this.buildEnabled = options?.buildEnabled ?? true;
     this.roomCode = options?.roomCode ?? null;
     this.saveData = saveData;
+    this.settings = options?.settings ?? saveData.settings ?? {
+      adsSensitivity: 1.0,
+      cameraSensitivity: 1.0,
+      buildSensitivity: 1.0,
+      graphicsQuality: 'high',
+      musicVolume: 0.7,
+      sfxVolume: 0.85,
+      voiceVolume: 0.9,
+    };
     this.party = party;
     this.callbacks = callbacks;
 
@@ -519,6 +582,7 @@ export class BattleRoyaleEngine {
     this.scene.add(this.ghostMesh);
 
     const { terrainMesh, waterMesh } = buildIslandTerrain(maxAniso);
+    this.terrainMesh = terrainMesh;
     this.scene.add(terrainMesh, waterMesh);
     const worldRes = buildWorldPropsAndPOIs(this.scene);
     this.colliders = worldRes.colliders;
@@ -603,10 +667,12 @@ export class BattleRoyaleEngine {
     this.applyTimeOfDay('noon');
 
     this.initMidgardBoss();
+    this.initKingBoss();
     this.initCombatants();
     this.initRigPool();
     this.spawnExtraGroundLoot();
     this.initAmbientDust();
+    this.applyGraphicsQuality(this.settings.graphicsQuality);
 
     this.onKeyDownBound = (e) => this.handleKeyDown(e);
     this.onKeyUpBound = (e) => this.handleKeyUp(e);
@@ -653,10 +719,56 @@ export class BattleRoyaleEngine {
     this.touchMoveY = THREE.MathUtils.clamp(y, -1, 1);
   }
 
+  public updateSettings(settings: GameSettings) {
+    this.settings = { ...settings };
+    this.applyGraphicsQuality(settings.graphicsQuality);
+  }
+
+  private applyGraphicsQuality(q: GraphicsQuality) {
+    if (this.disposed) return;
+    this.autoPerfTier = 0;
+    const pr = this.isSoftwareGl
+      ? 1
+      : q === 'low'
+        ? 0.75
+        : q === 'medium'
+          ? 1
+          : q === 'ultra'
+            ? Math.min(window.devicePixelRatio, 2)
+            : Math.min(window.devicePixelRatio, 1.5);
+    this.renderer.setPixelRatio(pr);
+    const shadows = !this.isSoftwareGl && q !== 'low';
+    this.renderer.shadowMap.enabled = shadows;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    if (this.keyLight) {
+      this.keyLight.castShadow = shadows;
+      const shadowDist = q === 'ultra' ? 115 : q === 'high' ? 90 : 65;
+      this.keyLight.shadow.camera.left = -shadowDist;
+      this.keyLight.shadow.camera.right = shadowDist;
+      this.keyLight.shadow.camera.top = shadowDist;
+      this.keyLight.shadow.camera.bottom = -shadowDist;
+      this.keyLight.shadow.camera.updateProjectionMatrix();
+    }
+    if (this.dustPoints) this.dustPoints.visible = q === 'high' || q === 'ultra';
+    if (this.animatedParts?.dustMotes) {
+      this.animatedParts.dustMotes.visible = q !== 'low';
+    }
+    this.camera.far = q === 'low' ? 2400 : q === 'medium' ? 3400 : 4800;
+    this.camera.updateProjectionMatrix();
+    this.handleResize();
+  }
+
   public applyLookDelta(dx: number, dy: number) {
     if (this.pausedOverlayOpen || this.phase === 'ended') return;
     const isAds = this.mouseDownRight || this.touchAdsActive;
-    const sens = isAds && !this.buildMode ? 0.0024 : 0.0042;
+    const mult = this.buildMode
+      ? this.settings.buildSensitivity
+      : isAds
+        ? this.settings.adsSensitivity
+        : this.settings.cameraSensitivity;
+    const base = isAds && !this.buildMode ? 0.0024 : 0.0042;
+    const sens = base * Math.max(0.1, mult);
     this.camYaw -= dx * sens;
     this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens, -0.75, 1.15);
   }
@@ -687,7 +799,8 @@ export class BattleRoyaleEngine {
   }
 
   public toggleCrouch() {
-    this.touchCrouchActive = !this.touchCrouchActive;
+    this.crouchToggled = !this.crouchToggled;
+    this.touchCrouchActive = this.crouchToggled;
     soundEngine.playClick();
   }
 
@@ -710,8 +823,8 @@ export class BattleRoyaleEngine {
     if (this.phase === 'combat' && !this.activeVehicle) {
       const terrainY = Math.max(-0.4, groundHeightAt(this.px, this.pz));
       const floorY = Math.max(terrainY, this.getWalkableFloorHeight(this.px, this.pz, this.py));
-      if (this.py <= floorY + 0.14 && this.pvy <= 0.1) {
-        this.pvy = 11.4;
+      if (this.py <= floorY + 0.18 && this.pvy <= 0.15) {
+        this.pvy = 6.2;
       }
     }
   }
@@ -1169,10 +1282,13 @@ export class BattleRoyaleEngine {
     this.emitHud();
   }
 
-  public triggerEmote() {
-    if (this.phase !== 'combat') return;
-    this.emoteTimer = 3.0;
-    soundEngine.playRadioChirp();
+  public triggerEmote(anim: EmoteAnimType = 'dance') {
+    if (this.phase !== 'combat' || this.activeVehicle) return;
+    this.activeEmoteAnim = anim;
+    this.emoteTimer = 4.2;
+    this.crouchToggled = false;
+    this.isUsingHeal = false;
+    soundEngine.playEmoteChime();
   }
 
   public setBotSpeaking(botId: string) {
@@ -1186,7 +1302,12 @@ export class BattleRoyaleEngine {
     const isPick = !this.buildMode && this.activeSlot === -1;
     this.playerRig.pickaxeGroup.visible = isPick;
     const item = this.activeSlot >= 0 ? this.inventory[this.activeSlot] : null;
-    this.playerRig.weaponGroup.visible = !this.buildMode && !isPick && !!item;
+    const spec = item ? WEAPONS[item.specId] : null;
+    const isMelee = spec?.category === 'melee';
+    if (this.playerRig.swordGroup) {
+      this.playerRig.swordGroup.visible = !this.buildMode && !isPick && isMelee;
+    }
+    this.playerRig.weaponGroup.visible = !this.buildMode && !isPick && !!item && !isMelee;
     this.ghostMesh.visible = this.buildMode && this.phase === 'combat';
   }
 
@@ -1253,7 +1374,10 @@ export class BattleRoyaleEngine {
     } else if (code === 'KeyX') {
       if (this.buildEnabled) this.selectBuildPiece('floor');
     } else if (code === 'KeyC') {
-      if (this.buildEnabled) this.selectBuildPiece('ramp');
+      if (!this.activeVehicle) {
+        this.crouchToggled = !this.crouchToggled;
+        this.emoteTimer = 0;
+      }
     } else if (code === 'KeyV') {
       if (this.buildEnabled) this.selectBuildPiece('roof');
     } else if (code === 'KeyR') {
@@ -1268,7 +1392,12 @@ export class BattleRoyaleEngine {
     } else if (code === 'KeyN') {
       this.toggleNightMode();
     } else if (code === 'KeyB') {
-      this.triggerEmote();
+      e.preventDefault();
+      if (this.callbacks.onToggleEmoteWheel) {
+        this.callbacks.onToggleEmoteWheel();
+      } else {
+        this.triggerEmote('dance');
+      }
     }
   }
 
@@ -1282,7 +1411,13 @@ export class BattleRoyaleEngine {
   private handleMouseMove(e: MouseEvent) {
     if (!this.pointerLocked || this.pausedOverlayOpen || this.phase === 'ended') return;
     const isAds = this.mouseDownRight || this.touchAdsActive;
-    const sens = isAds && !this.buildMode ? 0.0014 : 0.0023;
+    const mult = this.buildMode
+      ? this.settings.buildSensitivity
+      : isAds
+        ? this.settings.adsSensitivity
+        : this.settings.cameraSensitivity;
+    const base = isAds && !this.buildMode ? 0.0014 : 0.0023;
+    const sens = base * Math.max(0.1, mult);
     this.camYaw -= e.movementX * sens;
     this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * sens, -0.75, 1.15);
   }
@@ -1517,6 +1652,7 @@ export class BattleRoyaleEngine {
     if (chest.opened || chest.destroyed) return;
     chest.opened = true;
     chest.openAnim = 0;
+    this.emoteTimer = 0;
     if (viaPickaxe) {
       chest.destroyed = true;
       chest.mesh.visible = false;
@@ -1641,6 +1777,8 @@ export class BattleRoyaleEngine {
           s.count += 1;
           loot.collected = true;
           loot.mesh.visible = false;
+          this.lastPickupSlot = i;
+          this.lastPickupAt = performance.now();
           soundEngine.playClick();
           this.pickupNotice = { label: spec.name, rarity: spec.rarity, at: performance.now() };
           this.emitHud();
@@ -1649,7 +1787,16 @@ export class BattleRoyaleEngine {
       }
     }
 
-    const emptyIdx = this.inventory.findIndex((x) => x === null);
+    // Smart 5-slot assignment: 0=Main, 1=Secondary, 2=HP Heal, 3=Shield, 4=Extra
+    const preferredOrder = spec.isHeal
+      ? spec.healShield
+        ? [3, 2, 4, 0, 1]
+        : [2, 3, 4, 0, 1]
+      : [0, 1, 4, 2, 3];
+    let emptyIdx = preferredOrder.find((idx) => this.inventory[idx] === null) ?? -1;
+    if (emptyIdx === -1) {
+      emptyIdx = this.inventory.findIndex((x) => x === null);
+    }
     const targetIdx = emptyIdx !== -1 ? emptyIdx : Math.max(0, this.activeSlot);
     if (emptyIdx === -1 && this.inventory[targetIdx]) {
       this.spawnLootPickup(this.inventory[targetIdx]!.specId, this.px + 1.2, this.pz + 1.2, this.py);
@@ -1661,12 +1808,16 @@ export class BattleRoyaleEngine {
       count: 1,
     };
     this.activeSlot = targetIdx;
+    this.lastPickupSlot = targetIdx;
+    this.lastPickupAt = performance.now();
     this.buildMode = false;
     this.updateWeaponVisibility();
 
     loot.collected = true;
     loot.mesh.visible = false;
-    soundEngine.playClick();
+    this.pickupAnimTimer = 0.28;
+    this.emoteTimer = 0;
+    soundEngine.playPickup();
     this.pickupNotice = { label: spec.name, rarity: spec.rarity, at: performance.now() };
     this.statusBanner = `Equipado: ${spec.name}`;
     this.statusBannerTimer = 2.2;
@@ -1675,6 +1826,7 @@ export class BattleRoyaleEngine {
 
   private swingPickaxe() {
     if (this.fireCooldown > 0) return;
+    this.emoteTimer = 0;
     this.fireCooldown = 0.42;
     this.pickaxeSwing = 0.28;
 
@@ -1693,7 +1845,7 @@ export class BattleRoyaleEngine {
       }
     }
 
-    // 0.5 Picareta acerta Chefão Midgärd ou Soldados Prateados se estiverem perto
+    // 0.5 Picareta acerta Chefão Midgärd, Rei Britânico ou Guardas se estiverem perto
     if (
       this.boss.alive &&
       Math.hypot(this.boss.x - this.px, this.boss.z - this.pz) < 5.6 &&
@@ -1708,6 +1860,23 @@ export class BattleRoyaleEngine {
       if (Math.hypot(ss.x - this.px, ss.z - this.pz) < 4.2 && Math.abs(ss.y - this.py) < 3.5) {
         this.damageSilverSoldier(ss, 45);
         this.spawnImpactSpark(ss.x, ss.y + 1.2, ss.z, '#CBD5E1');
+        return;
+      }
+    }
+    if (
+      this.kingBoss.alive &&
+      Math.hypot(this.kingBoss.x - this.px, this.kingBoss.z - this.pz) < 5.8 &&
+      Math.abs(this.kingBoss.y - this.py) < 5.5
+    ) {
+      this.damageKingBoss(45, false, 'player');
+      this.spawnImpactSpark(this.kingBoss.x, this.kingBoss.y + 1.9, this.kingBoss.z, '#FFD400');
+      return;
+    }
+    for (const rg of this.royalGuards) {
+      if (!rg.alive) continue;
+      if (Math.hypot(rg.x - this.px, rg.z - this.pz) < 4.2 && Math.abs(rg.y - this.py) < 3.5) {
+        this.damageRoyalGuard(rg, 45);
+        this.spawnImpactSpark(rg.x, rg.y + 1.2, rg.z, '#FACC15');
         return;
       }
     }
@@ -1770,6 +1939,7 @@ export class BattleRoyaleEngine {
 
   private placeCurrentBuildPiece() {
     if (!this.buildEnabled) return;
+    this.emoteTimer = 0;
     if (this.materials[this.selectedMaterial] < 10) {
       this.statusBanner = 'Sem material (precisa de 10)! Use a Picareta';
       this.statusBannerTimer = 2.0;
@@ -1839,6 +2009,7 @@ export class BattleRoyaleEngine {
 
   private tryFireOrUseSlot() {
     if (this.activeSlot < 0 || this.isReloading) return;
+    this.emoteTimer = 0;
     const item = this.inventory[this.activeSlot];
     if (!item) return;
     const spec = WEAPONS[item.specId];
@@ -1859,6 +2030,58 @@ export class BattleRoyaleEngine {
     }
 
     if (this.fireCooldown > 0) return;
+
+    // Melee Sword Mítica do Rei!
+    if (spec.category === 'melee') {
+      this.fireCooldown = 1 / spec.fireRate;
+      this.pickaxeSwing = 0.34;
+      this.recoilKick = 0.55;
+      soundEngine.playSwordSwing();
+      const fwdX = -Math.sin(this.camYaw);
+      const fwdZ = -Math.cos(this.camYaw);
+      this.spawnImpactSpark(this.px + fwdX * 2.2, this.py + 1.4, this.pz + fwdZ * 2.2, '#FFD400');
+
+      const inSlashRange = (tx: number, ty: number, tz: number, reach = 5.4) => {
+        const dx = tx - this.px;
+        const dz = tz - this.pz;
+        const d = Math.hypot(dx, dz);
+        if (d > reach || Math.abs(ty - this.py) > 4.5) return false;
+        if (d < 1.8) return true;
+        return (dx * fwdX + dz * fwdZ) / d > 0.15;
+      };
+
+      for (const bot of this.bots) {
+        if (!bot.alive || bot.isAlly) continue;
+        if (inSlashRange(bot.x, bot.y, bot.z)) {
+          this.applyDamageToBot(bot, spec.damage, false, 'player', this.saveData.playerName, spec.name);
+        }
+      }
+      if (this.boss.alive && inSlashRange(this.boss.x, this.boss.y, this.boss.z, 6.2)) {
+        this.damageBossMidgard(spec.damage, false, 'player');
+      }
+      for (const ss of this.silverSoldiers) {
+        if (ss.alive && inSlashRange(ss.x, ss.y, ss.z)) {
+          this.damageSilverSoldier(ss, spec.damage, false, 'player');
+        }
+      }
+      if (this.kingBoss.alive && inSlashRange(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z, 6.4)) {
+        this.damageKingBoss(spec.damage, false, 'player');
+      }
+      for (const rg of this.royalGuards) {
+        if (rg.alive && inSlashRange(rg.x, rg.y, rg.z)) {
+          this.damageRoyalGuard(rg, spec.damage, false, 'player');
+        }
+      }
+      for (let bi = this.builtPieces.length - 1; bi >= 0; bi--) {
+        const bp = this.builtPieces[bi];
+        if (inSlashRange(bp.x, bp.y, bp.z, 5.2)) {
+          this.damageBuildPiece(bp, spec.damage * 1.4);
+        }
+      }
+      this.emitHud();
+      return;
+    }
+
     if (item.ammoInMag <= 0) {
       this.startReload();
       return;
@@ -1882,7 +2105,8 @@ export class BattleRoyaleEngine {
 
     const pellets = spec.pellets ?? 1;
     const isAds = this.mouseDownRight || this.touchAdsActive;
-    const adsFactor = isAds ? 0.35 : 1.0;
+    const isMovingFast = Math.hypot(this.pvx, this.pvz) > 11;
+    const adsFactor = isAds ? 0.35 : isMovingFast ? 1.45 : 1.0;
 
     for (let p = 0; p < pellets; p++) {
       const dir = baseDir.clone();
@@ -2213,11 +2437,22 @@ export class BattleRoyaleEngine {
     return bestY;
   }
 
+  private getTerrainSurfaceY(x: number, z: number, refY: number): number {
+    const mathY = groundHeightAt(x, z);
+    if (!this.terrainMesh) return mathY;
+    this.downRaycaster.set(_vec3A.set(x, Math.max(refY + 2.2, mathY + 6), z), _downDir);
+    const hits = this.downRaycaster.intersectObject(this.terrainMesh, false);
+    if (hits.length > 0) {
+      return Math.max(mathY, hits[0].point.y);
+    }
+    return mathY;
+  }
+
   private resolveHorizontalCollisions(
     x: number,
     y: number,
     z: number,
-    radius = 0.55,
+    radius = 0.48,
     prevX?: number,
     prevZ?: number
   ): { x: number; z: number; collided: boolean } {
@@ -2227,7 +2462,7 @@ export class BattleRoyaleEngine {
 
     const steps =
       prevX !== undefined && prevZ !== undefined
-        ? Math.max(1, Math.min(6, Math.ceil(Math.hypot(x - prevX, z - prevZ) / 0.45)))
+        ? Math.max(1, Math.min(8, Math.ceil(Math.hypot(x - prevX, z - prevZ) / 0.38)))
         : 1;
     const startX = prevX ?? x;
     const startZ = prevZ ?? z;
@@ -2242,45 +2477,59 @@ export class BattleRoyaleEngine {
         nz = THREE.MathUtils.lerp(nz, z, 1 / (steps - s + 1));
       }
 
-      for (const box of this.colliders) {
-        if (this.doorColliderSet.has(box)) {
-          const door = this.doors.find((d) => d.collider === box);
-          if (door && door.openProgress > 0.55) continue;
-        }
-        if (y + 1.8 < box.minY || y > box.maxY - 0.4) continue;
-        const closestX = THREE.MathUtils.clamp(nx, box.minX, box.maxX);
-        const closestZ = THREE.MathUtils.clamp(nz, box.minZ, box.maxZ);
-        const dx = nx - closestX;
-        const dz = nz - closestZ;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < radius * radius) {
-          collided = true;
-          if (distSq > 0.0001) {
-            const d = Math.sqrt(distSq);
-            nx += (dx / d) * (radius - d);
-            nz += (dz / d) * (radius - d);
-          } else {
-            nx += radius;
+      // 3 iterative capsule relaxation passes so corners/thick walls NEVER tunnel!
+      for (let pass = 0; pass < 3; pass++) {
+        for (const box of this.colliders) {
+          if (this.doorColliderSet.has(box)) {
+            const door = this.doors.find((d) => d.collider === box);
+            if (door && door.openProgress > 0.55) continue;
+          }
+          if (y + 1.8 < box.minY || y > box.maxY - 0.35) continue;
+          const closestX = THREE.MathUtils.clamp(nx, box.minX, box.maxX);
+          const closestZ = THREE.MathUtils.clamp(nz, box.minZ, box.maxZ);
+          const dx = nx - closestX;
+          const dz = nz - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < radius * radius) {
+            collided = true;
+            if (distSq > 0.0001) {
+              const d = Math.sqrt(distSq);
+              nx += (dx / d) * (radius - d);
+              nz += (dz / d) * (radius - d);
+            } else {
+              // Inside box: push cleanly out of nearest horizontal face
+              const dLeft = Math.abs(nx - box.minX);
+              const dRight = Math.abs(box.maxX - nx);
+              const dTop = Math.abs(nz - box.minZ);
+              const dBottom = Math.abs(box.maxZ - nz);
+              const m = Math.min(dLeft, dRight, dTop, dBottom);
+              if (m === dLeft) nx = box.minX - radius;
+              else if (m === dRight) nx = box.maxX + radius;
+              else if (m === dTop) nz = box.minZ - radius;
+              else nz = box.maxZ + radius;
+            }
           }
         }
-      }
 
-      for (const bp of this.builtPieces) {
-        if (bp.type !== 'wall') continue;
-        if (y + 1.7 < bp.y || y > bp.y + BUILD_HEIGHT - 0.3) continue;
-        const dx = nx - bp.x;
-        const dz = nz - bp.z;
-        const cosR = Math.cos(-bp.rotY);
-        const sinR = Math.sin(-bp.rotY);
-        const lx = dx * cosR - dz * sinR;
-        const lz = dx * sinR + dz * cosR;
-        if (Math.abs(lx) < BUILD_GRID * 0.52 && Math.abs(lz) < 0.65) {
-          collided = true;
-          const pushZ = lz >= 0 ? 0.65 - lz : -0.65 - lz;
-          const wCos = Math.cos(bp.rotY);
-          const wSin = Math.sin(bp.rotY);
-          nx += pushZ * wSin;
-          nz += pushZ * wCos;
+        for (const bp of this.builtPieces) {
+          if (bp.type !== 'wall') continue;
+          if (y + 1.75 < bp.y || y > bp.y + BUILD_HEIGHT - 0.3) continue;
+          const dx = nx - bp.x;
+          const dz = nz - bp.z;
+          const cosR = Math.cos(-bp.rotY);
+          const sinR = Math.sin(-bp.rotY);
+          const lx = dx * cosR - dz * sinR;
+          const lz = dx * sinR + dz * cosR;
+          const halfW = BUILD_GRID * 0.52;
+          const thick = 0.62;
+          if (Math.abs(lx) < halfW && Math.abs(lz) < thick) {
+            collided = true;
+            const pushZ = lz >= 0 ? thick - lz : -thick - lz;
+            const wCos = Math.cos(bp.rotY);
+            const wSin = Math.sin(bp.rotY);
+            nx += pushZ * wSin;
+            nz += pushZ * wCos;
+          }
         }
       }
     }
@@ -2383,6 +2632,31 @@ export class BattleRoyaleEngine {
       this.px = this.busMesh.position.x;
       this.py = this.busMesh.position.y;
       this.pz = this.busMesh.position.z;
+
+      // Colorful exhaust trail & bus motor sound
+      this.busSmokeCooldown = Math.max(0, this.busSmokeCooldown - dt);
+      if (this.busSmokeCooldown <= 0) {
+        this.busSmokeCooldown = 0.08;
+        const smokeCols = ['#00E5FF', '#FFE600', '#FF2E88', '#F8FAFC'];
+        const col = smokeCols[Math.floor(Math.random() * smokeCols.length)];
+        const puff = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.95, 0),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72 })
+        );
+        const fwd = _vec3A.subVectors(this.busEnd, this.busStart).normalize();
+        puff.position.set(
+          this.px - fwd.x * 6.5 + (Math.random() - 0.5) * 1.4,
+          this.py + 1.1 + (Math.random() - 0.5) * 0.6,
+          this.pz - fwd.z * 6.5 + (Math.random() - 0.5) * 1.4
+        );
+        this.scene.add(puff);
+        this.explosions.push({ mesh: puff, age: 0, maxAge: 0.75, isSmoke: true, vy: 1.6 });
+      }
+      this.busMotorCooldown = Math.max(0, this.busMotorCooldown - dt);
+      if (this.busMotorCooldown <= 0) {
+        this.busMotorCooldown = 0.16;
+        soundEngine.playBusEnginePulse();
+      }
       return;
     }
 
@@ -2609,15 +2883,21 @@ export class BattleRoyaleEngine {
         this.keys.has('ShiftRight') ||
         this.touchSprintActive ||
         inputMag > 0.86;
-      const crouching = this.keys.has('ControlLeft') || this.touchCrouchActive;
+      const crouching =
+        (this.keys.has('ControlLeft') || this.crouchToggled || this.touchCrouchActive) &&
+        this.phase === 'combat';
 
       // Stamina system (100 -> drains while sprinting, regenerates when not sprinting)
       const tryingToMove = moveLen > 0.08;
+      if (this.emoteTimer > 0 && (tryingToMove || crouching || this.keys.has('Space'))) {
+        this.emoteTimer = 0;
+      }
       if (this.stamina <= 0.5) {
         this.sprintExhausted = true;
       } else if (this.stamina >= 18) {
         this.sprintExhausted = false;
       }
+      // Allows Sprint + Shoot and Sprint + Heal seamlessly!
       const sprinting = wantsSprint && tryingToMove && !this.sprintExhausted && !crouching && !isAds;
       if (sprinting) {
         this.stamina = Math.max(0, this.stamina - 18 * dt);
@@ -2634,9 +2914,13 @@ export class BattleRoyaleEngine {
         this.slidingTimer = Math.max(0, this.slidingTimer - dt * 2.5);
       } else {
         this.slidingTimer = Math.max(0, this.slidingTimer - dt);
+        if (this.slidingTimer <= 0 && this.crouchToggled && !this.keys.has('ControlLeft')) {
+          // End slide cleanly
+          this.crouchToggled = false;
+        }
       }
 
-      const rawTerrainY = groundHeightAt(this.px, this.pz);
+      const rawTerrainY = this.getTerrainSurfaceY(this.px, this.pz, this.py);
       const inWater = isInWaterAt(this.px, this.pz);
       const wasSwimming = this.isSwimming;
       this.isSwimming = inWater && this.py <= -0.1;
@@ -2660,7 +2944,7 @@ export class BattleRoyaleEngine {
         }
       }
 
-      const baseSpeed = this.slidingTimer > 0
+      let baseSpeed = this.slidingTimer > 0
         ? 17.6
         : this.isSwimming
           ? 7.4
@@ -2670,42 +2954,61 @@ export class BattleRoyaleEngine {
               ? 14.2
               : 9.4;
 
+      // Slower walking while healing (allows Sprint + Heal!)
+      if (this.isUsingHeal) {
+        baseSpeed *= 0.55;
+      }
+
+      // Slope physics: walk slower uphill on mountain slopes & slide if extremely steep
+      const slopeInfo = terrainSlopeAt(this.px, this.pz);
+      const slopeNextY = groundHeightAt(this.px + moveX * 1.0, this.pz + moveZ * 1.0);
+      if (tryingToMove && slopeNextY > rawTerrainY + 0.35 && slopeInfo.slope > 0.32) {
+        baseSpeed *= THREE.MathUtils.clamp(1.0 - slopeInfo.slope * 0.42, 0.38, 1.0);
+      }
+
       this.pvx = moveX * baseSpeed;
       this.pvz = moveZ * baseSpeed;
+      if (slopeInfo.slope > 1.25 && rawTerrainY > 28 && !this.isSwimming) {
+        this.pvx += slopeInfo.downX * 6.5;
+        this.pvz += slopeInfo.downZ * 6.5;
+      }
 
       const terrainY = Math.max(-0.55, rawTerrainY);
       const floorY = Math.max(terrainY, this.getWalkableFloorHeight(this.px, this.pz, this.py));
-      const grounded = this.py <= floorY + 0.12 && this.pvy <= 0.1;
+      const grounded = this.py <= floorY + 0.16 && this.pvy <= 0.15;
 
       if (grounded && this.keys.has('Space') && !this.isSwimming) {
-        this.pvy = 11.4;
-        this.jumpBob = 0.28;
+        this.pvy = 6.2;
+        this.jumpBob = 0.25;
         this.wasAirborne = true;
         this.fallPeakY = this.py;
+        this.crouchToggled = false;
+        this.touchCrouchActive = false;
+        this.emoteTimer = 0;
       } else if (this.isSwimming) {
         this.pvy = THREE.MathUtils.damp(this.pvy, 0, 8, dt);
         this.py = Math.max(-0.55, this.py);
       } else if (grounded && tryingToMove) {
-        // Caminhada firme subindo ladeiras sem escorregar para trás
         this.pvy = 0;
       } else if (!grounded) {
-        this.pvy -= 26.0 * dt;
+        this.pvy -= 9.8 * dt;
       }
 
       const nextX = this.px + this.pvx * dt;
       const nextZ = this.pz + this.pvz * dt;
-      const resolved = this.resolveHorizontalCollisions(nextX, this.py, nextZ, 0.55, this.px, this.pz);
+      const resolved = this.resolveHorizontalCollisions(nextX, this.py, nextZ, 0.48, this.px, this.pz);
       this.px = resolved.x;
       this.pz = resolved.z;
       this.py += this.pvy * dt;
 
+      const newTerrainY = Math.max(-0.55, this.getTerrainSurfaceY(this.px, this.pz, this.py));
       const newFloorY = Math.max(
-        Math.max(-0.55, groundHeightAt(this.px, this.pz)),
+        newTerrainY,
         this.getWalkableFloorHeight(this.px, this.pz, this.py)
       );
 
-      // Subida suave em degraus/encostas + tracking do pico de queda (> 15m dano clássico Fortnite)
-      if (grounded && newFloorY > this.py && newFloorY - this.py <= 1.25) {
+      // Step up stairs/ramps/slopes + peak fall tracking
+      if (grounded && newFloorY > this.py && newFloorY - this.py <= 1.35) {
         this.py = newFloorY;
         this.pvy = 0;
         this.wasAirborne = false;
@@ -2724,8 +3027,8 @@ export class BattleRoyaleEngine {
             this.spawnImpactSpark(this.px, newFloorY + 0.12, this.pz, '#E2E8F0');
             this.jumpBob = -0.22;
           }
-        } else if (this.pvy < -7) {
-          this.jumpBob = -0.24;
+        } else if (this.pvy < -5) {
+          this.jumpBob = -0.22;
         }
         this.py = newFloorY;
         this.pvy = 0;
@@ -2738,8 +3041,8 @@ export class BattleRoyaleEngine {
         }
       }
 
-      // Resgate anti-void caso ultrapasse o fundo
-      if (this.py < -25) {
+      // Resgate anti-void caso caia abaixo do terreno ou da ilha
+      if (this.py < WATER_LEVEL - 8 || this.py < newTerrainY - 2.5) {
         const rescueY = Math.max(2, groundHeightAt(this.px, this.pz));
         this.py = rescueY + 0.5;
         this.pvy = 0;
@@ -2889,17 +3192,35 @@ export class BattleRoyaleEngine {
     const t = this.clock.elapsedTime;
     const speedMag = Math.hypot(this.pvx, this.pvz);
     const moving = speedMag > 0.5 && this.phase === 'combat' && !this.activeVehicle;
-    const crouching = (this.keys.has('ControlLeft') || this.touchCrouchActive) && this.phase === 'combat';
+    const crouching =
+      (this.keys.has('ControlLeft') || this.crouchToggled || this.touchCrouchActive) &&
+      this.phase === 'combat';
     const isAds = (this.mouseDownRight || this.touchAdsActive) && !this.buildMode && this.phase === 'combat';
     const airborne = this.phase === 'combat' && !this.activeVehicle && !this.isSwimming && Math.abs(this.pvy) > 1.2;
     const inStorm = Math.hypot(this.px - this.stormCenter.x, this.pz - this.stormCenter.z) > this.stormRadius;
 
     this.recoilKick = Math.max(0, this.recoilKick - dt * 7.5);
     this.chestOpenAnimTimer = Math.max(0, this.chestOpenAnimTimer - dt);
+    this.pickupAnimTimer = Math.max(0, this.pickupAnimTimer - dt);
     this.smileTimer = Math.max(0, this.smileTimer - dt);
     this.jumpBob = THREE.MathUtils.damp(this.jumpBob, 0, 10, dt);
     this.playerRig.weaponGroup.position.z = 0.24 - this.recoilKick * 0.08;
     this.playerRig.chestMesh.scale.z = 1 + Math.sin(t * 2.5) * 0.04;
+
+    // Natural ~3.1s periodic blink + subtle idle look-around
+    const blinkCycle = (t * 0.32) % 1;
+    const blinkAmt = blinkCycle > 0.945 ? Math.sin(((blinkCycle - 0.945) / 0.055) * Math.PI) : 0;
+    this.playerRig.blink(blinkAmt);
+    const targetHeadYaw =
+      !moving && !isAds && !this.activeVehicle && this.emoteTimer <= 0
+        ? Math.sin(t * 0.72) * 0.1
+        : 0;
+    this.playerRig.headGroup.rotation.y = THREE.MathUtils.damp(
+      this.playerRig.headGroup.rotation.y,
+      targetHeadYaw,
+      8,
+      dt
+    );
 
     // 5 Dynamic Facial Expressions + Hand Finger Grip
     if (this.emoteTimer > 0) {
@@ -2957,7 +3278,15 @@ export class BattleRoyaleEngine {
       this.playerRig.bodyGroup.scale.y = THREE.MathUtils.damp(this.playerRig.bodyGroup.scale.y, targetBodyScaleY, 14, dt);
       this.playerRig.bodyGroup.rotation.x = THREE.MathUtils.damp(
         this.playerRig.bodyGroup.rotation.x,
-        this.chestOpenAnimTimer > 0 ? 0.22 : moving ? (speedMag > 11 ? 0.18 : 0.1) : isAds ? 0.05 : 0,
+        this.chestOpenAnimTimer > 0 || this.pickupAnimTimer > 0
+          ? 0.24
+          : moving
+            ? speedMag > 11
+              ? 0.18
+              : 0.1
+            : isAds
+              ? 0.05
+              : 0,
         12,
         dt
       );
@@ -2975,6 +3304,11 @@ export class BattleRoyaleEngine {
         this.playerRig.rightArm.rotation.x = -1.15;
         this.playerRig.leftForearmPivot.rotation.x = -0.35;
         this.playerRig.rightForearmPivot.rotation.x = -0.35;
+      } else if (this.pickupAnimTimer > 0) {
+        const reach = Math.sin((this.pickupAnimTimer / 0.28) * Math.PI);
+        this.playerRig.setHandGrip(0.25, 0.95);
+        this.playerRig.rightArm.rotation.x = -1.25 * reach;
+        this.playerRig.rightForearmPivot.rotation.x = -0.45 * reach;
       } else if (this.pickaxeSwing > 0) {
         this.playerRig.setHandGrip(0.3, 1.0);
         this.pickaxeSwing = Math.max(0, this.pickaxeSwing - dt);
@@ -2983,11 +3317,55 @@ export class BattleRoyaleEngine {
       } else if (this.emoteTimer > 0) {
         this.playerRig.setHandGrip(0.1, 0.1);
         this.emoteTimer = Math.max(0, this.emoteTimer - dt);
-        this.playerRig.leftArm.rotation.z = 0.6 + Math.sin(t * 10) * 0.8;
-        this.playerRig.rightArm.rotation.z = -0.6 + Math.cos(t * 10) * 0.8;
-        this.playerRig.bodyGroup.rotation.y = Math.sin(t * 5) * 0.4;
+        if (this.activeEmoteAnim === 'wave') {
+          this.playerRig.rightArm.rotation.z = -2.4 + Math.sin(t * 10) * 0.4;
+          this.playerRig.leftArm.rotation.z = 0.15;
+          this.playerRig.bodyGroup.rotation.y = Math.sin(t * 3) * 0.15;
+        } else if (this.activeEmoteAnim === 'victory') {
+          this.playerRig.rightArm.rotation.z = -2.7;
+          this.playerRig.leftArm.rotation.z = 2.7;
+          this.playerRig.bodyGroup.position.y = Math.abs(Math.sin(t * 7)) * 0.28;
+        } else if (this.activeEmoteAnim === 'floss') {
+          const swing = Math.sin(t * 12);
+          this.playerRig.leftArm.rotation.z = 0.5 + swing * 0.95;
+          this.playerRig.rightArm.rotation.z = -0.5 + swing * 0.95;
+          this.playerRig.bodyGroup.rotation.y = swing * 0.25;
+        } else if (this.activeEmoteAnim === 'robot') {
+          const step = Math.floor(t * 4) % 2 === 0 ? 1 : -1;
+          this.playerRig.leftArm.rotation.x = step * -1.1;
+          this.playerRig.rightArm.rotation.x = step * 1.1;
+          this.playerRig.leftForearmPivot.rotation.x = -1.3;
+          this.playerRig.rightForearmPivot.rotation.x = -1.3;
+          this.playerRig.headGroup.rotation.y = step * 0.35;
+        } else if (this.activeEmoteAnim === 'boom') {
+          this.playerRig.bodyGroup.position.y = Math.abs(Math.sin(t * 8)) * 0.42;
+          this.playerRig.bodyGroup.rotation.y = t * 5.2;
+          this.playerRig.leftArm.rotation.z = 2.1;
+          this.playerRig.rightArm.rotation.z = -2.1;
+        } else if (this.activeEmoteAnim === 'gold_twerk') {
+          this.playerRig.bodyGroup.rotation.x = 0.28;
+          this.playerRig.bodyGroup.position.y = Math.sin(t * 16) * 0.08;
+          this.playerRig.leftLeg.rotation.x = -0.25;
+          this.playerRig.rightLeg.rotation.x = -0.25;
+          this.playerRig.leftArm.rotation.z = 0.8;
+          this.playerRig.rightArm.rotation.z = -0.8;
+        } else if (this.activeEmoteAnim === 'knight_spin') {
+          this.playerRig.rightArm.rotation.z = -1.75;
+          this.playerRig.bodyGroup.rotation.y = t * 6.0;
+        } else if (this.activeEmoteAnim === 'macarena') {
+          const phase = Math.floor(t * 3) % 4;
+          this.playerRig.leftArm.rotation.x = phase === 0 || phase === 2 ? -1.45 : -0.4;
+          this.playerRig.rightArm.rotation.x = phase === 1 || phase === 2 ? -1.45 : -0.4;
+          this.playerRig.bodyGroup.position.y = Math.abs(Math.sin(t * 6)) * 0.14;
+        } else {
+          this.playerRig.leftArm.rotation.z = 0.6 + Math.sin(t * 10) * 0.8;
+          this.playerRig.rightArm.rotation.z = -0.6 + Math.cos(t * 10) * 0.8;
+          this.playerRig.leftLeg.rotation.x = Math.sin(t * 10) * 0.4;
+          this.playerRig.rightLeg.rotation.x = -Math.sin(t * 10) * 0.4;
+          this.playerRig.bodyGroup.rotation.y = Math.sin(t * 5) * 0.45;
+        }
       } else {
-        this.playerRig.bodyGroup.rotation.y = 0;
+        this.playerRig.bodyGroup.rotation.y = THREE.MathUtils.damp(this.playerRig.bodyGroup.rotation.y, 0, 12, dt);
         const holdingGun = this.activeSlot >= 0 && !this.buildMode;
         this.playerRig.setHandGrip(isAds ? 0.9 : 0.2, holdingGun || this.activeSlot === -1 ? 0.95 : 0.2);
 
@@ -3000,9 +3378,15 @@ export class BattleRoyaleEngine {
 
         const aimArmX = -1.38 - this.recoilKick * 0.18;
         this.playerRig.rightArm.rotation.x = holdingGun ? aimArmX : moving ? Math.sin(t * runFreq) * 0.48 : 0;
-        this.playerRig.leftArm.rotation.x = isAds ? -1.1 : moving ? -Math.sin(t * runFreq) * 0.48 : 0;
+        this.playerRig.leftArm.rotation.x = this.isUsingHeal
+          ? -1.32 + Math.sin(t * 9) * 0.12
+          : isAds
+            ? -1.1
+            : moving
+              ? -Math.sin(t * runFreq) * 0.48
+              : 0;
         this.playerRig.rightForearmPivot.rotation.x = holdingGun ? -0.32 : moving ? -0.4 : -0.14;
-        this.playerRig.leftForearmPivot.rotation.x = isAds ? -0.55 : moving ? -0.4 : -0.14;
+        this.playerRig.leftForearmPivot.rotation.x = this.isUsingHeal ? -0.65 : isAds ? -0.55 : moving ? -0.4 : -0.14;
         this.playerRig.rightArm.rotation.z = -0.1;
         this.playerRig.leftArm.rotation.z = 0.1;
       }
@@ -3372,6 +3756,8 @@ export class BattleRoyaleEngine {
 
     // Update Chefão Midgärd & 3 Silver Soldiers + Rainbow Shockwaves
     this.updateBossMidgard(dt, t);
+    // Update Chefão Rei Britânico & 4 Royal Guards + Golden Shockwaves
+    this.updateKingBoss(dt, t);
 
     this.animatedParts.windmillBlades.forEach((wg) => {
       wg.rotation.z += dt * 1.4;
@@ -3385,6 +3771,9 @@ export class BattleRoyaleEngine {
     this.animatedParts.aerialCrests.forEach((crest, idx) => {
       crest.rotation.y += dt * 1.2;
       crest.position.y += Math.sin(t * 2.5 + idx) * 0.02;
+    });
+    this.animatedParts.aerialFlags?.forEach((flag, idx) => {
+      flag.rotation.y = Math.sin(t * 3.8 + idx) * 0.24;
     });
     if (this.animatedParts.grassUniforms) {
       this.animatedParts.grassUniforms.uTime.value = t;
@@ -3492,6 +3881,40 @@ export class BattleRoyaleEngine {
           }
           this.spawnImpactSpark(p.x, p.y, p.z, '#00D4FF');
           hit = true;
+        }
+      }
+
+      // Hit Boss Rei Britânico (colossal 4.0m hit volume!)
+      if (!hit && this.kingBoss.alive && p.ownerTeam === 0) {
+        if (
+          Math.hypot(p.x - this.kingBoss.x, p.z - this.kingBoss.z) < 2.1 &&
+          p.y >= this.kingBoss.y &&
+          p.y <= this.kingBoss.y + 4.1
+        ) {
+          const isCrit = p.y >= this.kingBoss.y + 3.0;
+          const finalDmg = Math.round(p.damage * (isCrit ? p.headshotMult : 1));
+          if (!p.isRocket) {
+            this.damageKingBoss(finalDmg, isCrit, p.ownerId);
+          }
+          this.spawnImpactSpark(p.x, p.y, p.z, '#FFD400');
+          hit = true;
+        }
+      }
+
+      // Hit Royal Guards
+      if (!hit && p.ownerTeam === 0) {
+        for (const rg of this.royalGuards) {
+          if (!rg.alive) continue;
+          if (Math.hypot(p.x - rg.x, p.z - rg.z) < 1.1 && p.y >= rg.y && p.y <= rg.y + 2.3) {
+            const isCrit = p.y >= rg.y + 1.6;
+            const finalDmg = Math.round(p.damage * (isCrit ? p.headshotMult : 1));
+            if (!p.isRocket) {
+              this.damageRoyalGuard(rg, finalDmg, isCrit, p.ownerId);
+            }
+            this.spawnImpactSpark(p.x, p.y, p.z, '#FACC15');
+            hit = true;
+            break;
+          }
         }
       }
 
@@ -3861,6 +4284,299 @@ export class BattleRoyaleEngine {
     this.bossShockwaves.push({ mesh, age: 0, maxAge: 1.35, hitPlayer: false });
   }
 
+  private initKingBoss() {
+    this.kingBossRig = createKingBossRig();
+    this.kingBoss.x = BOSS_KING_SPAWN.x;
+    this.kingBoss.z = BOSS_KING_SPAWN.z - 22;
+    this.kingBoss.y = 14.7;
+    this.kingBossRig.root.position.set(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z);
+    this.kingBossRig.root.rotation.y = this.kingBoss.yaw;
+    this.scene.add(this.kingBossRig.root);
+  }
+
+  private damageKingBoss(amount: number, isCrit: boolean, attackerId: string) {
+    if (!this.kingBoss.alive) return;
+    if (!this.kingBoss.active) {
+      this.kingBoss.active = true;
+      soundEngine.playBossAttack();
+      this.statusBanner = 'REI BRITÂNICO DESPERTOU NO CASTELO REAL!';
+      this.statusBannerTimer = 3.2;
+    }
+
+    this.kingBoss.hp = Math.max(0, this.kingBoss.hp - amount);
+    if (attackerId === 'player') {
+      this.damageDealt += amount;
+      this.hitMarkerAt = performance.now();
+      if (isCrit) this.critMarkerAt = performance.now();
+      this.lastDamageNote = { amount, at: performance.now() };
+      soundEngine.playHitmarker(isCrit);
+
+      _projVec.set(this.kingBoss.x, this.kingBoss.y + 3.9, this.kingBoss.z).project(this.camera);
+      if (_projVec.z < 1) {
+        const w = this.container.clientWidth || window.innerWidth;
+        const h = this.container.clientHeight || window.innerHeight;
+        this.callbacks.onDamagePopup({
+          id: `dmg_king_${Math.random().toString(36).slice(2)}`,
+          value: amount,
+          isShield: false,
+          isCrit,
+          screenX: (_projVec.x * 0.5 + 0.5) * w,
+          screenY: (-_projVec.y * 0.5 + 0.5) * h,
+          createdAt: performance.now(),
+        });
+      }
+    }
+
+    // One-time royal self-heal (+100 HP) when below 50%
+    if (this.kingBoss.alive && this.kingBoss.hp > 0 && this.kingBoss.hp < this.kingBoss.maxHp * 0.5 && !this.kingBoss.healedOnce) {
+      this.kingBoss.healedOnce = true;
+      this.kingBoss.hp = Math.min(this.kingBoss.maxHp, this.kingBoss.hp + 100);
+      soundEngine.playHeal();
+      this.spawnImpactSpark(this.kingBoss.x, this.kingBoss.y + 2.2, this.kingBoss.z, '#22C55E');
+      this.statusBanner = 'REI BRITÂNICO se curou (+100 HP)!';
+      this.statusBannerTimer = 2.4;
+    }
+
+    if (this.kingBoss.hp <= 0) {
+      this.kingBoss.alive = false;
+      this.kingBoss.active = false;
+      this.kingBoss.respawnTimer = 420; // 7 minutos
+      this.kingBossRig.root.visible = false;
+      soundEngine.playBossDefeat();
+
+      // Golden explosion bursts
+      for (let i = 0; i < 6; i++) {
+        const burst = new THREE.Mesh(
+          new THREE.SphereGeometry(0.65, 8, 8),
+          new THREE.MeshBasicMaterial({ color: '#FFD400', transparent: true, opacity: 0.9 })
+        );
+        burst.position.set(
+          this.kingBoss.x + (Math.random() - 0.5) * 2.5,
+          this.kingBoss.y + 1.5 + Math.random() * 2.0,
+          this.kingBoss.z + (Math.random() - 0.5) * 2.5
+        );
+        this.scene.add(burst);
+        this.explosions.push({ mesh: burst, age: 0, maxAge: 0.65 });
+      }
+
+      // Guaranteed 100% drop: Espada Mítica do Rei (100 dano) + Escudo + Kit Médico
+      const dropY = 14.7;
+      this.spawnLootPickup('sword_rei_mitica', this.kingBoss.x, this.kingBoss.z, dropY, {
+        x: this.kingBoss.x,
+        y: dropY + 1.4,
+        z: this.kingBoss.z,
+      });
+      this.spawnLootPickup('big_shield', this.kingBoss.x + 2.2, this.kingBoss.z + 1.5, dropY, {
+        x: this.kingBoss.x,
+        y: dropY + 1.1,
+        z: this.kingBoss.z,
+      });
+      this.spawnLootPickup('medkit', this.kingBoss.x - 2.2, this.kingBoss.z + 1.5, dropY, {
+        x: this.kingBoss.x,
+        y: dropY + 1.1,
+        z: this.kingBoss.z,
+      });
+
+      this.eliminations += 1;
+      this.smileTimer = 4.0;
+      this.elimBanner = { victim: 'REI BRITÂNICO', xp: 750, at: performance.now() };
+      this.statusBanner = 'REI BRITÂNICO DERROTADO! Espada Mítica do Rei (100 Dano) dropada!';
+      this.statusBannerTimer = 4.8;
+      this.pushKillFeed(this.saveData.playerName, 'Rei Britânico', 'Castelo Real', true);
+    }
+  }
+
+  private damageRoyalGuard(
+    rg: BattleRoyaleEngine['royalGuards'][number],
+    amount: number,
+    isCrit = false,
+    attackerId = 'player'
+  ) {
+    if (!rg.alive) return;
+    rg.hp = Math.max(0, rg.hp - amount);
+    if (attackerId === 'player') {
+      this.damageDealt += amount;
+      this.hitMarkerAt = performance.now();
+      if (isCrit) this.critMarkerAt = performance.now();
+      soundEngine.playHitmarker(isCrit);
+    }
+    if (rg.hp <= 0) {
+      rg.alive = false;
+      rg.rig.root.visible = false;
+      this.spawnImpactSpark(rg.x, rg.y + 1.0, rg.z, '#FACC15');
+      this.spawnLootPickup('mini_shield', rg.x, rg.z, rg.y);
+    }
+  }
+
+  private spawnKingShockwave(x: number, y: number, z: number) {
+    const ringGeo = new THREE.RingGeometry(0.8, 1.15, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#FFD400',
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(ringGeo, ringMat);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    this.kingShockwaves.push({ mesh, age: 0, maxAge: 1.45, hitPlayer: false });
+  }
+
+  private updateKingBoss(dt: number, t: number) {
+    for (let i = this.kingShockwaves.length - 1; i >= 0; i--) {
+      const sw = this.kingShockwaves[i];
+      sw.age += dt;
+      const p = sw.age / sw.maxAge;
+      const radius = 1.6 + p * 20;
+      sw.mesh.scale.set(radius, radius, 1);
+      (sw.mesh.material as THREE.MeshBasicMaterial).opacity = 0.88 * (1 - p);
+      if (!sw.hitPlayer && this.phase === 'combat') {
+        const dPlayer = Math.hypot(this.px - sw.mesh.position.x, this.pz - sw.mesh.position.z);
+        if (Math.abs(dPlayer - radius) < 2.4 && this.py < sw.mesh.position.y + 2.2) {
+          sw.hitPlayer = true;
+          this.applyDamageToPlayer(60, 'Rei Britânico', 'Onda Real');
+        }
+      }
+      if (sw.age >= sw.maxAge) {
+        this.scene.remove(sw.mesh);
+        this.kingShockwaves.splice(i, 1);
+      }
+    }
+
+    for (let i = this.royalGuards.length - 1; i >= 0; i--) {
+      const rg = this.royalGuards[i];
+      if (!rg.alive) continue;
+      rg.attackCd = Math.max(0, rg.attackCd - dt);
+      const dx = this.px - rg.x;
+      const dz = this.pz - rg.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 2.3 && d < 85 && this.phase === 'combat') {
+        rg.x += (dx / d) * 6.5 * dt;
+        rg.z += (dz / d) * 6.5 * dt;
+        rg.yaw = Math.atan2(dx, dz);
+      }
+      rg.y = Math.max(14.0, groundHeightAt(rg.x, rg.z));
+      rg.rig.root.position.set(rg.x, rg.y, rg.z);
+      rg.rig.root.rotation.y = rg.yaw;
+      rg.rig.leftLeg.rotation.x = Math.sin(t * 9 + i) * 0.45;
+      rg.rig.rightLeg.rotation.x = -Math.sin(t * 9 + i) * 0.45;
+      if (d < 3.1 && rg.attackCd <= 0 && this.phase === 'combat') {
+        rg.attackCd = 1.4;
+        this.applyDamageToPlayer(20, 'Guarda Real', 'Espada Real');
+        this.spawnImpactSpark(this.px, this.py + 1.1, this.pz, '#FACC15');
+      }
+    }
+
+    if (!this.kingBoss.alive) {
+      if (this.kingBoss.respawnTimer > 0) {
+        this.kingBoss.respawnTimer -= dt;
+        if (this.kingBoss.respawnTimer <= 0) {
+          this.kingBoss.alive = true;
+          this.kingBoss.active = false;
+          this.kingBoss.healedOnce = false;
+          this.kingBoss.hp = this.kingBoss.maxHp;
+          this.kingBoss.x = BOSS_KING_SPAWN.x;
+          this.kingBoss.z = BOSS_KING_SPAWN.z - 22;
+          this.kingBoss.y = 14.7;
+          this.kingBossRig.root.position.set(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z);
+          this.kingBossRig.root.visible = true;
+        }
+      }
+      return;
+    }
+
+    if (!this.kingBoss.active || this.phase !== 'combat') {
+      this.kingBossRig.chestMesh.scale.z = 1 + Math.sin(t * 2.1) * 0.04;
+      this.kingBossRig.rightArm.rotation.x = -0.3 + Math.sin(t * 1.4) * 0.06;
+      return;
+    }
+
+    const dx = this.px - this.kingBoss.x;
+    const dz = this.pz - this.kingBoss.z;
+    const distPlayer = Math.hypot(dx, dz);
+    this.kingBoss.yaw = Math.atan2(dx, dz);
+    this.kingBossRig.root.rotation.y = this.kingBoss.yaw;
+
+    if (distPlayer > 4.6 && distPlayer < 90) {
+      const nextX = this.kingBoss.x + (dx / distPlayer) * 6.0 * dt;
+      const nextZ = this.kingBoss.z + (dz / distPlayer) * 6.0 * dt;
+      if (Math.hypot(nextX - BOSS_KING_SPAWN.x, nextZ - (BOSS_KING_SPAWN.z - 22)) < 38) {
+        this.kingBoss.x = nextX;
+        this.kingBoss.z = nextZ;
+      }
+      this.kingBossRig.leftLeg.rotation.x = Math.sin(t * 7) * 0.42;
+      this.kingBossRig.rightLeg.rotation.x = -Math.sin(t * 7) * 0.42;
+    } else {
+      this.kingBossRig.leftLeg.rotation.x = 0;
+      this.kingBossRig.rightLeg.rotation.x = 0;
+    }
+
+    this.kingBoss.attackCooldown -= dt;
+    if (this.kingBoss.attackCooldown <= 0 && distPlayer < 70) {
+      const atk = this.kingBoss.attackCycle % 3;
+      this.kingBoss.attackCycle += 1;
+      this.kingBoss.attackCooldown = 2.5;
+
+      if (atk === 0) {
+        // 1. Golpe de Espada Real (80 dmg)
+        this.kingBoss.swingTimer = 0.55;
+        soundEngine.playSwordSwing();
+        if (distPlayer < 7.2) {
+          this.applyDamageToPlayer(80, 'Rei Britânico', 'Espada Mítica');
+          this.spawnImpactSpark(this.px, this.py + 1.2, this.pz, '#FFD400');
+        }
+      } else if (atk === 1) {
+        // 2. Onda de Choque Dourada (60 dmg AoE)
+        soundEngine.playBossAttack();
+        this.spawnKingShockwave(this.kingBoss.x, this.kingBoss.y + 0.4, this.kingBoss.z);
+      } else {
+        // 3. Invocar 4 Guardas Reais
+        const aliveGuards = this.royalGuards.filter((g) => g.alive).length;
+        if (aliveGuards === 0) {
+          soundEngine.playBossAttack();
+          for (let gi = 0; gi < 4; gi++) {
+            const ang = (gi / 4) * Math.PI * 2;
+            const gx = this.kingBoss.x + Math.cos(ang) * 5.8;
+            const gz = this.kingBoss.z + Math.sin(ang) * 5.8;
+            const rig = createRoyalGuardRig();
+            const gy = 14.7;
+            rig.root.position.set(gx, gy, gz);
+            this.scene.add(rig.root);
+            this.royalGuards.push({
+              id: `guard_${Date.now()}_${gi}`,
+              rig,
+              x: gx,
+              y: gy,
+              z: gz,
+              yaw: this.kingBoss.yaw,
+              hp: 160,
+              alive: true,
+              attackCd: 1.0,
+            });
+          }
+          this.statusBanner = 'Rei Britânico invocou 4 Guardas Reais!';
+          this.statusBannerTimer = 2.5;
+        } else {
+          this.kingBoss.swingTimer = 0.55;
+          soundEngine.playSwordSwing();
+          if (distPlayer < 7.2) {
+            this.applyDamageToPlayer(80, 'Rei Britânico', 'Espada Mítica');
+          }
+        }
+      }
+    }
+
+    if (this.kingBoss.swingTimer > 0) {
+      this.kingBoss.swingTimer = Math.max(0, this.kingBoss.swingTimer - dt);
+      this.kingBossRig.rightArm.rotation.x = -2.1 + Math.sin(this.kingBoss.swingTimer * 12) * 1.4;
+    } else {
+      this.kingBossRig.rightArm.rotation.x = -0.5;
+    }
+    this.kingBossRig.root.position.set(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z);
+  }
+
   private getInteractPrompt(): string | null {
     if (this.phase !== 'combat') return null;
     if (this.activeVehicle) {
@@ -3938,6 +4654,14 @@ export class BattleRoyaleEngine {
         label: 'MIDGÄRD',
       });
     }
+    if (this.kingBoss.alive) {
+      nearbyAllies.push({
+        x: this.kingBoss.x,
+        z: this.kingBoss.z,
+        kind: 'boss',
+        label: 'REI BRITÂNICO',
+      });
+    }
 
     const bossDist = Math.round(Math.hypot(this.boss.x - this.px, this.boss.z - this.pz));
     const bossHud: BossHudInfo | null =
@@ -3950,6 +4674,20 @@ export class BattleRoyaleEngine {
             x: this.boss.x,
             z: this.boss.z,
             distance: bossDist,
+          }
+        : null;
+
+    const kingDist = Math.round(Math.hypot(this.kingBoss.x - this.px, this.kingBoss.z - this.pz));
+    const royaltyBossHud: BossHudInfo | null =
+      this.kingBoss.alive && (kingDist < 155 || this.kingBoss.active)
+        ? {
+            name: 'REI BRITÂNICO - CASTELO REAL',
+            hp: Math.round(this.kingBoss.hp),
+            maxHp: this.kingBoss.maxHp,
+            active: this.kingBoss.active,
+            x: this.kingBoss.x,
+            z: this.kingBoss.z,
+            distance: kingDist,
           }
         : null;
 
@@ -4107,6 +4845,11 @@ export class BattleRoyaleEngine {
         this.pickupNotice && nowMs - this.pickupNotice.at < 2400 ? this.pickupNotice : null,
       statusBanner: this.statusBannerTimer > 0 ? this.statusBanner : null,
       bossHud,
+      royaltyBossHud,
+      lastPickupSlot: nowMs - this.lastPickupAt < 950 ? this.lastPickupSlot : null,
+      lastPickupAt: this.lastPickupAt,
+      playerName: this.saveData.playerName,
+      isDev: Boolean(this.saveData.isDev),
       inVehicle: Boolean(this.activeVehicle),
       vehicleName: this.activeVehicle?.name ?? null,
       vehicleHp: this.activeVehicle ? Math.round(this.activeVehicle.hp) : 0,
@@ -4154,6 +4897,60 @@ export class BattleRoyaleEngine {
   private tick = () => {
     if (this.disposed) return;
     const dt = Math.min(0.05, this.clock.getDelta());
+
+    // Automatic 60 FPS dynamic distance & shadow optimizer
+    if (!this.isSoftwareGl && this.settings.graphicsQuality !== 'low') {
+      this.fpsAccumTime += dt;
+      this.fpsAccumFrames += 1;
+      if (this.fpsAccumTime >= 1.25) {
+        const avgFps = this.fpsAccumFrames / this.fpsAccumTime;
+        this.fpsAccumTime = 0;
+        this.fpsAccumFrames = 0;
+
+        const prevTier = this.autoPerfTier;
+        if (avgFps < 46 && this.autoPerfTier < 2) {
+          this.autoPerfTier = (this.autoPerfTier + 1) as 0 | 1 | 2;
+        } else if (avgFps >= 57 && this.autoPerfTier > 0) {
+          this.autoPerfTier = (this.autoPerfTier - 1) as 0 | 1 | 2;
+        }
+
+        if (this.autoPerfTier !== prevTier) {
+          const basePr =
+            this.settings.graphicsQuality === 'ultra'
+              ? Math.min(window.devicePixelRatio, 1.75)
+              : this.settings.graphicsQuality === 'high'
+                ? Math.min(window.devicePixelRatio, 1.4)
+                : 1;
+          const targetPr =
+            this.autoPerfTier === 2 ? 1.0 : this.autoPerfTier === 1 ? Math.min(basePr, 1.15) : basePr;
+          this.renderer.setPixelRatio(targetPr);
+          this.handleResize();
+
+          const d = this.autoPerfTier === 2 ? 48 : this.autoPerfTier === 1 ? 68 : 95;
+          this.keyLight.shadow.camera.left = -d;
+          this.keyLight.shadow.camera.right = d;
+          this.keyLight.shadow.camera.top = d;
+          this.keyLight.shadow.camera.bottom = -d;
+          this.keyLight.shadow.camera.updateProjectionMatrix();
+
+          if (this.dustPoints) {
+            this.dustPoints.visible =
+              this.autoPerfTier === 0 &&
+              (this.settings.graphicsQuality === 'high' || this.settings.graphicsQuality === 'ultra');
+          }
+          if (this.animatedParts?.dustMotes) {
+            this.animatedParts.dustMotes.visible = this.autoPerfTier < 2;
+          }
+        }
+      }
+
+      if (this.renderer.shadowMap.enabled) {
+        this.shadowFrameTick = (this.shadowFrameTick + 1) % (this.autoPerfTier === 2 ? 3 : this.autoPerfTier === 1 ? 2 : 1);
+        if (this.shadowFrameTick === 0) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
+    }
 
     if (this.phase !== 'ended') {
       this.matchElapsed += dt;

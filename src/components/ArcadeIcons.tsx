@@ -22,6 +22,22 @@ export const WeaponSilhouette: React.FC<{
       </svg>
     );
   }
+  if (kind === 'melee') {
+    return (
+      <svg viewBox="0 0 40 24" className={className} fill="none">
+        <path
+          d="M5 19L11 13M8 10L14 16M11 13L33 3L36 4L35 7L14 16"
+          stroke={color}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="#FDE047"
+          fillOpacity="0.35"
+        />
+        <circle cx="7" cy="17" r="2" fill="#EF4444" stroke={color} strokeWidth="1.2" />
+      </svg>
+    );
+  }
   if (kind === 'ar') {
     return (
       <svg viewBox="0 0 44 20" className={className} fill={color}>
