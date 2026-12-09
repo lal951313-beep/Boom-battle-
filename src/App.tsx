@@ -1,0 +1,874 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Coins, Mic, MicOff, Newspaper, Sparkles } from 'lucide-react';
+import { soundEngine } from './audio/soundEngine';
+import { voiceChat, VoiceStatus } from './audio/voiceChat';
+import { CosmeticThumbnail } from './components/CosmeticThumbnail';
+import { LobbyOverlays } from './components/LobbyOverlays';
+import { MatchHud } from './components/MatchHud';
+import { BATTLE_PASS_PRICE, BATTLE_PASS_TIERS, getCosmetic, QUESTS } from './data/catalog';
+import { BattleRoyaleEngine } from './engine/BattleRoyaleEngine';
+import { LobbySceneController } from './engine/LobbyScene';
+import { roomSync } from './state/roomSync';
+import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
+import {
+  BattlePassReward,
+  BuildPieceType,
+  BuildRule,
+  CosmeticItem,
+  DamagePopup,
+  GameMode,
+  GoldBoomDropEvent,
+  LobbyTab,
+  MatchHudState,
+  MatchSummary,
+  PartyMember,
+  PlayerSaveData,
+  QuickChatMessage,
+  RoomState,
+} from './types/game';
+
+export default function App() {
+  const [saveData, setSaveData] = useState<PlayerSaveData>(() => loadSaveData());
+  const [screen, setScreen] = useState<'lobby' | 'match'>('lobby');
+  const [activeTab, setActiveTab] = useState<LobbyTab>('play');
+  const [mode, setMode] = useState<GameMode>('squad');
+  const [buildRule, setBuildRule] = useState<BuildRule>('build');
+  const [invitedFriendIds, setInvitedFriendIds] = useState<string[]>(['f_lucas', 'f_gabi']);
+  const [activeRoom, setActiveRoom] = useState<RoomState | null>(null);
+  const [quickChats, setQuickChats] = useState<QuickChatMessage[]>([]);
+  const [passCelebration, setPassCelebration] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>(() => voiceChat.getStatus());
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Match states
+  const [matchKey, setMatchKey] = useState(0);
+  const [hud, setHud] = useState<MatchHudState | null>(null);
+  const [popups, setPopups] = useState<DamagePopup[]>([]);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [voiceWheelOpen, setVoiceWheelOpen] = useState(false);
+  const [summary, setSummary] = useState<MatchSummary | null>(null);
+  const [goldBoomDrop, setGoldBoomDrop] = useState<GoldBoomDropEvent | null>(null);
+  const [midgardCelebration, setMidgardCelebration] = useState(false);
+
+  const lobbyMountRef = useRef<HTMLDivElement | null>(null);
+  const lobbyCtrlRef = useRef<LobbySceneController | null>(null);
+  const matchMountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<BattleRoyaleEngine | null>(null);
+  const saveRef = useRef(saveData);
+  saveRef.current = saveData;
+  const activeRoomRef = useRef(activeRoom);
+  activeRoomRef.current = activeRoom;
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+
+  useEffect(() => {
+    persistSaveData(saveData);
+    voiceChat.configure({
+      enabled: saveData.voiceSettings.enabled,
+      pushToTalk: saveData.voiceSettings.pushToTalk,
+      muted: saveData.voiceSettings.muted,
+      loopback: saveData.voiceSettings.loopback,
+    });
+  }, [saveData]);
+
+  useEffect(() => {
+    return voiceChat.subscribe(setVoiceStatus);
+  }, []);
+
+  useEffect(() => {
+    return roomSync.subscribe((ev) => {
+      if (ev.kind === 'room_update') {
+        if (activeRoomRef.current?.code === ev.room.code) {
+          setActiveRoom(ev.room);
+        }
+      } else if (ev.kind === 'quick_chat') {
+        setQuickChats((prev) => [...prev.slice(-14), ev.message]);
+      } else if (ev.kind === 'match_launch') {
+        if (activeRoomRef.current?.code === ev.code && screenRef.current === 'lobby') {
+          setMode(ev.mode);
+          setBuildRule(ev.buildRule);
+          setMatchKey((k) => k + 1);
+          setScreen('match');
+        }
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'lobby') return;
+    const onDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyT') voiceChat.setPushToTalkHeld(true);
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyT') voiceChat.setPushToTalkHeld(false);
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, [screen]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const party = useMemo<PartyMember[]>(() => {
+    const maxOthers = mode === 'solo' ? 0 : mode === 'duo' ? 1 : mode === 'trio' ? 2 : 3;
+    const selfMember: PartyMember = {
+      id: 'player',
+      name: saveData.playerName,
+      isPlayer: true,
+      skinId: saveData.equippedSkin,
+      backBlingId: saveData.equippedBackBling,
+      pickaxeId: saveData.equippedPickaxe,
+      ready: true,
+      speaking: voiceStatus.speaking,
+      muted: saveData.voiceSettings.muted,
+    };
+    const friendsInParty = invitedFriendIds
+      .slice(0, maxOthers)
+      .map((fid) => saveData.friends.find((f) => f.id === fid))
+      .filter((f): f is NonNullable<typeof f> => Boolean(f))
+      .map((f) => ({
+        id: f.id,
+        name: f.name,
+        isPlayer: false,
+        skinId: f.skinId,
+        pickaxeId: 'pick_padrao',
+        ready: true,
+        speaking: false,
+        muted: false,
+      }));
+    return [selfMember, ...friendsInParty];
+  }, [mode, invitedFriendIds, saveData, voiceStatus.speaking]);
+
+  const levelInfo = useMemo(() => getLevelFromXp(saveData.xp), [saveData.xp]);
+
+  useEffect(() => {
+    if (screen !== 'lobby' || !lobbyMountRef.current) return;
+    const ctrl = new LobbySceneController(lobbyMountRef.current);
+    lobbyCtrlRef.current = ctrl;
+    ctrl.setParty(
+      party,
+      saveData.equippedPickaxe,
+      saveData.equippedGlider,
+      levelInfo.level,
+      saveData.hasPremiumPass,
+      saveData.equippedBackBling,
+      saveData.equippedWrap
+    );
+    return () => {
+      ctrl.dispose();
+      lobbyCtrlRef.current = null;
+    };
+  }, [screen]);
+
+  useEffect(() => {
+    if (screen === 'lobby' && lobbyCtrlRef.current) {
+      lobbyCtrlRef.current.setParty(
+        party,
+        saveData.equippedPickaxe,
+        saveData.equippedGlider,
+        levelInfo.level,
+        saveData.hasPremiumPass,
+        saveData.equippedBackBling,
+        saveData.equippedWrap
+      );
+      if (activeTab !== 'battlepass') {
+        lobbyCtrlRef.current.setBattlePassPreview(false);
+      }
+    }
+  }, [
+    screen,
+    activeTab,
+    party,
+    saveData.playerName,
+    saveData.equippedSkin,
+    saveData.equippedBackBling,
+    saveData.equippedPickaxe,
+    saveData.equippedGlider,
+    saveData.equippedWrap,
+    saveData.hasPremiumPass,
+    levelInfo.level,
+  ]);
+
+  useEffect(() => {
+    if (popups.length === 0) return;
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      setPopups((prev) => prev.filter((p) => now - p.createdAt < 750));
+    }, 100);
+    return () => clearInterval(timer);
+  }, [popups.length]);
+
+  const handleQuestEvent = useCallback(
+    (metric: 'eliminations' | 'builds' | 'chests' | 'poi_visit', poiId?: string) => {
+      setSaveData((prev) => {
+        const nextProgress = { ...prev.questProgress };
+        const nextCompleted = [...prev.completedQuests];
+        let bonusXp = 0;
+        let bonusCoins = 0;
+
+        for (const q of QUESTS) {
+          if (nextCompleted.includes(q.id)) continue;
+          if (q.metric !== metric) continue;
+          if (q.poiId && q.poiId !== poiId) continue;
+
+          const val = (nextProgress[q.id] ?? 0) + 1;
+          nextProgress[q.id] = val;
+          if (val >= q.target) {
+            nextCompleted.push(q.id);
+            bonusXp += q.xpReward;
+            bonusCoins += q.bcoinsReward;
+          }
+        }
+
+        return {
+          ...prev,
+          xp: prev.xp + bonusXp,
+          bcoins: prev.bcoins + bonusCoins,
+          questProgress: nextProgress,
+          completedQuests: nextCompleted,
+        };
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (screen !== 'match' || !matchMountRef.current) return;
+    setSummary(null);
+    setMapOpen(false);
+    setVoiceWheelOpen(false);
+
+    const engine = new BattleRoyaleEngine(
+      matchMountRef.current,
+      mode,
+      saveRef.current,
+      party,
+      {
+        onHudUpdate: (nextHud) => setHud(nextHud),
+        onDamagePopup: (p) => setPopups((prev) => [...prev.slice(-10), p]),
+        onMatchEnd: (res) => {
+          setSummary(res);
+          setSaveData((prev) => ({
+            ...prev,
+            xp: prev.xp + res.xpEarned,
+            bcoins: prev.bcoins + res.bcoinsEarned,
+            stats: {
+              matches: prev.stats.matches + 1,
+              wins: prev.stats.wins + (res.victory ? 1 : 0),
+              eliminations: prev.stats.eliminations + res.eliminations,
+              top10: prev.stats.top10 + (res.placement <= 10 ? 1 : 0),
+            },
+          }));
+        },
+        onQuestEvent: handleQuestEvent,
+        onChestOpened: (drop) => {
+          setSaveData((prev) => {
+            const nextOwned =
+              drop && !prev.ownedCosmetics.includes(drop.cosmeticId)
+                ? [...prev.ownedCosmetics, drop.cosmeticId]
+                : prev.ownedCosmetics;
+            const nextDrops =
+              drop && !prev.goldBoomDrops.includes(drop.cosmeticId)
+                ? [...prev.goldBoomDrops, drop.cosmeticId]
+                : prev.goldBoomDrops;
+            return {
+              ...prev,
+              chestsOpened: prev.chestsOpened + 1,
+              ownedCosmetics: nextOwned,
+              goldBoomDrops: nextDrops,
+            };
+          });
+          if (drop) {
+            soundEngine.playGoldBoomFanfare();
+            setGoldBoomDrop(drop);
+          }
+        },
+        onBossMidgardKill: () => {
+          setSaveData((prev) => ({
+            ...prev,
+            midgardBossKills: prev.midgardBossKills + 1,
+          }));
+          showToast('Chefão Midgärd derrotado! Espingarda Mítica caída!');
+        },
+        onShotgunElim: () => {
+          setSaveData((prev) => ({
+            ...prev,
+            shotgunElims: prev.shotgunElims + 1,
+          }));
+        },
+        onToggleMap: () => setMapOpen((prev) => !prev),
+        onToggleVoiceWheel: () => setVoiceWheelOpen((prev) => !prev),
+        onVoicePttChange: (held) => voiceChat.setPushToTalkHeld(held),
+      },
+      {
+        buildEnabled: buildRule === 'build',
+        roomCode: activeRoomRef.current?.code ?? null,
+      }
+    );
+    engineRef.current = engine;
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+      setHud(null);
+    };
+  }, [screen, matchKey]);
+
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.setOverlayPaused(
+        mapOpen || voiceWheelOpen || Boolean(summary) || Boolean(goldBoomDrop)
+      );
+    }
+  }, [mapOpen, voiceWheelOpen, summary, goldBoomDrop]);
+
+  const handleStartMatch = () => {
+    soundEngine.unlock();
+    soundEngine.playClick();
+    if (activeRoom) {
+      roomSync.broadcastRoomLaunch(activeRoom.code, mode, buildRule);
+    }
+    setMatchKey((k) => k + 1);
+    setScreen('match');
+  };
+
+  const handleEquipCosmetic = (item: CosmeticItem) => {
+    soundEngine.playClick();
+    setSaveData((prev) => ({
+      ...prev,
+      equippedSkin: item.type === 'skin' ? item.id : prev.equippedSkin,
+      equippedBackBling: item.type === 'backbling' ? item.id : prev.equippedBackBling,
+      equippedPickaxe: item.type === 'pickaxe' ? item.id : prev.equippedPickaxe,
+      equippedGlider: item.type === 'glider' ? item.id : prev.equippedGlider,
+      equippedWrap: item.type === 'wrap' ? item.id : prev.equippedWrap,
+      equippedEmote: item.type === 'emote' ? item.id : prev.equippedEmote,
+      equippedSpray: item.type === 'spray' ? item.id : prev.equippedSpray,
+    }));
+    if (item.type === 'emote' && lobbyCtrlRef.current) {
+      lobbyCtrlRef.current.triggerEmote(item.emoteAnim ?? 'dance');
+    }
+    showToast(`Equipado: ${item.name}`);
+  };
+
+  const handleBuyCosmetic = (item: CosmeticItem) => {
+    if (saveData.bcoins < item.price || saveData.ownedCosmetics.includes(item.id)) return;
+    soundEngine.playChestOpen();
+    setSaveData((prev) => ({
+      ...prev,
+      bcoins: prev.bcoins - item.price,
+      ownedCosmetics: [...prev.ownedCosmetics, item.id],
+      equippedSkin: item.type === 'skin' ? item.id : prev.equippedSkin,
+      equippedBackBling: item.type === 'backbling' ? item.id : prev.equippedBackBling,
+      equippedPickaxe: item.type === 'pickaxe' ? item.id : prev.equippedPickaxe,
+      equippedGlider: item.type === 'glider' ? item.id : prev.equippedGlider,
+      equippedWrap: item.type === 'wrap' ? item.id : prev.equippedWrap,
+      equippedEmote: item.type === 'emote' ? item.id : prev.equippedEmote,
+      equippedSpray: item.type === 'spray' ? item.id : prev.equippedSpray,
+    }));
+    showToast(`Item comprado e equipado: ${item.name}!`);
+  };
+
+  const handleBuyPremiumPass = () => {
+    if (saveData.hasPremiumPass || saveData.bcoins < BATTLE_PASS_PRICE) return;
+    soundEngine.playVictory();
+    setSaveData((prev) => ({
+      ...prev,
+      bcoins: prev.bcoins - BATTLE_PASS_PRICE,
+      hasPremiumPass: true,
+    }));
+    setPassCelebration(true);
+    window.setTimeout(() => setPassCelebration(false), 3800);
+    showToast('Passe de Batalha Premium desbloqueado!');
+  };
+
+  const handleAddBCoins = (amount: number) => {
+    soundEngine.playChestOpen();
+    setSaveData((prev) => ({
+      ...prev,
+      bcoins: prev.bcoins + amount,
+    }));
+    showToast(`+${amount.toLocaleString('pt-BR')} B-Coins adicionados!`);
+  };
+
+  const handleClaimPassReward = (tierNum: number, track: 'free' | 'premium') => {
+    const tier = BATTLE_PASS_TIERS.find((t) => t.tier === tierNum);
+    if (!tier) return;
+    const reward = track === 'free' ? tier.freeReward : tier.premiumReward;
+    if (!reward) return;
+
+    soundEngine.playChestOpen();
+    setSaveData((prev) => {
+      const claimedFree =
+        track === 'free' ? [...prev.claimedFreeTiers, tierNum] : prev.claimedFreeTiers;
+      const claimedPrem =
+        track === 'premium' ? [...prev.claimedPremiumTiers, tierNum] : prev.claimedPremiumTiers;
+      const bcoins = prev.bcoins + (reward.kind === 'bcoins' ? reward.amount ?? 0 : 0);
+      const ownedCosmetics =
+        reward.kind === 'cosmetic' && reward.cosmeticId && !prev.ownedCosmetics.includes(reward.cosmeticId)
+          ? [...prev.ownedCosmetics, reward.cosmeticId]
+          : prev.ownedCosmetics;
+
+      return {
+        ...prev,
+        bcoins,
+        ownedCosmetics,
+        claimedFreeTiers: claimedFree,
+        claimedPremiumTiers: claimedPrem,
+      };
+    });
+    showToast(`Recompensa resgatada: ${reward.label}`);
+  };
+
+  const handleClaimMidgardSecret = () => {
+    const s = saveRef.current;
+    const lvl = getLevelFromXp(s.xp).level;
+    if (
+      s.midgardClaimed ||
+      !s.hasPremiumPass ||
+      lvl < 100 ||
+      s.midgardBossKills < 1 ||
+      s.chestsOpened < 50 ||
+      s.shotgunElims < 25
+    ) {
+      return;
+    }
+    soundEngine.playMidgardUnlock();
+    setSaveData((prev) => ({
+      ...prev,
+      midgardClaimed: true,
+      ownedCosmetics: prev.ownedCosmetics.includes('skin_midgard')
+        ? prev.ownedCosmetics
+        : [...prev.ownedCosmetics, 'skin_midgard'],
+      equippedSkin: 'skin_midgard',
+    }));
+    setMidgardCelebration(true);
+    showToast('SKIN EXTRA DESBLOQUEADA! MIDGÄRD ARCO-ÍRIS!');
+  };
+
+  const handlePreviewBattlePassItem = useCallback(
+    (reward: BattlePassReward, track: 'free' | 'premium') => {
+      if (!lobbyCtrlRef.current) return;
+      const item = track === 'free' && reward.freeReward ? reward.freeReward : reward.premiumReward;
+      if (item.kind === 'bcoins') {
+        lobbyCtrlRef.current.setBattlePassPreview(true, { type: 'bcoins' });
+      } else if (item.cosmeticId) {
+        const cos = getCosmetic(item.cosmeticId);
+        lobbyCtrlRef.current.setBattlePassPreview(true, {
+          type: cos.type,
+          id: cos.id,
+          skinId: saveRef.current.equippedSkin,
+        });
+      }
+    },
+    []
+  );
+
+  const handleAddFriend = (name: string) => {
+    soundEngine.playClick();
+    const id = `friend_${Date.now()}`;
+    const newFriend = {
+      id,
+      name,
+      tag: `#BR${Math.floor(10 + Math.random() * 89)}`,
+      status: 'online' as const,
+      skinId: 'skin_cachoeira',
+      level: Math.floor(8 + Math.random() * 25),
+    };
+    setSaveData((prev) => ({
+      ...prev,
+      friends: [newFriend, ...prev.friends],
+    }));
+    showToast(`${name} adicionado à lista de amigos!`);
+  };
+
+  const handleInviteFriend = (friendId: string) => {
+    soundEngine.playRadioChirp();
+    setInvitedFriendIds((prev) => (prev.includes(friendId) ? prev : [...prev, friendId]));
+    if (mode === 'solo') setMode('duo');
+    else if (mode === 'duo' && invitedFriendIds.length >= 1) setMode('trio');
+    else if (mode === 'trio' && invitedFriendIds.length >= 2) setMode('squad');
+    showToast('Amigo entrou no seu grupo!');
+  };
+
+  const handleRemoveFromParty = (memberId: string) => {
+    soundEngine.playClick();
+    setInvitedFriendIds((prev) => prev.filter((id) => id !== memberId));
+  };
+
+  const handleCreateRoom = () => {
+    soundEngine.playRadioChirp();
+    const created = roomSync.createRoom(saveData.playerName, saveData.equippedSkin, mode, buildRule);
+    setActiveRoom(created);
+    showToast(`Sala criada: ${created.code}`);
+  };
+
+  const handleJoinRoom = (code: string) => {
+    const joined = roomSync.joinRoom(code, saveData.playerName, saveData.equippedSkin);
+    if (!joined) return false;
+    soundEngine.playRadioChirp();
+    setActiveRoom(joined);
+    setMode(joined.mode);
+    setBuildRule(joined.buildRule);
+    showToast(`Entrou na sala ${joined.code}!`);
+    return true;
+  };
+
+  const handleLeaveRoom = () => {
+    soundEngine.playClick();
+    setActiveRoom(null);
+    showToast('Saiu da sala.');
+  };
+
+  const handleSendQuickChat = (text: string) => {
+    soundEngine.playRadioChirp();
+    const msg = roomSync.sendQuickChat(saveData.playerName, text, activeRoom?.code);
+    setQuickChats((prev) => [...prev.slice(-14), msg]);
+  };
+
+  const handleSendSquadCallout = (text: string) => {
+    const ally = party.find((p) => !p.isPlayer);
+    const replies = [
+      'Entendido, seguindo com você!',
+      'Cobertura pronta, avançando!',
+      'Recebido no rádio!',
+    ];
+    voiceChat.sendSquadCallout(
+      saveData.playerName,
+      text,
+      ally
+        ? {
+            sender: ally.name,
+            text: replies[Math.floor(Math.random() * replies.length)],
+          }
+        : undefined
+    );
+    engineRef.current?.setBotSpeaking('any_ally');
+  };
+
+  return (
+    <div className="relative w-full h-full bg-[#0B1220] overflow-hidden">
+      {screen === 'lobby' ? (
+        <>
+          <div ref={lobbyMountRef} className="fixed inset-0 z-0" />
+
+          {/* BOOM BATTLE Top Bar (Dark Blue Brushed Metal + Boom Yellow) */}
+          <header className="fixed top-0 inset-x-0 z-30 h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-8 boom-metal-bg border-b-[3px] border-[#FFD400]">
+            <span className="font-display text-base sm:text-xl font-black italic tracking-tight text-[#FFD400] comic-text-stroke whitespace-nowrap shrink-0">
+              BOOM BATTLE
+            </span>
+
+            <nav className="flex items-center gap-2 sm:gap-4 overflow-x-auto py-1">
+              {(
+                [
+                  ['play', 'Jogar'],
+                  ['news', 'Notícias'],
+                  ['battlepass', 'Passe'],
+                  ['locker', 'Vestiário'],
+                  ['shop', 'Loja'],
+                  ['friends', 'Amigos'],
+                ] as Array<[LobbyTab, string]>
+              ).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playClick();
+                    setActiveTab(tab);
+                  }}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-display font-black whitespace-nowrap shrink-0 cursor-pointer -skew-x-6 transition-colors border-2 flex items-center gap-1.5 ${
+                    activeTab === tab
+                      ? 'boom-btn-cta border-[#090D16]'
+                      : 'bg-transparent text-slate-200 border-transparent hover:text-[#FFE600]'
+                  }`}
+                >
+                  {tab === 'news' && <Newspaper className="w-3.5 h-3.5 skew-x-6" />}
+                  <span className="skew-x-6 inline-block">{label}</span>
+                </button>
+              ))}
+            </nav>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() =>
+                  setSaveData((prev) => ({
+                    ...prev,
+                    voiceSettings: { ...prev.voiceSettings, enabled: !prev.voiceSettings.enabled },
+                  }))
+                }
+                className={`p-2 border-2 border-[#090D16] -skew-x-6 cursor-pointer hidden sm:flex ${
+                  saveData.voiceSettings.enabled
+                    ? 'bg-[#2EE56B] text-[#090D16]'
+                    : 'bg-slate-800 text-slate-300'
+                }`}
+                title="Alternar Chat de Voz"
+              >
+                {saveData.voiceSettings.enabled ? (
+                  <Mic className="w-4 h-4 skew-x-6" />
+                ) : (
+                  <MicOff className="w-4 h-4 skew-x-6" />
+                )}
+              </button>
+
+              <div className="flex items-center gap-1 px-3 py-1 -skew-x-6 bg-[#071020] border-2 border-[#FFE600] text-xs font-mono-num font-black text-[#FFE600] whitespace-nowrap shrink-0">
+                <Coins className="w-3.5 h-3.5 skew-x-6" />
+                <span className="skew-x-6">{saveData.bcoins.toLocaleString('pt-BR')}</span>
+              </div>
+            </div>
+          </header>
+
+          <LobbyOverlays
+            activeTab={activeTab}
+            saveData={saveData}
+            mode={mode}
+            buildRule={buildRule}
+            party={party}
+            voiceStatus={voiceStatus}
+            activeRoom={activeRoom}
+            quickChats={quickChats}
+            passCelebration={passCelebration}
+            onSelectMode={(m) => {
+              soundEngine.playClick();
+              setMode(m);
+            }}
+            onSelectBuildRule={(rule) => {
+              soundEngine.playClick();
+              setBuildRule(rule);
+            }}
+            onStartMatch={handleStartMatch}
+            onTriggerEmote={() => {
+              soundEngine.playClick();
+              const emote = getCosmetic(saveData.equippedEmote);
+              lobbyCtrlRef.current?.triggerEmote(emote.emoteAnim ?? 'dance');
+            }}
+            onBuyCosmetic={handleBuyCosmetic}
+            onEquipCosmetic={handleEquipCosmetic}
+            onBuyPremiumPass={handleBuyPremiumPass}
+            onAddBCoins={handleAddBCoins}
+            onClaimPassReward={handleClaimPassReward}
+            onPreviewBattlePassItem={handlePreviewBattlePassItem}
+            onAddFriend={handleAddFriend}
+            onInviteFriend={handleInviteFriend}
+            onRemoveFromParty={handleRemoveFromParty}
+            onCreateRoom={handleCreateRoom}
+            onJoinRoom={handleJoinRoom}
+            onLeaveRoom={handleLeaveRoom}
+            onSendQuickChat={handleSendQuickChat}
+            onUpdateVoiceSettings={(patch) =>
+              setSaveData((prev) => ({
+                ...prev,
+                voiceSettings: { ...prev.voiceSettings, ...patch },
+              }))
+            }
+            onUpdatePlayerName={(rawName) => {
+              const trimmed = rawName.trim().slice(0, 15);
+              if (!trimmed) return;
+              soundEngine.playClick();
+              setSaveData((prev) => ({ ...prev, playerName: trimmed }));
+              showToast(`Nome atualizado: ${trimmed}`);
+            }}
+            onClaimMidgardSecret={handleClaimMidgardSecret}
+            onNavigateTab={(t) => {
+              soundEngine.playClick();
+              setActiveTab(t);
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <div ref={matchMountRef} className="fixed inset-0 z-0" />
+          {hud && (
+            <MatchHud
+              hud={hud}
+              popups={popups}
+              voiceStatus={voiceStatus}
+              mapOpen={mapOpen}
+              voiceWheelOpen={voiceWheelOpen}
+              summary={summary}
+              onCloseMap={() => setMapOpen(false)}
+              onOpenMap={() => setMapOpen(true)}
+              onPingMap={(x, z) => engineRef.current?.setMapPing(x, z)}
+              onSelectSlot={(slot) => engineRef.current?.selectHotbarSlot(slot)}
+              onSelectBuildPiece={(piece: BuildPieceType) => engineRef.current?.selectBuildPiece(piece)}
+              onCycleMaterial={() => engineRef.current?.cycleMaterial()}
+              onSendCallout={handleSendSquadCallout}
+              onOpenVoiceWheel={() => setVoiceWheelOpen(true)}
+              onCloseVoiceWheel={() => setVoiceWheelOpen(false)}
+              onExitToLobby={() => {
+                soundEngine.playClick();
+                setScreen('lobby');
+              }}
+              onPlayAgain={handleStartMatch}
+              onTouchMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
+              onTouchLook={(dx, dy) => engineRef.current?.applyLookDelta(dx, dy)}
+              onTouchFire={(down) => engineRef.current?.setTouchFire(down)}
+              onTouchAds={() => engineRef.current?.toggleTouchADS()}
+              onTouchJumpOrGlider={() => engineRef.current?.triggerJumpOrGlider()}
+              onTouchSprint={() => engineRef.current?.toggleSprint()}
+              onTouchCrouch={() => engineRef.current?.toggleCrouch()}
+              onTouchBuildToggle={() => engineRef.current?.toggleBuildMode()}
+              onTouchRotateBuild={() => engineRef.current?.rotateBuildPiece()}
+              onTouchReload={() => engineRef.current?.triggerReload()}
+              onTouchInteract={() => engineRef.current?.triggerInteract()}
+              onTouchEmote={() => engineRef.current?.triggerEmote()}
+              onVehicleThrottle={(t) => engineRef.current?.setTouchVehicleThrottle(t)}
+              onSetDriftHeld={(held) => engineRef.current?.setDriftHeld(held)}
+              onSetReviveHeld={(held) => engineRef.current?.setReviveHeld(held)}
+              onHonkVehicle={() => engineRef.current?.honkVehicle()}
+              onToggleHeadlights={() => engineRef.current?.toggleHeadlights()}
+              onCycleTimeOfDay={() => engineRef.current?.cycleTimeOfDay()}
+            />
+          )}
+        </>
+      )}
+
+      {/* GOLD BOOM LEGENDARY CHEST DROP MODAL */}
+      {goldBoomDrop && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 overflow-hidden">
+          {/* Spinning Golden Light Rays */}
+          <div
+            className="pointer-events-none absolute w-[160vmax] h-[160vmax] opacity-35 animate-spin"
+            style={{
+              animationDuration: '18s',
+              backgroundImage:
+                'conic-gradient(from 0deg, transparent 0deg, #FFE600 12deg, transparent 24deg, transparent 60deg, #F59E0B 72deg, transparent 84deg, transparent 120deg, #FFE600 132deg, transparent 144deg, transparent 180deg, #F59E0B 192deg, transparent 204deg, transparent 240deg, #FFE600 252deg, transparent 264deg, transparent 300deg, #F59E0B 312deg, transparent 324deg)',
+            }}
+          />
+
+          {/* Golden Confetti Particles */}
+          <div className="pointer-events-none fixed inset-0 overflow-hidden">
+            {Array.from({ length: 24 }, (_, idx) => (
+              <span
+                key={idx}
+                className="absolute w-2.5 h-2.5 bg-[#FFE600] border border-[#090D16] animate-bounce"
+                style={{
+                  left: `${(idx * 41) % 96}%`,
+                  top: `${(idx * 23) % 88}%`,
+                  animationDelay: `${(idx % 6) * 0.14}s`,
+                }}
+              />
+            ))}
+          </div>
+
+          <div className="relative z-10 max-w-md w-full boom-metal-bg comic-plate-lg border-[#FFE600] p-6 text-center">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFE600] text-[#090D16] -skew-x-6 font-display text-xs font-black mb-2">
+              <Sparkles className="w-4 h-4 skew-x-6" />
+              <span className="skew-x-6">DROP ULTRA RARO DE BAÚ</span>
+            </div>
+
+            <h2 className="font-display text-3xl sm:text-4xl font-black italic text-[#FFE600] comic-text-stroke mb-2">
+              VOCÊ CONSEGUIU! GOLD BOOM!
+            </h2>
+
+            <div className="flex justify-center my-4">
+              <div className="p-2 bg-[#090D16] border-4 border-[#FFE600] shadow-[0_0_32px_rgba(255,230,0,0.55)]">
+                <CosmeticThumbnail
+                  previewKey={goldBoomDrop.cosmeticId}
+                  rarity="legendary"
+                  size={200}
+                  className="w-48 h-48"
+                />
+              </div>
+            </div>
+
+            <h3 className="font-display text-xl font-black text-white mb-1">{goldBoomDrop.name}</h3>
+            <p className="text-xs text-amber-200 font-semibold mb-4">
+              Salvo permanentemente no seu inventário · Baús abertos: {saveData.chestsOpened}
+            </p>
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={() => {
+                  const cos = getCosmetic(goldBoomDrop.cosmeticId);
+                  handleEquipCosmetic(cos);
+                  setGoldBoomDrop(null);
+                }}
+                className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm font-black cursor-pointer"
+              >
+                <span className="skew-x-6 inline-block">EQUIPAR AGORA</span>
+              </button>
+              <button
+                onClick={() => setGoldBoomDrop(null)}
+                className="px-4 py-3 min-h-[48px] -skew-x-6 comic-plate bg-slate-800 hover:bg-slate-700 text-white font-display text-sm font-black cursor-pointer"
+              >
+                <span className="skew-x-6 inline-block">FECHAR</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MIDGÄRD SECRET PAGE 11 UNLOCK CELEBRATION MODAL */}
+      {midgardCelebration && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060913]/95 p-4 overflow-hidden">
+          <div
+            className="pointer-events-none absolute w-[160vmax] h-[160vmax] opacity-40 animate-spin"
+            style={{
+              animationDuration: '16s',
+              backgroundImage:
+                'conic-gradient(from 0deg, transparent 0deg, #FF2E88 12deg, transparent 24deg, transparent 60deg, #E2E8F0 72deg, transparent 84deg, transparent 120deg, #FFD400 132deg, transparent 144deg, transparent 180deg, #38BDF8 192deg, transparent 204deg, transparent 240deg, #A855F7 252deg, transparent 264deg, transparent 300deg, #E2E8F0 312deg, transparent 324deg)',
+            }}
+          />
+
+          <div className="relative z-10 max-w-md w-full boom-metal-bg comic-plate-lg border-[#FF2E88] p-6 text-center">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] -skew-x-6 font-display text-xs font-black mb-2">
+              <Sparkles className="w-4 h-4 skew-x-6" />
+              <span className="skew-x-6">PÁGINA 11 SECRETA DO PASSE</span>
+            </div>
+
+            <h2 className="font-display text-3xl sm:text-4xl font-black italic text-white comic-text-stroke mb-2">
+              SKIN EXTRA DESBLOQUEADA!
+            </h2>
+
+            <div className="flex justify-center my-4">
+              <div className="p-2 bg-gradient-to-br from-[#FF2E88] via-[#FFD400] to-[#00D4FF] border-4 border-white shadow-[0_0_36px_rgba(255,46,136,0.65)]">
+                <CosmeticThumbnail
+                  previewKey="skin_midgard"
+                  rarity="mythic"
+                  size={200}
+                  className="w-48 h-48 bg-[#090D16]"
+                />
+              </div>
+            </div>
+
+            <h3 className="font-display text-xl font-black text-[#FFE600] mb-1">
+              MIDGÄRD — GUERREIRO ARCO-ÍRIS
+            </h3>
+            <p className="text-xs text-slate-200 font-semibold mb-4">
+              Exclusivo do Passe · Nunca volta na Loja · Equipado automaticamente no seu lobby!
+            </p>
+
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={() => {
+                  handleEquipCosmetic(getCosmetic('skin_midgard'));
+                  setMidgardCelebration(false);
+                }}
+                className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm font-black cursor-pointer"
+              >
+                <span className="skew-x-6 inline-block">EQUIPAR NO LOBBY</span>
+              </button>
+              <button
+                onClick={() => setMidgardCelebration(false)}
+                className="px-4 py-3 min-h-[48px] -skew-x-6 comic-plate bg-slate-800 hover:bg-slate-700 text-white font-display text-sm font-black cursor-pointer"
+              >
+                <span className="skew-x-6 inline-block">FECHAR</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 -skew-x-6 comic-plate bg-[#FFE600] text-[#090D16] font-display font-black text-sm whitespace-nowrap">
+          <span className="skew-x-6 inline-block">{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

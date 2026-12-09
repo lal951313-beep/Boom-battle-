@@ -1,0 +1,6 @@
+{
+  "name": "Ilha Royale",
+  "description": "Battle Royale 3D cartunesco cel-shaded com construção de estruturas, mapa gigante com 5 biomas, 100 jogadores, modos Solo/Dupla/Esquadrões, amigos, loja de itens, passe de batalha e chat de voz integrado.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

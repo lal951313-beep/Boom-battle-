@@ -1,0 +1,401 @@
+export type GameMode = 'solo' | 'duo' | 'trio' | 'squad';
+
+export type BuildRule = 'build' | 'no_build';
+
+export type LobbyTab = 'play' | 'news' | 'battlepass' | 'locker' | 'shop' | 'friends';
+
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
+
+export type MaterialType = 'wood' | 'stone' | 'metal';
+
+export type BuildPieceType = 'wall' | 'floor' | 'ramp' | 'roof';
+
+export type WeaponCategory =
+  | 'ar'
+  | 'shotgun'
+  | 'smg'
+  | 'sniper'
+  | 'launcher'
+  | 'pistol'
+  | 'heal'
+  | 'ammo'
+  | 'material';
+
+export interface WeaponSpec {
+  id: string;
+  name: string;
+  category: WeaponCategory;
+  rarity: Rarity;
+  damage: number;
+  headshotMult: number;
+  fireRate: number; // shots per second
+  magSize: number;
+  reloadTime: number; // seconds
+  range: number;
+  spread: number;
+  pellets?: number;
+  projectileSpeed: number;
+  isHeal?: boolean;
+  healHp?: number;
+  healShield?: number;
+  maxShieldCap?: number;
+  useTime?: number;
+  ammoGrant?: number;
+  ammoKind?: 'light' | 'heavy';
+  materialGrant?: { type: MaterialType; amount: number };
+  color: string;
+}
+
+export interface InventoryItem {
+  specId: string;
+  ammoInMag: number;
+  count: number; // for stackable heals or 1 for guns
+}
+
+export type CosmeticType =
+  | 'skin'
+  | 'backbling'
+  | 'pickaxe'
+  | 'glider'
+  | 'wrap'
+  | 'emote'
+  | 'spray';
+
+export type HairStyle =
+  | 'moicano'
+  | 'blackpower'
+  | 'liso'
+  | 'cacheado'
+  | 'careca'
+  | 'tranca'
+  | 'rabo'
+  | 'curto'
+  | 'franja'
+  | 'coque'
+  | 'spiky'
+  | 'real';
+
+export type FacialExpression = 'normal' | 'smile' | 'angry' | 'scared' | 'dance';
+
+export type TimeOfDay = 'morning' | 'noon' | 'afternoon' | 'night';
+
+export type EmoteAnimType =
+  | 'wave'
+  | 'dance'
+  | 'victory'
+  | 'guitar'
+  | 'boom'
+  | 'floss'
+  | 'robot'
+  | 'gold_twerk'
+  | 'knight_spin'
+  | 'macarena';
+
+export interface CosmeticItem {
+  id: string;
+  name: string;
+  description: string;
+  type: CosmeticType;
+  rarity: Rarity;
+  price: number;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  headStyle?: 'cap' | 'helmet' | 'hood' | 'crown' | 'visor' | 'hat' | 'tiara' | 'hobo' | 'hair';
+  hairStyle?: HairStyle;
+  hairColor?: string;
+  skinTone?: string;
+  hasGlasses?: boolean;
+  hasFreckles?: boolean;
+  isDefaultVariant?: boolean;
+  emoteAnim?: EmoteAnimType;
+  isGoldBoomOnly?: boolean;
+  isBritishTheme?: boolean;
+  isBattlePassExclusive?: boolean;
+  isShopExclusive?: boolean;
+  isMidgardSecret?: boolean;
+}
+
+export interface BattlePassReward {
+  tier: number; // 0 to 100
+  page: number; // 1 to 10
+  xpRequired: number;
+  freeReward?: {
+    kind: 'bcoins' | 'cosmetic';
+    amount?: number;
+    cosmeticId?: string;
+    label: string;
+    rarity: Rarity;
+  };
+  premiumReward: {
+    kind: 'bcoins' | 'cosmetic';
+    amount?: number;
+    cosmeticId?: string;
+    label: string;
+    rarity: Rarity;
+  };
+}
+
+export interface QuestDefinition {
+  id: string;
+  title: string;
+  target: number;
+  xpReward: number;
+  bcoinsReward: number;
+  metric: 'eliminations' | 'builds' | 'chests' | 'poi_visit' | 'top_25';
+  poiId?: string;
+}
+
+export interface FriendProfile {
+  id: string;
+  name: string;
+  tag: string;
+  status: 'online' | 'in_match' | 'offline';
+  skinId: string;
+  level: number;
+}
+
+export interface PartyMember {
+  id: string;
+  name: string;
+  isPlayer: boolean;
+  skinId: string;
+  backBlingId?: string;
+  pickaxeId: string;
+  ready: boolean;
+  speaking: boolean;
+  muted: boolean;
+}
+
+export interface QuickChatMessage {
+  id: string;
+  sender: string;
+  text: string;
+  roomCode?: string;
+  at: number;
+}
+
+export interface RoomState {
+  code: string;
+  hostName: string;
+  mode: GameMode;
+  buildRule: BuildRule;
+  members: Array<{ id: string; name: string; skinId: string; ready: boolean }>;
+  matchStartingAt?: number;
+}
+
+export interface POIDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  x: number;
+  z: number;
+  radius: number;
+  themeColor: string;
+  groundColor: string;
+}
+
+export interface KillFeedEntry {
+  id: string;
+  killer: string;
+  victim: string;
+  weapon: string;
+  isPlayerInvolved: boolean;
+  timestamp: number;
+}
+
+export interface DamagePopup {
+  id: string;
+  value: number;
+  isShield: boolean;
+  isCrit: boolean;
+  screenX: number;
+  screenY: number;
+  createdAt: number;
+}
+
+export interface SquadMateHud {
+  id: string;
+  name: string;
+  hp: number;
+  shield: number;
+  alive: boolean;
+  isDowned: boolean;
+  reviveProgress: number;
+  speaking: boolean;
+  distance: number;
+}
+
+export interface ActorScreenMarker {
+  id: string;
+  name: string;
+  hp: number;
+  shield: number;
+  isAlly: boolean;
+  isDowned: boolean;
+  reviveProgress: number;
+  distance: number;
+  screenX: number;
+  screenY: number;
+  onScreen: boolean;
+  edgeAngle: number;
+}
+
+export interface MinimapMarker {
+  x: number;
+  z: number;
+  kind: 'player' | 'ally' | 'enemy' | 'chest' | 'ping' | 'boss';
+  label?: string;
+}
+
+export interface PoiScreenMarker {
+  id: string;
+  name: string;
+  themeColor: string;
+  distance: number;
+  bearingDeg: number;
+  screenX: number;
+  screenY: number;
+  onScreen: boolean;
+}
+
+export interface GoldBoomDropEvent {
+  id: string;
+  cosmeticId: string;
+  name: string;
+  rarity: Rarity;
+}
+
+export interface BossHudInfo {
+  name: string;
+  hp: number;
+  maxHp: number;
+  active: boolean;
+  x: number;
+  z: number;
+  distance: number;
+}
+
+export interface MatchHudState {
+  phase: 'bus' | 'skydive' | 'combat' | 'ended';
+  mode: GameMode;
+  buildEnabled: boolean;
+  aliveCount: number;
+  totalPlayers: number;
+  eliminations: number;
+  assists: number;
+  damageDealt: number;
+  structuresBuilt: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  maxShield: number;
+  stamina: number;
+  maxStamina: number;
+  crosshairSpread: number;
+  ammoReserve: number;
+  materials: Record<MaterialType, number>;
+  selectedMaterial: MaterialType;
+  buildMode: boolean;
+  selectedBuildPiece: BuildPieceType;
+  inventory: (InventoryItem | null)[];
+  activeSlot: number; // -1 = pickaxe, 0..4 = inventory
+  isReloading: boolean;
+  reloadProgress: number;
+  isUsingHeal: boolean;
+  healProgress: number;
+  isADS: boolean;
+  gliderOpen: boolean;
+  canJumpFromBus: boolean;
+  currentPOI: string;
+  poiMarkers: PoiScreenMarker[];
+  actorMarkers: ActorScreenMarker[];
+  stormPhase: number;
+  stormTimer: number;
+  stormShrinking: boolean;
+  inStorm: boolean;
+  stormCenter: { x: number; z: number };
+  stormRadius: number;
+  nextStormCenter: { x: number; z: number };
+  nextStormRadius: number;
+  playerPos: { x: number; y: number; z: number; yaw: number };
+  busPos: { x: number; z: number; yaw: number; progress: number };
+  mapPing: { x: number; z: number } | null;
+  interactPrompt: string | null;
+  canReviveAlly: string | null;
+  killFeed: KillFeedEntry[];
+  squadMates: SquadMateHud[];
+  nearbyAllies: MinimapMarker[];
+  pointerLocked: boolean;
+  hitMarkerAt: number;
+  critMarkerAt: number;
+  lastDamageNote: { amount: number; at: number } | null;
+  elimBanner: { victim: string; xp: number; at: number } | null;
+  pickupNotice: { label: string; rarity: Rarity; at: number } | null;
+  statusBanner: string | null;
+  bossHud: BossHudInfo | null;
+  // Vehicle state
+  inVehicle: boolean;
+  vehicleName: string | null;
+  vehicleHp: number;
+  vehicleMaxHp: number;
+  vehicleSpeedKmh: number;
+  drifting: boolean;
+  headlightsOn: boolean;
+  nightMode: boolean;
+  timeOfDay: TimeOfDay;
+  isSwimming?: boolean;
+  isSliding?: boolean;
+}
+
+export interface MatchSummary {
+  victory: boolean;
+  placement: number;
+  totalPlayers: number;
+  eliminations: number;
+  damageDealt: number;
+  structuresBuilt: number;
+  survivalSeconds: number;
+  xpEarned: number;
+  bcoinsEarned: number;
+  completedQuests: string[];
+  mode: GameMode;
+}
+
+export interface PlayerSaveData {
+  playerName: string;
+  bcoins: number;
+  xp: number;
+  hasPremiumPass: boolean;
+  claimedFreeTiers: number[];
+  claimedPremiumTiers: number[];
+  ownedCosmetics: string[];
+  equippedSkin: string;
+  equippedBackBling: string;
+  equippedPickaxe: string;
+  equippedGlider: string;
+  equippedWrap: string;
+  equippedEmote: string;
+  equippedSpray: string;
+  chestsOpened: number;
+  midgardBossKills: number;
+  shotgunElims: number;
+  midgardClaimed: boolean;
+  goldBoomDrops: string[];
+  friends: FriendProfile[];
+  questProgress: Record<string, number>;
+  completedQuests: string[];
+  stats: {
+    matches: number;
+    wins: number;
+    eliminations: number;
+    top10: number;
+  };
+  voiceSettings: {
+    enabled: boolean;
+    pushToTalk: boolean;
+    muted: boolean;
+    loopback: boolean;
+    sensitivity: number;
+  };
+}
