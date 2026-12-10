@@ -368,6 +368,8 @@ export interface MatchHudState {
   timeOfDay: TimeOfDay;
   isSwimming?: boolean;
   isSliding?: boolean;
+  mapReady?: boolean;
+  mapMinimapUrl?: string | null;
 }
 
 export interface MatchSummary {

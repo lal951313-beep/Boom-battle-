@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, X } from 'lucide-react';
 import { MAP_HALF, POIS } from '../data/catalog';
-import { MOUNTAIN_PEAKS, RIVER_PATHS, ROAD_SEGMENTS } from '../engine/terrain';
 import { MatchHudState } from '../types/game';
 
 interface TacticalMapProps {
@@ -119,118 +118,30 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       {/* Ocean background */}
       <rect x="0" y="0" width="100" height="100" fill="#0369A1" />
 
-      {/* Main stylized 3200m island landmass */}
-      <path
-        d="M12,20 Q30,5 56,8 Q82,10 90,28 Q95,52 84,78 Q66,94 42,92 Q16,89 8,66 Q4,42 12,20 Z"
-        fill="#22C55E"
-        stroke="#FDE68A"
-        strokeWidth="1.6"
-      />
-
-      {/* Biome color patches matching 3200m POI coordinates */}
-      <ellipse cx={worldToPct(-480)} cy={worldToPct(-700)} rx="10" ry="9" fill="#F1F5F9" opacity="0.92" />
-      <circle cx={worldToPct(680)} cy={worldToPct(-580)} r="10.5" fill="#3F3F46" />
-      <circle cx={worldToPct(680)} cy={worldToPct(-580)} r="3.4" fill="#F97316" />
-      <ellipse cx={worldToPct(-640)} cy={worldToPct(480)} rx="9.5" ry="7.5" fill="#06B6D4" opacity="0.88" />
-      <ellipse cx={worldToPct(560)} cy={worldToPct(600)} rx="10.5" ry="8.5" fill="#14532D" opacity="0.9" />
-      <ellipse cx={worldToPct(1110)} cy={worldToPct(260)} rx="10.5" ry="9" fill="#EA580C" opacity="0.92" />
-      <rect
-        x={worldToPct(-80) - 6.5}
-        y={worldToPct(-60) - 6.5}
-        width="13"
-        height="13"
-        rx="1.5"
-        fill="#64748B"
-      />
-
-      {/* Castelo Real bastion & moat patch */}
-      <g transform={`translate(${worldToPct(165)}, ${worldToPct(-835)})`}>
-        <circle r="6.8" fill="#0EA5E9" opacity="0.55" />
-        <rect x="-4.2" y="-4.2" width="8.4" height="8.4" rx="0.8" fill="#CBD5E1" stroke="#FACC15" strokeWidth="0.65" />
-        <circle cx="-4" cy="-4" r="1.2" fill="#DC2626" />
-        <circle cx="4" cy="-4" r="1.2" fill="#DC2626" />
-        <circle cx="-4" cy="4" r="1.2" fill="#DC2626" />
-        <circle cx="4" cy="4" r="1.2" fill="#DC2626" />
-      </g>
-
-      {/* 8 Snow-capped Mountain Peaks */}
-      {MOUNTAIN_PEAKS.map((pk) => {
-        const mx = worldToPct(pk.x);
-        const mz = worldToPct(pk.z);
-        const rPct = (pk.radius / (MAP_HALF * 2)) * 100;
-        return (
-          <g key={pk.id} opacity="0.88">
-            <circle cx={mx} cy={mz} r={rPct} fill="#475569" stroke="#334155" strokeWidth="0.4" />
-            <circle cx={mx} cy={mz} r={rPct * 0.65} fill="#64748B" />
-            <circle cx={mx} cy={mz} r={rPct * 0.36} fill="#F8FAFC" />
-          </g>
-        );
-      })}
-
-      {/* 4 Winding Rivers */}
-      {RIVER_PATHS.map((river, rIdx) => {
-        const d = river.points
-          .map(([rx, rz], pIdx) => `${pIdx === 0 ? 'M' : 'L'}${worldToPct(rx).toFixed(2)},${worldToPct(rz).toFixed(2)}`)
-          .join(' ');
-        return (
-          <g key={`river_${rIdx}`}>
-            <path
-              d={d}
-              fill="none"
-              stroke="#0284C7"
-              strokeWidth={fullscreen ? '1.8' : '2.2'}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d={d}
-              fill="none"
-              stroke="#38BDF8"
-              strokeWidth={fullscreen ? '0.85' : '1.1'}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              opacity="0.78"
-            />
-          </g>
-        );
-      })}
-
-      {/* Road Network connecting POIs */}
-      {ROAD_SEGMENTS.map(([ax, az, bx, bz], idx) => (
-        <line
-          key={idx}
-          x1={worldToPct(ax)}
-          y1={worldToPct(az)}
-          x2={worldToPct(bx)}
-          y2={worldToPct(bz)}
-          stroke="#334155"
-          strokeWidth={fullscreen ? '1.2' : '1.5'}
-          strokeLinecap="round"
+      {/* Top-down satellite terrain captured directly from 3D Battle Royale Map.glb */}
+      {hud.mapMinimapUrl ? (
+        <image
+          href={hud.mapMinimapUrl}
+          x="0"
+          y="0"
+          width="100"
+          height="100"
+          preserveAspectRatio="none"
         />
-      ))}
-      {ROAD_SEGMENTS.map(([ax, az, bx, bz], idx) => (
-        <line
-          key={`dash_${idx}`}
-          x1={worldToPct(ax)}
-          y1={worldToPct(az)}
-          x2={worldToPct(bx)}
-          y2={worldToPct(bz)}
-          stroke="#FACC15"
-          strokeWidth={fullscreen ? '0.25' : '0.35'}
-          strokeDasharray="1.5 1.2"
-        />
-      ))}
+      ) : (
+        <circle cx="50" cy="50" r="38" fill="#15803D" opacity="0.55" />
+      )}
 
       {/* Battle Bus Route */}
       {hud.phase === 'bus' && (
         <>
           <line
-            x1={worldToPct(-1320)}
-            y1={worldToPct(-920)}
-            x2={worldToPct(1320)}
-            y2={worldToPct(920)}
+            x1={worldToPct(-980)}
+            y1={worldToPct(-760)}
+            x2={worldToPct(980)}
+            y2={worldToPct(760)}
             stroke="#FFE600"
-            strokeWidth="0.8"
+            strokeWidth="0.85"
             strokeDasharray="2 1.5"
           />
           <circle
@@ -265,7 +176,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         strokeDasharray="1.8 1.2"
       />
 
-      {/* POI Labels + Deserto Ardente */}
+      {/* POI Labels */}
       {POIS.map((poi) => {
         const ix = worldToPct(poi.x);
         const iz = worldToPct(poi.z);
@@ -288,22 +199,6 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           </g>
         );
       })}
-      <g>
-        <circle cx={worldToPct(1110)} cy={worldToPct(260)} r={fullscreen ? '1.2' : '1.5'} fill="#F97316" stroke="#090D16" strokeWidth="0.5" />
-        <text
-          x={worldToPct(1110)}
-          y={worldToPct(260) - 2.2}
-          textAnchor="middle"
-          fill="#FED7AA"
-          stroke="#090D16"
-          strokeWidth={fullscreen ? '0.55' : '0.7'}
-          paintOrder="stroke"
-          fontSize={fullscreen ? '2.4' : '2.8'}
-          fontWeight="800"
-        >
-          Deserto Ardente
-        </text>
-      </g>
 
       {/* Squad Allies & Bosses (King Crown / Midgärd Skull) */}
       {hud.nearbyAllies.map((ally, i) => {

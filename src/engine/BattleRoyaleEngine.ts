@@ -56,25 +56,31 @@ import {
   VehicleRig,
 } from './characterMesh';
 import {
-  buildIslandTerrain,
+  buildOceanWaterMesh,
+  findNearestDryLand,
   getCurrentPOIId,
   getCurrentPOIName,
+  getExactGlbSurfaceY,
+  getGlbMinimapImageUrl,
   groundHeightAt,
+  isGlbMapReady,
   isInWaterAt,
+  loadBattleRoyaleGlbMap,
   terrainSlopeAt,
   WATER_LEVEL,
 } from './terrain';
 import {
-  buildWorldPropsAndPOIs,
+  buildWorldAtmosphere,
   ChestNode,
   ChestRarity,
   ColliderBox,
   createBattleBus,
   DoorNode,
   HarvestNode,
+  populateGlbWorldProps,
   ThermalVent,
   WalkableSurface,
-  WATERFALL_CENTER,
+  WorldBuildResult,
 } from './worldBuilder';
 
 const BUILD_GRID = 4.0;
@@ -84,7 +90,6 @@ const _vec3A = new THREE.Vector3();
 const _vec3B = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _camFwd = new THREE.Vector3();
-const _downDir = new THREE.Vector3(0, -1, 0);
 
 interface BuiltPiece {
   id: string;
@@ -192,10 +197,10 @@ interface StormPhaseSpec {
 }
 
 const STORM_PHASES: StormPhaseSpec[] = [
-  { targetRadius: 950, waitTime: 30, shrinkTime: 24, damage: 1 },
-  { targetRadius: 540, waitTime: 24, shrinkTime: 22, damage: 2 },
-  { targetRadius: 270, waitTime: 18, shrinkTime: 18, damage: 5 },
-  { targetRadius: 110, waitTime: 14, shrinkTime: 14, damage: 8 },
+  { targetRadius: 740, waitTime: 28, shrinkTime: 22, damage: 1 },
+  { targetRadius: 440, waitTime: 22, shrinkTime: 20, damage: 2 },
+  { targetRadius: 230, waitTime: 18, shrinkTime: 18, damage: 5 },
+  { targetRadius: 100, waitTime: 14, shrinkTime: 14, damage: 8 },
   { targetRadius: 28, waitTime: 10, shrinkTime: 14, damage: 12 },
 ];
 
@@ -231,10 +236,11 @@ export class BattleRoyaleEngine {
   private clock = new THREE.Clock();
   private hudThrottle = 0;
   private settings: GameSettings;
-  private downRaycaster = new THREE.Raycaster();
 
   // World
-  private terrainMesh!: THREE.Mesh;
+  private mapRoot: THREE.Group | null = null;
+  private mapReady = false;
+  private worldRes!: WorldBuildResult;
   private colliders: ColliderBox[] = [];
   private walkableSurfaces: WalkableSurface[] = [];
   private doors: DoorNode[] = [];
@@ -242,7 +248,7 @@ export class BattleRoyaleEngine {
   private harvestNodes: HarvestNode[] = [];
   private chests: ChestNode[] = [];
   private thermalVents: ThermalVent[] = [];
-  private animatedParts!: ReturnType<typeof buildWorldPropsAndPOIs>['animatedParts'];
+  private animatedParts!: WorldBuildResult['animatedParts'];
   private stormMesh!: THREE.Mesh;
   private busMesh!: THREE.Group;
   private hemiLight!: THREE.HemisphereLight;
@@ -270,9 +276,9 @@ export class BattleRoyaleEngine {
   // Player state
   private playerRig!: CharacterRig;
   private phase: 'bus' | 'skydive' | 'combat' | 'ended' = 'bus';
-  private px = -1320;
-  private py = 195;
-  private pz = -920;
+  private px = -980;
+  private py = 225;
+  private pz = -760;
   private pvx = 0;
   private pvy = 0;
   private pvz = 0;
@@ -335,7 +341,7 @@ export class BattleRoyaleEngine {
   private bossRig!: CharacterRig & { swordGroup: THREE.Group };
   private boss = {
     x: BOSS_MIDGARD_SPAWN.x,
-    y: 82,
+    y: 4,
     z: BOSS_MIDGARD_SPAWN.z,
     vy: 0,
     yaw: 0.4,
@@ -363,12 +369,12 @@ export class BattleRoyaleEngine {
     attackCd: number;
   }> = [];
 
-  // Boss Rei Britânico at Castelo Real + 4 Royal Guards
+  // Boss Rei Britânico at Bastião Nordeste + 4 Royal Guards
   private kingBossRig!: CharacterRig & { swordGroup: THREE.Group };
   private kingBoss = {
     x: BOSS_KING_SPAWN.x,
-    y: 14.7,
-    z: BOSS_KING_SPAWN.z - 22,
+    y: 4,
+    z: BOSS_KING_SPAWN.z,
     yaw: 0,
     hp: 2000,
     maxHp: 2000,
@@ -394,10 +400,10 @@ export class BattleRoyaleEngine {
   }> = [];
 
   // Bus state
-  private busStart = new THREE.Vector3(-1320, 195, -920);
-  private busEnd = new THREE.Vector3(1320, 195, 920);
+  private busStart = new THREE.Vector3(-980, 225, -760);
+  private busEnd = new THREE.Vector3(980, 225, 760);
   private busProgress = 0;
-  private busDuration = 42;
+  private busDuration = 38;
   private busSmokeCooldown = 0;
   private busMotorCooldown = 0;
 
@@ -406,10 +412,10 @@ export class BattleRoyaleEngine {
   private stormTimer = STORM_PHASES[0].waitTime;
   private stormShrinking = false;
   private stormCenter = { x: 0, z: 0 };
-  private stormRadius = 1520;
-  private stormStartRadius = 1520;
+  private stormRadius = 1180;
+  private stormStartRadius = 1180;
   private stormStartCenter = { x: 0, z: 0 };
-  private nextStormCenter = { x: 40, z: -40 };
+  private nextStormCenter = { x: 30, z: -30 };
   private nextStormRadius = STORM_PHASES[0].targetRadius;
   private stormDamageTick = 0;
   private mapPing: { x: number; z: number } | null = null;
@@ -434,7 +440,6 @@ export class BattleRoyaleEngine {
   private driftCharge = 0;
   private driftSoundCooldown = 0;
   private tireSmokeCooldown = 0;
-  private waterfallAudioCooldown = 0;
   private timeOfDay: TimeOfDay = 'noon';
   private nightMode = false;
   private manualTimeOfDay = false;
@@ -581,44 +586,17 @@ export class BattleRoyaleEngine {
     this.ghostMesh.visible = false;
     this.scene.add(this.ghostMesh);
 
-    const { terrainMesh, waterMesh } = buildIslandTerrain(maxAniso);
-    this.terrainMesh = terrainMesh;
-    this.scene.add(terrainMesh, waterMesh);
-    const worldRes = buildWorldPropsAndPOIs(this.scene);
+    const waterMesh = buildOceanWaterMesh();
+    this.scene.add(waterMesh);
+    const worldRes = buildWorldAtmosphere(this.scene);
+    this.worldRes = worldRes;
     this.colliders = worldRes.colliders;
     this.walkableSurfaces = worldRes.walkableSurfaces;
     this.doors = worldRes.doors;
-    worldRes.doors.forEach((d) => this.doorColliderSet.add(d.collider));
     this.harvestNodes = worldRes.harvestNodes;
     this.chests = worldRes.chests;
     this.thermalVents = worldRes.thermalVents;
     this.animatedParts = worldRes.animatedParts;
-
-    // Spawn 3 Driveable Vehicles across the road network
-    worldRes.vehicleSpawns.forEach((vs) => {
-      const rig = createVehicleMesh(vs.kind);
-      const vy = groundHeightAt(vs.x, vs.z);
-      rig.root.position.set(vs.x, vy, vs.z);
-      rig.root.rotation.y = vs.yaw;
-      this.scene.add(rig.root);
-      this.vehicles.push({
-        id: vs.id,
-        kind: vs.kind,
-        name: vs.name,
-        rig,
-        x: vs.x,
-        y: vy,
-        z: vs.z,
-        yaw: vs.yaw,
-        speed: 0,
-        steer: 0,
-        hp: vs.maxHp,
-        maxHp: vs.maxHp,
-        destroyed: false,
-        headlightsOn: false,
-        doorAnim: 0,
-      });
-    });
 
     const stormGeo = new THREE.CylinderGeometry(1, 1, 320, 44, 1, true);
     const stormMat = new THREE.MeshBasicMaterial({
@@ -670,9 +648,13 @@ export class BattleRoyaleEngine {
     this.initKingBoss();
     this.initCombatants();
     this.initRigPool();
-    this.spawnExtraGroundLoot();
     this.initAmbientDust();
     this.applyGraphicsQuality(this.settings.graphicsQuality);
+
+    if (!isGlbMapReady()) {
+      this.statusBanner = 'Carregando Mapa 3D Royale...';
+      this.statusBannerTimer = 15;
+    }
 
     this.onKeyDownBound = (e) => this.handleKeyDown(e);
     this.onKeyUpBound = (e) => this.handleKeyUp(e);
@@ -703,12 +685,101 @@ export class BattleRoyaleEngine {
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenuBound);
     this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLostBound);
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
+    this.initGlbMap();
 
     this.emitHud();
     this.tick();
+  }
+
+  private initGlbMap() {
+    loadBattleRoyaleGlbMap()
+      .then((loaded) => {
+        if (this.disposed) return;
+        this.attachGlbMap(loaded.mapRoot);
+      })
+      .catch((err) => {
+        console.error('[MapGLB] Falha ao carregar 3D Battle Royale Map.glb:', err);
+        if (this.disposed) return;
+        this.statusBanner = 'Erro ao carregar o mapa 3D Battle Royale Map.glb.';
+        this.statusBannerTimer = 15;
+        this.emitHud();
+      });
+  }
+
+  private attachGlbMap(mapRoot: THREE.Group) {
+    if (this.disposed || this.mapReady) return;
+    this.mapRoot = mapRoot;
+    this.scene.add(mapRoot);
+
+    populateGlbWorldProps(this.scene, this.worldRes);
+    this.worldRes.doors.forEach((d) => this.doorColliderSet.add(d.collider));
+
+    // Spawn 3 Driveable Vehicles snapped onto walkable dry ground
+    this.worldRes.vehicleSpawns.forEach((vs) => {
+      const rig = createVehicleMesh(vs.kind);
+      const vy = groundHeightAt(vs.x, vs.z);
+      rig.root.position.set(vs.x, vy, vs.z);
+      rig.root.rotation.y = vs.yaw;
+      this.scene.add(rig.root);
+      this.vehicles.push({
+        id: vs.id,
+        kind: vs.kind,
+        name: vs.name,
+        rig,
+        x: vs.x,
+        y: vy,
+        z: vs.z,
+        yaw: vs.yaw,
+        speed: 0,
+        steer: 0,
+        hp: vs.maxHp,
+        maxHp: vs.maxHp,
+        destroyed: false,
+        headlightsOn: false,
+        doorAnim: 0,
+      });
+    });
+
+    // Snap Boss Midgärd to dry terrain near Costa Oeste
+    const midSpot = findNearestDryLand(BOSS_MIDGARD_SPAWN.x, BOSS_MIDGARD_SPAWN.z, 2.0, 0.55);
+    this.boss.x = midSpot.x;
+    this.boss.y = midSpot.y;
+    this.boss.z = midSpot.z;
+    this.bossRig.root.position.set(this.boss.x, this.boss.y, this.boss.z);
+
+    // Snap Boss Rei Britânico to dry terrain near Bastião Nordeste
+    const kingSpot = findNearestDryLand(BOSS_KING_SPAWN.x, BOSS_KING_SPAWN.z, 2.0, 0.55);
+    this.kingBoss.x = kingSpot.x;
+    this.kingBoss.y = kingSpot.y;
+    this.kingBoss.z = kingSpot.z;
+    this.kingBossRig.root.position.set(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z);
+
+    // Re-snap all enemy bots to verified dry land on the new GLB island
+    for (const bot of this.bots) {
+      if (bot.isAlly) continue;
+      const spot = findNearestDryLand(bot.x, bot.z, 1.5, 0.65);
+      bot.x = spot.x;
+      bot.y = spot.y;
+      bot.z = spot.z;
+      bot.roamX = THREE.MathUtils.clamp(spot.x + (Math.random() - 0.5) * 110, -900, 900);
+      bot.roamZ = THREE.MathUtils.clamp(spot.z + (Math.random() - 0.5) * 110, -900, 900);
+    }
+
+    this.spawnExtraGroundLoot();
+    this.mapReady = true;
+
+    if (this.saveData.equippedSkin === 'default') {
+      const skinMeta = getCosmetic(resolveMatchSkinId(this.saveData.equippedSkin));
+      this.statusBanner = `Skin Default Sorteada: ${skinMeta.name}! Pule do ônibus!`;
+    } else {
+      this.statusBanner = 'Toque em PULAR DO ÔNIBUS ou pressione ESPAÇO!';
+    }
+    this.statusBannerTimer = 5.5;
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+    this.emitHud();
   }
 
   // =========================================================================
@@ -1055,9 +1126,9 @@ export class BattleRoyaleEngine {
       const teamId = 1 + Math.floor(i / teamSize);
       const poi = POIS[i % POIS.length];
       const spreadAngle = (i * 2.39996) % (Math.PI * 2);
-      const spreadDist = i < 45 ? 35 + (i % 7) * 28 : 160 + (i % 15) * 52;
-      const rx = THREE.MathUtils.clamp(poi.x + Math.cos(spreadAngle) * spreadDist, -1240, 1240);
-      const rz = THREE.MathUtils.clamp(poi.z + Math.sin(spreadAngle) * spreadDist, -1240, 1240);
+      const spreadDist = i < 45 ? 30 + (i % 7) * 24 : 130 + (i % 14) * 42;
+      const rx = THREE.MathUtils.clamp(poi.x + Math.cos(spreadAngle) * spreadDist, -900, 900);
+      const rz = THREE.MathUtils.clamp(poi.z + Math.sin(spreadAngle) * spreadDist, -900, 900);
       const baseY = Math.max(2, groundHeightAt(rx, rz));
       const baseName = BOT_NAMES[i % BOT_NAMES.length];
       const suffix = i >= BOT_NAMES.length ? `_${Math.floor(i / BOT_NAMES.length) + 1}` : '';
@@ -1083,8 +1154,8 @@ export class BattleRoyaleEngine {
         weaponId: weaponPool[i % weaponPool.length],
         fireCooldown: 0.4 + Math.random() * 1.2,
         buildCooldown: 0,
-        roamX: rx + (Math.random() - 0.5) * 130,
-        roamZ: rz + (Math.random() - 0.5) * 130,
+        roamX: THREE.MathUtils.clamp(rx + (Math.random() - 0.5) * 120, -900, 900),
+        roamZ: THREE.MathUtils.clamp(rz + (Math.random() - 0.5) * 120, -900, 900),
         speakingUntil: 0,
       });
     }
@@ -1469,6 +1540,7 @@ export class BattleRoyaleEngine {
   }
 
   private jumpFromBus() {
+    if (!this.mapReady) return;
     this.phase = 'skydive';
     this.px = this.busMesh.position.x;
     this.py = this.busMesh.position.y - 4;
@@ -2438,14 +2510,7 @@ export class BattleRoyaleEngine {
   }
 
   private getTerrainSurfaceY(x: number, z: number, refY: number): number {
-    const mathY = groundHeightAt(x, z);
-    if (!this.terrainMesh) return mathY;
-    this.downRaycaster.set(_vec3A.set(x, Math.max(refY + 2.2, mathY + 6), z), _downDir);
-    const hits = this.downRaycaster.intersectObject(this.terrainMesh, false);
-    if (hits.length > 0) {
-      return Math.max(mathY, hits[0].point.y);
-    }
-    return mathY;
+    return getExactGlbSurfaceY(x, z, refY);
   }
 
   private resolveHorizontalCollisions(
@@ -2623,6 +2688,9 @@ export class BattleRoyaleEngine {
 
   private updatePlayer(dt: number) {
     if (this.phase === 'bus') {
+      if (!this.mapReady) {
+        return;
+      }
       this.busProgress += dt / this.busDuration;
       if (this.busProgress >= 0.94) {
         this.jumpFromBus();
@@ -3092,7 +3160,7 @@ export class BattleRoyaleEngine {
           this.pvy = 32;
           this.gliderOpen = true;
           this.playerRig.gliderGroup.visible = true;
-          this.statusBanner = 'Corrente Térmica do Vulcão! Planador aberto!';
+          this.statusBanner = 'Corrente Térmica! Planador aberto!';
           this.statusBannerTimer = 2.6;
           soundEngine.playChestOpen();
           break;
@@ -3177,14 +3245,6 @@ export class BattleRoyaleEngine {
         v.doorAnim = Math.max(0, v.doorAnim - dt * 2.4);
         v.rig.doorPivot.rotation.y = -Math.sin(v.doorAnim * Math.PI) * 1.15;
       }
-    }
-
-    // Proximity roar near 80m Cachoeira Colorida waterfall
-    this.waterfallAudioCooldown = Math.max(0, this.waterfallAudioCooldown - dt);
-    const distWf = Math.hypot(this.px - WATERFALL_CENTER.x, this.pz - WATERFALL_CENTER.z);
-    if (this.phase === 'combat' && distWf < 175 && this.waterfallAudioCooldown <= 0) {
-      this.waterfallAudioCooldown = 0.25;
-      soundEngine.playWaterfallRoarPulse(THREE.MathUtils.clamp(1 - distWf / 175, 0, 1));
     }
 
     this.playerRig.root.position.set(this.px, this.py, this.pz);
@@ -3623,8 +3683,8 @@ export class BattleRoyaleEngine {
         const dz = bot.roamZ - bot.z;
         const dr = Math.hypot(dx, dz);
         if (dr < 5) {
-          bot.roamX = THREE.MathUtils.clamp(bot.x + (Math.random() - 0.5) * 145, -1220, 1220);
-          bot.roamZ = THREE.MathUtils.clamp(bot.z + (Math.random() - 0.5) * 145, -1220, 1220);
+          bot.roamX = THREE.MathUtils.clamp(bot.x + (Math.random() - 0.5) * 135, -900, 900);
+          bot.roamZ = THREE.MathUtils.clamp(bot.z + (Math.random() - 0.5) * 135, -900, 900);
         } else {
           const spd = 6.2;
           bot.x += (dx / dr) * spd * dt;
@@ -4038,7 +4098,7 @@ export class BattleRoyaleEngine {
     if (!this.boss.active) {
       this.boss.active = true;
       soundEngine.playBossAttack();
-      this.statusBanner = 'CHEFÃO MIDGÄRD DESPERTOU NA CACHOEIRA COLORIDA!';
+      this.statusBanner = 'CHEFÃO MIDGÄRD DESPERTOU NA COSTA OESTE!';
       this.statusBannerTimer = 3.0;
     }
 
@@ -4348,8 +4408,8 @@ export class BattleRoyaleEngine {
   private initKingBoss() {
     this.kingBossRig = createKingBossRig();
     this.kingBoss.x = BOSS_KING_SPAWN.x;
-    this.kingBoss.z = BOSS_KING_SPAWN.z - 22;
-    this.kingBoss.y = 14.7;
+    this.kingBoss.z = BOSS_KING_SPAWN.z;
+    this.kingBoss.y = Math.max(2, groundHeightAt(this.kingBoss.x, this.kingBoss.z));
     this.kingBossRig.root.position.set(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z);
     this.kingBossRig.root.rotation.y = this.kingBoss.yaw;
     this.scene.add(this.kingBossRig.root);
@@ -4360,7 +4420,7 @@ export class BattleRoyaleEngine {
     if (!this.kingBoss.active) {
       this.kingBoss.active = true;
       soundEngine.playBossAttack();
-      this.statusBanner = 'REI BRITÂNICO DESPERTOU NO CASTELO REAL!';
+      this.statusBanner = 'REI BRITÂNICO DESPERTOU NO BASTIÃO NORDESTE!';
       this.statusBannerTimer = 3.2;
     }
 
@@ -4421,7 +4481,7 @@ export class BattleRoyaleEngine {
       }
 
       // Guaranteed 100% drop: Espada Mítica do Rei (100 dano) + Escudo + Kit Médico
-      const dropY = 14.7;
+      const dropY = Math.max(this.kingBoss.y, groundHeightAt(this.kingBoss.x, this.kingBoss.z));
       this.spawnLootPickup('sword_rei_mitica', this.kingBoss.x, this.kingBoss.z, dropY, {
         x: this.kingBoss.x,
         y: dropY + 1.4,
@@ -4443,7 +4503,7 @@ export class BattleRoyaleEngine {
       this.elimBanner = { victim: 'REI BRITÂNICO', xp: 750, at: performance.now() };
       this.statusBanner = 'REI BRITÂNICO DERROTADO! Espada Mítica do Rei (100 Dano) dropada!';
       this.statusBannerTimer = 4.8;
-      this.pushKillFeed(this.saveData.playerName, 'Rei Britânico', 'Castelo Real', true);
+      this.pushKillFeed(this.saveData.playerName, 'Rei Britânico', 'Bastião Nordeste', true);
     }
   }
 
@@ -4518,7 +4578,7 @@ export class BattleRoyaleEngine {
         rg.z += (dz / d) * 6.5 * dt;
         rg.yaw = Math.atan2(dx, dz);
       }
-      rg.y = Math.max(14.0, groundHeightAt(rg.x, rg.z));
+      rg.y = Math.max(-0.2, groundHeightAt(rg.x, rg.z));
       rg.rig.root.position.set(rg.x, rg.y, rg.z);
       rg.rig.root.rotation.y = rg.yaw;
       rg.rig.leftLeg.rotation.x = Math.sin(t * 9 + i) * 0.45;
@@ -4538,9 +4598,10 @@ export class BattleRoyaleEngine {
           this.kingBoss.active = false;
           this.kingBoss.healedOnce = false;
           this.kingBoss.hp = this.kingBoss.maxHp;
-          this.kingBoss.x = BOSS_KING_SPAWN.x;
-          this.kingBoss.z = BOSS_KING_SPAWN.z - 22;
-          this.kingBoss.y = 14.7;
+          const kingSpot = findNearestDryLand(BOSS_KING_SPAWN.x, BOSS_KING_SPAWN.z, 2.0, 0.55);
+          this.kingBoss.x = kingSpot.x;
+          this.kingBoss.z = kingSpot.z;
+          this.kingBoss.y = kingSpot.y;
           this.kingBossRig.root.position.set(this.kingBoss.x, this.kingBoss.y, this.kingBoss.z);
           this.kingBossRig.root.visible = true;
         }
@@ -4563,9 +4624,10 @@ export class BattleRoyaleEngine {
     if (distPlayer > 4.6 && distPlayer < 90) {
       const nextX = this.kingBoss.x + (dx / distPlayer) * 6.0 * dt;
       const nextZ = this.kingBoss.z + (dz / distPlayer) * 6.0 * dt;
-      if (Math.hypot(nextX - BOSS_KING_SPAWN.x, nextZ - (BOSS_KING_SPAWN.z - 22)) < 38) {
+      if (Math.hypot(nextX - BOSS_KING_SPAWN.x, nextZ - BOSS_KING_SPAWN.z) < 42) {
         this.kingBoss.x = nextX;
         this.kingBoss.z = nextZ;
+        this.kingBoss.y = groundHeightAt(this.kingBoss.x, this.kingBoss.z);
       }
       this.kingBossRig.leftLeg.rotation.x = Math.sin(t * 7) * 0.42;
       this.kingBossRig.rightLeg.rotation.x = -Math.sin(t * 7) * 0.42;
@@ -4602,7 +4664,7 @@ export class BattleRoyaleEngine {
             const gx = this.kingBoss.x + Math.cos(ang) * 5.8;
             const gz = this.kingBoss.z + Math.sin(ang) * 5.8;
             const rig = createRoyalGuardRig();
-            const gy = 14.7;
+            const gy = Math.max(-0.2, groundHeightAt(gx, gz));
             rig.root.position.set(gx, gy, gz);
             this.scene.add(rig.root);
             this.royalGuards.push({
@@ -4742,7 +4804,7 @@ export class BattleRoyaleEngine {
     const royaltyBossHud: BossHudInfo | null =
       this.kingBoss.alive && (kingDist < 155 || this.kingBoss.active)
         ? {
-            name: 'REI BRITÂNICO - CASTELO REAL',
+            name: 'REI BRITÂNICO - BASTIÃO NORDESTE',
             hp: Math.round(this.kingBoss.hp),
             maxHp: this.kingBoss.maxHp,
             active: this.kingBoss.active,
@@ -4870,7 +4932,9 @@ export class BattleRoyaleEngine {
           : 0,
       isADS: (this.mouseDownRight || this.touchAdsActive) && !this.buildMode && this.phase === 'combat',
       gliderOpen: this.gliderOpen,
-      canJumpFromBus: this.phase === 'bus',
+      canJumpFromBus: this.phase === 'bus' && this.mapReady,
+      mapReady: this.mapReady,
+      mapMinimapUrl: getGlbMinimapImageUrl(),
       currentPOI: getCurrentPOIName(this.px, this.pz),
       poiMarkers,
       actorMarkers,
@@ -5066,6 +5130,10 @@ export class BattleRoyaleEngine {
     window.removeEventListener('resize', this.onResizeBound);
     this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenuBound);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound);
+    if (this.mapRoot) {
+      this.scene.remove(this.mapRoot);
+      this.mapRoot = null;
+    }
     this.renderer.dispose();
   }
 }

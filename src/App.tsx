@@ -15,6 +15,7 @@ import {
 } from './data/catalog';
 import { BattleRoyaleEngine } from './engine/BattleRoyaleEngine';
 import { LobbySceneController } from './engine/LobbyScene';
+import { loadBattleRoyaleGlbMap } from './engine/terrain';
 import { roomSync } from './state/roomSync';
 import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
 import {
@@ -94,6 +95,10 @@ export default function App() {
 
   useEffect(() => {
     return voiceChat.subscribe(setVoiceStatus);
+  }, []);
+
+  useEffect(() => {
+    void loadBattleRoyaleGlbMap().catch(() => {});
   }, []);
 
   useEffect(() => {

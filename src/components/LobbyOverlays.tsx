@@ -522,9 +522,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
             <div className="pointer-events-auto hidden md:block bg-[#161F33] comic-plate-sm -skew-x-6 px-4 py-2 text-xs text-slate-200">
               <div className="skew-x-6">
-                <span className="font-display font-black text-[#FFD400]">ILHA 3200m · 8 MONTANHAS · CASTELO REAL · 2 CHEFÕES</span>
+                <span className="font-display font-black text-[#FFD400]">ILHA 2200m · MAPA 3D ROYALE · 2 CHEFÕES</span>
                 <div className="text-[11px] text-slate-300">
-                  Cachoeira Colorida · Torres Inglesas · Fazenda Fria · Castelo Real · Pântano Sombrio · Vulcão Ativo
+                  Pico do Norte · Vale Central · Costa Oeste · Bastião Nordeste · Colina do Sul · Planalto Leste
                 </div>
               </div>
             </div>
@@ -768,10 +768,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           {/* 3 Feature Cards: Map Interiors, Gold Boom & Vehicles */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-[#090D16]/90 comic-plate p-4">
-              <div className="text-xs font-display font-black text-[#00E5FF] mb-1">MAPA ATUALIZADO</div>
-              <h4 className="font-display text-lg font-black text-white mb-1.5">Interiores 100% Acessíveis</h4>
+              <div className="text-xs font-display font-black text-[#00E5FF] mb-1">NOVO MAPA OFICIAL</div>
+              <h4 className="font-display text-lg font-black text-white mb-1.5">Ilha 3D Battle Royale</h4>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Abra portas em Torres Inglesas, explore a caverna de cristais na Cachoeira, o celeiro com trator na Fazenda Fria, a cabana do Pântano e a base de lava no Vulcão!
+                Explore o Pico do Norte, o Vale Central, a Costa Oeste com o Chefão Midgärd, o Bastião Nordeste com o Rei Britânico, a Colina do Sul e o Planalto Leste!
               </p>
             </div>
 
@@ -841,7 +841,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
         progress: `${Math.min(level, 100)}/100`,
       },
       {
-        label: 'Derrotar Chefão Midgärd 1x na Cachoeira Colorida',
+        label: 'Derrotar Chefão Midgärd 1x na Costa Oeste',
         done: saveData.midgardBossKills >= 1,
         progress: `${Math.min(saveData.midgardBossKills, 1)}/1`,
       },

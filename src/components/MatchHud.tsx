@@ -95,7 +95,7 @@ const CALLOUTS = [
   'Vamos para a Zona Segura!',
   'Preciso de escudo!',
   'Construindo cobertura!',
-  'Pousando em Torres Inglesas!',
+  'Pousando no Vale Central!',
   'Boa eliminação, esquadrão!',
 ];
 
@@ -594,7 +594,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 />
               </div>
               <div className="skew-x-6 text-[9px] font-display font-black mt-0.5 text-center text-[#FACC15]">
-                {hud.royaltyBossHud.active ? 'CASTELO REAL · EM COMBATE!' : 'CASTELO REAL · CHEFÃO AGUARDANDO'}
+                {hud.royaltyBossHud.active ? 'BASTIÃO NORDESTE · EM COMBATE!' : 'BASTIÃO NORDESTE · CHEFÃO AGUARDANDO'}
               </div>
             </div>
           </div>

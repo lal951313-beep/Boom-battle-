@@ -8,8 +8,12 @@ import {
   WeaponSpec,
 } from '../types/game';
 
-export const MAP_SIZE = 3200;
-export const MAP_HALF = MAP_SIZE / 2; // 1600m radius (2x larger island!)
+export const MAP_SIZE = 2200;
+export const MAP_HALF = MAP_SIZE / 2; // 1100m half-extent around 3D Battle Royale Map.glb
+
+export const MAP_GLB_URL = '/3D%20Battle%20Royale%20Map.glb';
+export const MAP_GLB_FALLBACK_URL =
+  'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/3D%20Battle%20Royale%20Map.glb';
 
 export const BATTLE_PASS_PRICE = 15_000_000;
 export const BATTLE_PASS_BUNDLE_PRICE = 25_000_000;
@@ -62,75 +66,75 @@ export const RARITY_COLORS: Record<Rarity, { label: string; hex: string; bg: str
 };
 
 export const BOSS_MIDGARD_SPAWN = {
-  x: -690,
-  z: 480,
+  x: -460,
+  z: 240,
 };
 
 export const BOSS_KING_SPAWN = {
-  x: 165,
-  z: -835,
+  x: 420,
+  z: -380,
 };
 
 export const POIS: POIDefinition[] = [
   {
-    id: 'cachoeira_colorida',
-    name: 'Cachoeira Colorida',
-    subtitle: 'Queda d’água de 80m, arco-íris, lago e caverna secreta de cristais',
-    x: -640,
-    z: 480,
-    radius: 245,
+    id: 'pico_norte',
+    name: 'Pico do Norte',
+    subtitle: 'Cordilheira elevada ao norte com vista panorâmica da ilha e baús de topo',
+    x: 65,
+    z: -540,
+    radius: 185,
+    themeColor: '#38BDF8',
+    groundColor: '#64748B',
+  },
+  {
+    id: 'arena_central',
+    name: 'Vale Central',
+    subtitle: 'Coração estratégico da ilha com cruzamentos abertos, veículos e confrontos intensos',
+    x: -40,
+    z: 20,
+    radius: 190,
+    themeColor: '#FFE600',
+    groundColor: '#22C55E',
+  },
+  {
+    id: 'baia_oeste',
+    name: 'Costa Oeste',
+    subtitle: 'Enseada ocidental onde o Chefão Midgärd e seus soldados patrulham',
+    x: -520,
+    z: 210,
+    radius: 185,
     themeColor: '#0EA5E9',
     groundColor: '#16A34A',
   },
   {
-    id: 'torres_inglesas',
-    name: 'Torres Inglesas',
-    subtitle: 'Complexo 3x maior com torres gêmeas de tijolo, ponte e salões internos',
-    x: -80,
-    z: -60,
-    radius: 255,
-    themeColor: '#D97706',
-    groundColor: '#64748B',
-  },
-  {
-    id: 'fazenda_fria',
-    name: 'Fazenda Fria',
-    subtitle: 'Celeiros amplos, plantações, silos, moinhos duplos e vilarejo',
-    x: -480,
-    z: -700,
-    radius: 240,
-    themeColor: '#BAE6FD',
-    groundColor: '#E2E8F0',
-  },
-  {
-    id: 'castelo_real',
-    name: 'Castelo Real',
-    subtitle: 'Castelo medieval de 120m com ponte levadiça, salão do trono e Rei Britânico',
-    x: 165,
-    z: -835,
-    radius: 245,
+    id: 'bastiao_nordeste',
+    name: 'Bastião Nordeste',
+    subtitle: 'Território guardado pelo Rei Britânico e sua Guarda Real de elite',
+    x: 440,
+    z: -390,
+    radius: 185,
     themeColor: '#FACC15',
     groundColor: '#CBD5E1',
   },
   {
-    id: 'pantano_sombrio',
-    name: 'Pântano Sombrio',
-    subtitle: 'Cabanas sobre palafitas, tanques neon e pontes sobre o rio sul',
-    x: 560,
-    z: 600,
-    radius: 250,
-    themeColor: '#15803D',
-    groundColor: '#1E3A2F',
+    id: 'colina_sul',
+    name: 'Colinas do Sul',
+    subtitle: 'Encostas verdes ao sul repletas de árvores, pedras e baús ocultos',
+    x: -120,
+    z: 560,
+    radius: 185,
+    themeColor: '#22C55E',
+    groundColor: '#15803D',
   },
   {
-    id: 'vulcao_ativo',
-    name: 'Vulcão Ativo',
-    subtitle: 'Cratera colossal com base de pedra acessível e correntes térmicas',
-    x: 680,
-    z: -580,
-    radius: 270,
-    themeColor: '#DC2626',
-    groundColor: '#3F3F46',
+    id: 'planalto_leste',
+    name: 'Planalto Leste',
+    subtitle: 'Terreno elevado oriental ideal para pousos rápidos e emboscadas',
+    x: 560,
+    z: 140,
+    radius: 185,
+    themeColor: '#F97316',
+    groundColor: '#D97706',
   },
 ];
 
@@ -708,7 +712,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_torres',
     name: 'Lorde das Torres',
-    description: 'Armadura branca e dourada nobre com barba prateada, coroa e capa real de Torres Inglesas.',
+    description: 'Armadura branca e dourada nobre com barba prateada, coroa e capa real britânica.',
     type: 'skin',
     rarity: 'epic',
     price: 0,
@@ -857,7 +861,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_midgard',
     name: 'Midgärd — Armadura de Prata',
-    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE) carregada via MIDGARD.glb: armadura de prata polida, elmo com chifres e presença real.',
+    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE): armadura de prata polida, elmo com chifres e presença real.',
     type: 'skin',
     rarity: 'mythic',
     price: 0,
@@ -869,7 +873,6 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     isMidgardSecret: true,
-    glbUrl: '/MIDGARD.glb',
   },
 
   // =========================================================================
@@ -1011,8 +1014,8 @@ export const COSMETICS: CosmeticItem[] = [
   },
   {
     id: 'skin_cachoeira',
-    name: 'Guardiã da Cachoeira',
-    description: 'Traje aventureiro inspirado nas águas cristalinas da Cachoeira Colorida.',
+    name: 'Guardiã da Costa',
+    description: 'Traje aventureiro inspirado nas águas cristalinas da Costa Oeste.',
     type: 'skin',
     rarity: 'rare',
     price: 800,
@@ -1027,7 +1030,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_vulcao',
     name: 'Cavaleiro Magma',
-    description: 'Armadura escura forjada na cratera do Vulcão Ativo com veios de lava.',
+    description: 'Armadura escura forjada nas profundezas incandescentes com veios de lava.',
     type: 'skin',
     rarity: 'legendary',
     price: 1500,
@@ -1315,7 +1318,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'emote_danca',
     name: 'Marcha da Vitória',
-    description: 'Dança triunfal dos guerreiros de Torres Inglesas (Exclusivo do Passe).',
+    description: 'Dança triunfal dos guerreiros britânicos da Ilha Royale (Exclusivo do Passe).',
     type: 'emote',
     rarity: 'rare',
     price: 0,
@@ -1645,22 +1648,22 @@ export const BATTLE_PASS_TIERS: BattlePassReward[] = Array.from({ length: 101 },
 
 export const QUESTS: QuestDefinition[] = [
   {
-    id: 'q_torres',
-    title: 'Explore o interior de Torres Inglesas',
+    id: 'q_vale',
+    title: 'Explore o Vale Central na nova ilha 3D',
     target: 1,
     xpReward: 450,
     bcoinsReward: 100,
     metric: 'poi_visit',
-    poiId: 'torres_inglesas',
+    poiId: 'arena_central',
   },
   {
-    id: 'q_vulcao',
-    title: 'Visite a base do Vulcão Ativo',
+    id: 'q_pico',
+    title: 'Alcance o topo do Pico do Norte',
     target: 1,
     xpReward: 450,
     bcoinsReward: 100,
     metric: 'poi_visit',
-    poiId: 'vulcao_ativo',
+    poiId: 'pico_norte',
   },
   {
     id: 'q_builds',
