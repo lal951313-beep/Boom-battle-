@@ -686,8 +686,8 @@ export const COSMETICS: CosmeticItem[] = [
   },
   {
     id: 'skin_brit_arqueiro',
-    name: 'Arqueiro Real',
-    description: 'Trança loira, túnica branca e verde-floresta dos arqueiros reais com aljava e bolsas de couro.',
+    name: 'Arqueira Verde',
+    description: 'Skin Nível 30 do Passe carregada via female_archer.glb: traje tático verde-floresta, armadura branca nos ombros e aljava real.',
     type: 'skin',
     rarity: 'rare',
     price: 0,
@@ -701,6 +701,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasFreckles: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
+    glbUrl: '/female_archer.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA5976_9a749ef6.jpg',
   },
   {
@@ -837,7 +838,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_midgard',
     name: 'Midgärd — Armadura de Prata',
-    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE): Armadura de prata polida, elmo com chifres e olhos azuis brilhantes (sem capa e sem espada)!',
+    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE) carregada via armored_king.glb: armadura de prata polida, elmo com chifres e presença real.',
     type: 'skin',
     rarity: 'mythic',
     price: 0,
@@ -849,6 +850,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     isMidgardSecret: true,
+    glbUrl: '/armored_king.glb',
   },
 
   // =========================================================================
@@ -1555,7 +1557,7 @@ export const SHOP_DAILY_IDS = [...SHOP_EXCLUSIVE_EMOTES.slice(0, 2), ...SHOP_EXC
 const PAGE_SKINS: Array<{ tier: number; id: string; label: string; rarity: Rarity }> = [
   { tier: 1, id: 'skin_brit_recruta', label: 'Guerreiro Branco Recruta', rarity: 'uncommon' },
   { tier: 20, id: 'skin_brit_cavaleiro', label: 'Cavaleiro da Torre', rarity: 'rare' },
-  { tier: 30, id: 'skin_brit_arqueiro', label: 'Arqueiro Real', rarity: 'rare' },
+  { tier: 30, id: 'skin_brit_arqueiro', label: 'Arqueira Verde', rarity: 'rare' },
   { tier: 40, id: 'skin_torres', label: 'Lorde das Torres', rarity: 'epic' },
   { tier: 50, id: 'skin_brit_rainha', label: 'Rainha Guerreira', rarity: 'epic' },
   { tier: 60, id: 'skin_brit_magma', label: 'Cavaleiro Magma Branco', rarity: 'epic' },

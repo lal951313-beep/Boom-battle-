@@ -4312,6 +4312,21 @@ export class BattleRoyaleEngine {
       this.bossRig.rightArm.rotation.x = -0.55;
     }
     this.bossRig.root.position.set(this.boss.x, this.boss.y, this.boss.z);
+    this.bossRig.update?.(dt, {
+      moving: !this.boss.leaping && distPlayer > 4.6 && distPlayer < 90,
+      sprinting: false,
+      airborne: this.boss.leaping,
+      crouching: false,
+      sliding: false,
+      swimming: false,
+      aiming: false,
+      holdingGun: false,
+      pickaxeSwing: this.boss.swingTimer > 0,
+      emoting: false,
+      driving: false,
+      chestOrPickup: false,
+      rightArmRotX: this.bossRig.rightArm.rotation.x,
+    });
   }
 
   private spawnBossShockwave(x: number, y: number, z: number) {

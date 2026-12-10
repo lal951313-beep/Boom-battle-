@@ -40,6 +40,7 @@ export interface CharacterRig {
   setWeaponWrap: (wrapId: string) => void;
   blink: (amt: number) => void;
   update?: (dt: number, state?: GlbAnimState) => void;
+  attachRightHandObject?: (obj: THREE.Object3D, pos?: [number, number, number], rotX?: number) => void;
   isGlb?: boolean;
   allyRing?: THREE.Mesh;
   auraRing?: THREE.Mesh;
@@ -3016,6 +3017,8 @@ export function createCartoonCharacter(
   };
 
   let glbInst: GlbCharacterInstance | null = null;
+  const extraRightHandObjs: Array<{ obj: THREE.Object3D; pos: [number, number, number]; rotX: number }> = [];
+
   const attachGlbModel = (gltf: Parameters<typeof instantiateGlbCharacter>[0]) => {
     if (glbInst) return;
     glbInst = instantiateGlbCharacter(gltf, 1.82);
@@ -3035,8 +3038,29 @@ export function createCartoonCharacter(
     swordGroup.rotation.x = Math.PI / 2.15;
     glbInst.rightHandAnchor.add(swordGroup);
 
+    for (const extra of extraRightHandObjs) {
+      extra.obj.position.set(extra.pos[0], extra.pos[1], extra.pos[2]);
+      extra.obj.rotation.x = extra.rotX;
+      glbInst.rightHandAnchor.add(extra.obj);
+    }
+
     backBlingGroup.position.set(0, 0, 0);
     glbInst.backAnchor.add(backBlingGroup);
+  };
+
+  rig.attachRightHandObject = (
+    obj: THREE.Object3D,
+    pos: [number, number, number] = [0, -0.02, 0.10],
+    rotX = Math.PI / 2.1
+  ) => {
+    if (glbInst) {
+      obj.position.set(pos[0], pos[1], pos[2]);
+      obj.rotation.x = rotX;
+      glbInst.rightHandAnchor.add(obj);
+    } else {
+      extraRightHandObjs.push({ obj, pos, rotX });
+      rightArmBuilt.forearmPivot.add(obj);
+    }
   };
 
   if (skin.glbUrl) {
@@ -3101,7 +3125,11 @@ export function createMidgardBossRig(): CharacterRig & { swordGroup: THREE.Group
 
   swordGroup.add(hilt, guard, blade, tip);
   rig.rainbowMaterials?.push(blade.material as THREE.MeshStandardMaterial);
-  rig.rightForearmPivot.add(swordGroup);
+  if (rig.attachRightHandObject) {
+    rig.attachRightHandObject(swordGroup, [0, -0.02, 0.10], Math.PI / 2.1);
+  } else {
+    rig.rightForearmPivot.add(swordGroup);
+  }
 
   return { ...rig, swordGroup };
 }
