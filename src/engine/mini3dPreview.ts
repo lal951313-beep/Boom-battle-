@@ -326,20 +326,29 @@ export function request3DPreviewFrames(
     }
   };
 
-  if (glbUrl && !getCachedGlbAsset(glbUrl) && !hasFailedGlbAsset(glbUrl)) {
-    unsubGlb = onGlbAssetReady(glbUrl, () => {
-      if (cancelled) return;
-      stripCache.delete(key);
-      enqueueRender();
-    });
-    return () => {
-      cancelled = true;
-      unsubGlb?.();
-      const arr = pendingCallbacks.get(key);
-      if (!arr) return;
-      const idx = arr.indexOf(onReady);
-      if (idx !== -1) arr.splice(idx, 1);
-    };
+  if (glbUrl && !getCachedGlbAsset(glbUrl)) {
+    const forbidFallback = cos?.id === 'skin_shop_robo_tx3000';
+    if (forbidFallback && hasFailedGlbAsset(glbUrl)) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (forbidFallback || !hasFailedGlbAsset(glbUrl)) {
+      unsubGlb = onGlbAssetReady(glbUrl, () => {
+        if (cancelled) return;
+        if (forbidFallback && !getCachedGlbAsset(glbUrl)) return;
+        stripCache.delete(key);
+        enqueueRender();
+      });
+      return () => {
+        cancelled = true;
+        unsubGlb?.();
+        const arr = pendingCallbacks.get(key);
+        if (!arr) return;
+        const idx = arr.indexOf(onReady);
+        if (idx !== -1) arr.splice(idx, 1);
+      };
+    }
   }
 
   enqueueRender();

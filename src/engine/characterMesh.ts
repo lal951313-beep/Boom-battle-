@@ -3088,17 +3088,22 @@ export function createCartoonCharacter(
     }
   };
 
+  const forbidProceduralFallback = resolvedId === 'skin_shop_robo_tx3000';
+
   if (skin.glbUrl) {
     const cachedGltf = getCachedGlbAsset(skin.glbUrl);
     if (cachedGltf) {
       bodyGroup.visible = false;
       attachGlbModel(cachedGltf);
-    } else if (!hasFailedGlbAsset(skin.glbUrl)) {
+    } else if (forbidProceduralFallback || !hasFailedGlbAsset(skin.glbUrl)) {
       bodyGroup.visible = false;
       void loadGlbAsset(skin.glbUrl)
         .then((gltf) => attachGlbModel(gltf))
-        .catch(() => {
-          bodyGroup.visible = true;
+        .catch((err) => {
+          console.error('[GLB] Falha ao carregar modelo:', skin.glbUrl, err);
+          if (!forbidProceduralFallback) {
+            bodyGroup.visible = true;
+          }
         });
     }
   }
