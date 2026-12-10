@@ -10,7 +10,7 @@ import {
   createPickaxeModel,
   createSprayModel,
 } from './characterMesh';
-import { getCachedGlbAsset, instantiateGlbProp, onGlbAssetReady } from './glbLoader';
+import { getCachedGlbAsset, hasFailedGlbAsset, instantiateGlbProp, onGlbAssetReady } from './glbLoader';
 
 const FRAME_COUNT = 12;
 const THUMB_SIZE = 144;
@@ -307,47 +307,45 @@ export function request3DPreviewFrames(
   let unsubGlb: (() => void) | null = null;
   let cancelled = false;
 
-  if (glbUrl && !getCachedGlbAsset(glbUrl)) {
+  const enqueueRender = () => {
+    const cachedNow = stripCache.get(key);
+    if (cachedNow) {
+      onReady(cachedNow);
+      return;
+    }
+    const list = pendingCallbacks.get(key) ?? [];
+    if (!list.includes(onReady)) list.push(onReady);
+    pendingCallbacks.set(key, list);
+
+    if (!renderQueue.includes(key)) {
+      renderQueue.push(key);
+    }
+    if (!queueRunning) {
+      queueRunning = true;
+      window.setTimeout(processQueueStep, 12);
+    }
+  };
+
+  if (glbUrl && !getCachedGlbAsset(glbUrl) && !hasFailedGlbAsset(glbUrl)) {
     unsubGlb = onGlbAssetReady(glbUrl, () => {
       if (cancelled) return;
       stripCache.delete(key);
-      const list = pendingCallbacks.get(key) ?? [];
-      if (!list.includes(onReady)) list.push(onReady);
-      pendingCallbacks.set(key, list);
-      if (!renderQueue.includes(key)) {
-        renderQueue.push(key);
-      }
-      if (!queueRunning) {
-        queueRunning = true;
-        window.setTimeout(processQueueStep, 12);
-      }
+      enqueueRender();
     });
-  }
-
-  const cached = stripCache.get(key);
-  if (cached) {
-    onReady(cached);
     return () => {
       cancelled = true;
       unsubGlb?.();
+      const arr = pendingCallbacks.get(key);
+      if (!arr) return;
+      const idx = arr.indexOf(onReady);
+      if (idx !== -1) arr.splice(idx, 1);
     };
   }
 
-  const list = pendingCallbacks.get(key) ?? [];
-  list.push(onReady);
-  pendingCallbacks.set(key, list);
-
-  if (!renderQueue.includes(key)) {
-    renderQueue.push(key);
-  }
-  if (!queueRunning) {
-    queueRunning = true;
-    window.setTimeout(processQueueStep, 12);
-  }
+  enqueueRender();
 
   return () => {
     cancelled = true;
-    unsubGlb?.();
     const arr = pendingCallbacks.get(key);
     if (!arr) return;
     const idx = arr.indexOf(onReady);

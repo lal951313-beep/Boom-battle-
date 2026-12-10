@@ -75,6 +75,7 @@ const loaderSingleton = (() => {
 
 const gltfPromiseCache = new Map<string, Promise<GLTF>>();
 const resolvedGltfCache = new Map<string, GLTF>();
+const failedGlbCache = new Set<string>();
 const onLoadedListeners = new Map<string, Set<() => void>>();
 
 export function loadGlbAsset(url: string): Promise<GLTF> {
@@ -85,6 +86,7 @@ export function loadGlbAsset(url: string): Promise<GLTF> {
     loaderSingleton.load(
       url,
       (gltf) => {
+        failedGlbCache.delete(url);
         resolvedGltfCache.set(url, gltf);
         const listeners = onLoadedListeners.get(url);
         if (listeners) {
@@ -96,6 +98,12 @@ export function loadGlbAsset(url: string): Promise<GLTF> {
       undefined,
       (err) => {
         gltfPromiseCache.delete(url);
+        failedGlbCache.add(url);
+        const listeners = onLoadedListeners.get(url);
+        if (listeners) {
+          listeners.forEach((cb) => cb());
+          onLoadedListeners.delete(url);
+        }
         reject(err);
       }
     );
@@ -109,8 +117,12 @@ export function getCachedGlbAsset(url: string): GLTF | null {
   return resolvedGltfCache.get(url) ?? null;
 }
 
+export function hasFailedGlbAsset(url: string): boolean {
+  return failedGlbCache.has(url);
+}
+
 export function onGlbAssetReady(url: string, cb: () => void): () => void {
-  if (resolvedGltfCache.has(url)) {
+  if (resolvedGltfCache.has(url) || failedGlbCache.has(url)) {
     cb();
     return () => {};
   }

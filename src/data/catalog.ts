@@ -823,7 +823,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_assassino',
     name: 'Assassino Ligeiro',
-    description: 'Skin Nível 90 do Passe carregada via hooded_assassin.glb: capuz sombrio da guarda real com lâminas ágeis e capa tática.',
+    description: 'Skin Nível 90 do Passe carregada via assassinoreal.glb: capuz sombrio da guarda real com lâminas ágeis e capa tática.',
     type: 'skin',
     rarity: 'epic',
     price: 0,
@@ -836,7 +836,7 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#ECC19E',
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/hooded_assassin.glb',
+    glbUrl: '/assassinoreal.glb',
   },
   {
     id: 'skin_rei_britanico',
@@ -860,7 +860,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_midgard',
     name: 'Midgärd — Armadura de Prata',
-    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE) carregada via armored_king.glb: armadura de prata polida, elmo com chifres e presença real.',
+    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE) carregada via MIDGARD.glb: armadura de prata polida, elmo com chifres e presença real.',
     type: 'skin',
     rarity: 'mythic',
     price: 0,
@@ -872,7 +872,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     isMidgardSecret: true,
-    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/armored_king.glb',
+    glbUrl: '/MIDGARD.glb',
   },
 
   // =========================================================================
@@ -953,8 +953,8 @@ export const COSMETICS: CosmeticItem[] = [
   },
   {
     id: 'skin_shop_robo_tx3000',
-    name: 'Robô TX-3000',
-    description: 'Exclusiva da Loja: chassi prateado blindado com olho scanner vermelho pulsante.',
+    name: 'Robô TX 3000',
+    description: 'Exclusiva da Loja carregada via ROBOTX3000.glb: chassi prateado blindado com olho scanner vermelho pulsante.',
     type: 'skin',
     rarity: 'epic',
     price: 1400,
@@ -965,6 +965,7 @@ export const COSMETICS: CosmeticItem[] = [
     hairStyle: 'careca',
     skinTone: '#94A3B8',
     isShopExclusive: true,
+    glbUrl: '/ROBOTX3000.glb',
   },
   {
     id: 'skin_shop_pirata_fantasma',

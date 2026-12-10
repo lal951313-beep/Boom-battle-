@@ -12,6 +12,7 @@ import {
   GlbAnimState,
   GlbCharacterInstance,
   getCachedGlbAsset,
+  hasFailedGlbAsset,
   instantiateGlbCharacter,
   instantiateGlbProp,
   loadGlbAsset,
@@ -3088,11 +3089,12 @@ export function createCartoonCharacter(
   };
 
   if (skin.glbUrl) {
-    bodyGroup.visible = false;
     const cachedGltf = getCachedGlbAsset(skin.glbUrl);
     if (cachedGltf) {
+      bodyGroup.visible = false;
       attachGlbModel(cachedGltf);
-    } else {
+    } else if (!hasFailedGlbAsset(skin.glbUrl)) {
+      bodyGroup.visible = false;
       void loadGlbAsset(skin.glbUrl)
         .then((gltf) => attachGlbModel(gltf))
         .catch(() => {
