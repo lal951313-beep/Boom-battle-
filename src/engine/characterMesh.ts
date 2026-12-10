@@ -8,6 +8,13 @@ import {
   createStylizedMaterial,
   createStylizedMesh,
 } from './celMaterials';
+import {
+  GlbAnimState,
+  GlbCharacterInstance,
+  getCachedGlbAsset,
+  instantiateGlbCharacter,
+  loadGlbAsset,
+} from './glbLoader';
 
 export interface CharacterRig {
   root: THREE.Group;
@@ -32,6 +39,8 @@ export interface CharacterRig {
   setExpression: (expr: FacialExpression) => void;
   setWeaponWrap: (wrapId: string) => void;
   blink: (amt: number) => void;
+  update?: (dt: number, state?: GlbAnimState) => void;
+  isGlb?: boolean;
   allyRing?: THREE.Mesh;
   auraRing?: THREE.Mesh;
   rainbowMaterials?: THREE.MeshStandardMaterial[];
@@ -2968,7 +2977,7 @@ export function createCartoonCharacter(
     leftArmBuilt.forearmPivot.add(micHandle, micHead);
   }
 
-  return {
+  const rig: CharacterRig = {
     root,
     bodyGroup,
     chestMesh,
@@ -3000,10 +3009,57 @@ export function createCartoonCharacter(
         piv.rotation.x = rotX;
       }
     },
+    isGlb: false,
     allyRing,
     auraRing,
     rainbowMaterials,
   };
+
+  let glbInst: GlbCharacterInstance | null = null;
+  const attachGlbModel = (gltf: Parameters<typeof instantiateGlbCharacter>[0]) => {
+    if (glbInst) return;
+    glbInst = instantiateGlbCharacter(gltf, 1.82);
+    root.add(glbInst.wrapper);
+    bodyGroup.visible = false;
+    rig.isGlb = true;
+
+    // Re-parent combat gear onto GLB hand & back anchors
+    pickaxeGroup.position.set(0, -0.02, 0.04);
+    pickaxeGroup.rotation.x = Math.PI / 2.2;
+    glbInst.rightHandAnchor.add(pickaxeGroup);
+
+    weaponGroup.position.set(0, -0.02, 0.22);
+    glbInst.rightHandAnchor.add(weaponGroup);
+
+    swordGroup.position.set(0, -0.02, 0.08);
+    swordGroup.rotation.x = Math.PI / 2.15;
+    glbInst.rightHandAnchor.add(swordGroup);
+
+    backBlingGroup.position.set(0, 0, 0);
+    glbInst.backAnchor.add(backBlingGroup);
+  };
+
+  if (skin.glbUrl) {
+    bodyGroup.visible = false;
+    const cachedGltf = getCachedGlbAsset(skin.glbUrl);
+    if (cachedGltf) {
+      attachGlbModel(cachedGltf);
+    } else {
+      void loadGlbAsset(skin.glbUrl)
+        .then((gltf) => attachGlbModel(gltf))
+        .catch(() => {
+          bodyGroup.visible = true;
+        });
+    }
+  }
+
+  rig.update = (dt: number, state?: GlbAnimState) => {
+    if (glbInst) {
+      glbInst.update(dt, state);
+    }
+  };
+
+  return rig;
 }
 
 export function createMidgardBossRig(): CharacterRig & { swordGroup: THREE.Group } {

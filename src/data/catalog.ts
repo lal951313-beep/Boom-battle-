@@ -649,7 +649,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_recruta',
     name: 'Guerreiro Branco Recruta',
-    description: 'Armadura branca de placas britânica com capacete aberto e cinto de couro.',
+    description: 'Skin Nível 1 do Passe carregada via knight.glb: armadura branca de placas britânica, capacete aberto e espada nas costas.',
     type: 'skin',
     rarity: 'uncommon',
     price: 0,
@@ -662,6 +662,7 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#F1C5A2',
     isBritishTheme: true,
     isBattlePassExclusive: true,
+    glbUrl: '/knight.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA5714_e971b90b.jpg',
   },
   {

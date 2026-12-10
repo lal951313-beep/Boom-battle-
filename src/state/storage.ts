@@ -28,6 +28,7 @@ export function createInitialSave(): PlayerSaveData {
       'default_careca',
       'default_ruiva',
       'skin_recruta',
+      'skin_brit_recruta',
       'back_none',
       'back_tatico',
       'pick_padrao',

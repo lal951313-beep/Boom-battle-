@@ -124,6 +124,7 @@ export interface CosmeticItem {
   isDefaultVariant?: boolean;
   portraitUrl?: string;
   portraitCropIndex?: number;
+  glbUrl?: string;
   emoteAnim?: EmoteAnimType;
   isGoldBoomOnly?: boolean;
   isBritishTheme?: boolean;

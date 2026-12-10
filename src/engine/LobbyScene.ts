@@ -535,6 +535,23 @@ export class LobbySceneController {
         } else {
           this.previewRig.headGroup.rotation.y = Math.sin(t * 0.75) * 0.09;
         }
+        this.previewRig.update?.(dt, {
+          moving: false,
+          sprinting: false,
+          airborne: false,
+          crouching: false,
+          sliding: false,
+          swimming: false,
+          aiming: false,
+          holdingGun: false,
+          pickaxeSwing: false,
+          emoting: this.emoteTimeLeft > 0,
+          driving: false,
+          chestOrPickup: false,
+          leftArmRotZ: this.emoteTimeLeft > 0 ? this.previewRig.leftArm.rotation.z : undefined,
+          rightArmRotZ: this.emoteTimeLeft > 0 ? this.previewRig.rightArm.rotation.z : undefined,
+          headRotY: this.previewRig.headGroup.rotation.y,
+        });
       }
     } else {
       this.rigs.forEach(({ rig, isPlayer }, idx) => {
@@ -624,6 +641,33 @@ export class LobbySceneController {
             dt
           );
         }
+
+        const isEmotingNow = isPlayer && this.emoteTimeLeft > 0;
+        rig.update?.(dt, {
+          moving: false,
+          sprinting: false,
+          airborne: false,
+          crouching: false,
+          sliding: false,
+          swimming: false,
+          aiming: false,
+          holdingGun: false,
+          pickaxeSwing: false,
+          emoting: isEmotingNow,
+          driving: false,
+          chestOrPickup: false,
+          leftArmRotX: rig.leftArm.rotation.x,
+          leftArmRotZ: rig.leftArm.rotation.z,
+          rightArmRotX: rig.rightArm.rotation.x,
+          rightArmRotZ: rig.rightArm.rotation.z,
+          leftForearmRotX: rig.leftForearmPivot.rotation.x,
+          rightForearmRotX: rig.rightForearmPivot.rotation.x,
+          leftLegRotX: rig.leftLeg.rotation.x,
+          rightLegRotX: rig.rightLeg.rotation.x,
+          bodyRotX: rig.bodyGroup.rotation.x,
+          bodyRotY: rig.bodyGroup.rotation.y,
+          headRotY: rig.headGroup.rotation.y,
+        });
 
         if (isPlayer) {
           rig.root.rotation.y = THREE.MathUtils.damp(rig.root.rotation.y, this.orbitYaw, 10, dt);

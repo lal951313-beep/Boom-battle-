@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getCosmetic, RARITY_COLORS, resolveLobbyPreviewSkin } from '../data/catalog';
 import { createStylizedMesh, detectSoftwareWebGL } from './celMaterials';
 import {
@@ -9,6 +10,7 @@ import {
   createPickaxeModel,
   createSprayModel,
 } from './characterMesh';
+import { getCachedGlbAsset, onGlbAssetReady } from './glbLoader';
 
 const FRAME_COUNT = 12;
 const THUMB_SIZE = 144;
@@ -42,6 +44,10 @@ function ensureOffscreenPipeline(): boolean {
     renderer.setPixelRatio(1);
 
     const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
     const hemi = new THREE.HemisphereLight('#E0F2FE', '#0F172A', 1.15);
     scene.add(hemi);
 
@@ -289,10 +295,35 @@ export function request3DPreviewFrames(
   key: string,
   onReady: (frames: HTMLCanvasElement[]) => void
 ): () => void {
+  const cos = key === 'bcoins' ? null : getCosmetic(resolveLobbyPreviewSkin(key));
+  const glbUrl = cos?.type === 'skin' ? cos.glbUrl : undefined;
+  let unsubGlb: (() => void) | null = null;
+  let cancelled = false;
+
+  if (glbUrl && !getCachedGlbAsset(glbUrl)) {
+    unsubGlb = onGlbAssetReady(glbUrl, () => {
+      if (cancelled) return;
+      stripCache.delete(key);
+      const list = pendingCallbacks.get(key) ?? [];
+      if (!list.includes(onReady)) list.push(onReady);
+      pendingCallbacks.set(key, list);
+      if (!renderQueue.includes(key)) {
+        renderQueue.push(key);
+      }
+      if (!queueRunning) {
+        queueRunning = true;
+        window.setTimeout(processQueueStep, 12);
+      }
+    });
+  }
+
   const cached = stripCache.get(key);
   if (cached) {
     onReady(cached);
-    return () => {};
+    return () => {
+      cancelled = true;
+      unsubGlb?.();
+    };
   }
 
   const list = pendingCallbacks.get(key) ?? [];
@@ -308,6 +339,8 @@ export function request3DPreviewFrames(
   }
 
   return () => {
+    cancelled = true;
+    unsubGlb?.();
     const arr = pendingCallbacks.get(key);
     if (!arr) return;
     const idx = arr.indexOf(onReady);

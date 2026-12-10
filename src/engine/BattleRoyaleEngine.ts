@@ -3204,7 +3204,8 @@ export class BattleRoyaleEngine {
     this.pickupAnimTimer = Math.max(0, this.pickupAnimTimer - dt);
     this.smileTimer = Math.max(0, this.smileTimer - dt);
     this.jumpBob = THREE.MathUtils.damp(this.jumpBob, 0, 10, dt);
-    this.playerRig.weaponGroup.position.z = 0.24 - this.recoilKick * 0.08;
+    this.playerRig.weaponGroup.position.z =
+      (this.playerRig.isGlb ? 0.22 : 0.24) - this.recoilKick * 0.08;
     this.playerRig.chestMesh.scale.z = 1 + Math.sin(t * 2.5) * 0.04;
 
     // Natural ~3.1s periodic blink + subtle idle look-around
@@ -3391,6 +3392,34 @@ export class BattleRoyaleEngine {
         this.playerRig.leftArm.rotation.z = 0.1;
       }
     }
+
+    this.playerRig.update?.(dt, {
+      moving,
+      sprinting: speedMag > 11,
+      airborne,
+      crouching,
+      sliding: this.slidingTimer > 0,
+      swimming: this.isSwimming,
+      aiming: isAds,
+      holdingGun: this.activeSlot >= 0 && !this.buildMode,
+      pickaxeSwing: this.pickaxeSwing > 0,
+      emoting: this.emoteTimer > 0,
+      driving: Boolean(this.activeVehicle),
+      chestOrPickup: this.chestOpenAnimTimer > 0 || this.pickupAnimTimer > 0,
+      leftArmRotX: this.playerRig.leftArm.rotation.x,
+      leftArmRotZ: this.playerRig.leftArm.rotation.z,
+      rightArmRotX: this.playerRig.rightArm.rotation.x,
+      rightArmRotZ: this.playerRig.rightArm.rotation.z,
+      leftForearmRotX: this.playerRig.leftForearmPivot.rotation.x,
+      rightForearmRotX: this.playerRig.rightForearmPivot.rotation.x,
+      leftLegRotX: this.playerRig.leftLeg.rotation.x,
+      rightLegRotX: this.playerRig.rightLeg.rotation.x,
+      leftCalfRotX: this.playerRig.leftCalfPivot.rotation.x,
+      rightCalfRotX: this.playerRig.rightCalfPivot.rotation.x,
+      bodyRotX: this.playerRig.bodyGroup.rotation.x,
+      bodyRotY: this.playerRig.bodyGroup.rotation.y,
+      headRotY: this.playerRig.headGroup.rotation.y,
+    });
   }
 
   private updateCamera(dt: number) {
@@ -3666,6 +3695,23 @@ export class BattleRoyaleEngine {
         for (const h of rig.hairLocks) {
           h.mesh.rotation.x = h.baseRotX + Math.sin(t * 8 + h.phase + i) * 0.12;
         }
+        rig.update?.(0.016, {
+          moving: !b.isDowned,
+          sprinting: false,
+          airborne: b.y > groundHeightAt(b.x, b.z) + 1.5,
+          crouching: b.isDowned,
+          sliding: false,
+          swimming: false,
+          aiming: false,
+          holdingGun: true,
+          pickaxeSwing: false,
+          emoting: false,
+          driving: false,
+          chestOrPickup: false,
+          leftLegRotX: rig.leftLeg.rotation.x,
+          rightLegRotX: rig.rightLeg.rotation.x,
+          bodyRotX: rig.bodyGroup.rotation.x,
+        });
       } else {
         rig.root.visible = false;
       }
