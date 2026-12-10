@@ -2,7 +2,7 @@ export type GameMode = 'solo' | 'duo' | 'trio' | 'squad';
 
 export type BuildRule = 'build' | 'no_build';
 
-export type LobbyTab = 'play' | 'news' | 'battlepass' | 'locker' | 'shop' | 'friends' | 'settings';
+export type LobbyTab = 'play' | 'news' | 'battlepass' | 'locker' | 'shop' | 'friends' | 'account' | 'settings';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
@@ -386,9 +386,19 @@ export interface MatchSummary {
   mode: GameMode;
 }
 
+export interface PlayerAccountInfo {
+  saved: boolean;
+  email: string;
+  displayName: string;
+  syncMode: 'cloud' | 'local';
+  uid?: string;
+  savedAt: number;
+}
+
 export interface PlayerSaveData {
   playerName: string;
   isDev?: boolean;
+  account?: PlayerAccountInfo;
   bcoins: number;
   xp: number;
   hasPremiumPass: boolean;

@@ -264,22 +264,22 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               style={{ left: `${pm.screenX}%`, top: `${pm.screenY}%` }}
             >
               <div
-                className="px-2.5 py-1 bg-[#090D16]/90 -skew-x-6 comic-plate-sm flex items-center gap-1.5 whitespace-nowrap"
+                className="px-3 py-1 rounded-full bg-[#091224]/92 border-2 shadow-[0_4px_12px_rgba(0,0,0,0.65)] flex items-center gap-1.5 whitespace-nowrap"
                 style={{ borderColor: pm.themeColor }}
               >
                 <span
-                  className="w-2.5 h-2.5 rotate-45 shrink-0 inline-block skew-x-6"
+                  className="w-2.5 h-2.5 rounded-full shrink-0 inline-block shadow"
                   style={{ backgroundColor: pm.themeColor }}
                 />
-                <span className="skew-x-6 font-display text-[11px] sm:text-xs font-black text-white tracking-wide">
+                <span className="font-hud text-xs sm:text-sm font-black uppercase text-white hud-text-shadow">
                   {pm.name}
                 </span>
-                <span className="skew-x-6 font-mono-num text-[10px] font-bold text-[#FFE600]">
+                <span className="font-mono-num text-[11px] font-black text-[#FFE600] hud-text-shadow">
                   {pm.distance}m
                 </span>
               </div>
               <div
-                className="w-0.5 h-4"
+                className="w-0.5 h-4 rounded-full"
                 style={{ backgroundColor: pm.themeColor }}
               />
             </div>
@@ -299,28 +299,28 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 style={{ left: `${m.screenX}%`, top: `${m.screenY}%` }}
               >
                 {m.isDowned && m.isAlly && (
-                  <div className="mb-0.5 px-2 py-0.5 bg-[#FF3366] text-white border border-[#090D16] font-display text-[10px] font-black whitespace-nowrap">
+                  <div className="mb-0.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#FF416C] to-[#FF4B2B] text-white border border-white/40 font-hud text-[11px] font-black whitespace-nowrap shadow-md">
                     CAÍDO! Segure [E]
                   </div>
                 )}
                 <div
-                  className={`font-display text-xs sm:text-sm font-black comic-text-stroke whitespace-nowrap flex items-center gap-1 ${
-                    m.isAlly ? 'text-[#38BDF8]' : 'text-[#FF3366]'
+                  className={`font-hud text-sm sm:text-base font-black hud-text-shadow whitespace-nowrap flex items-center gap-1.5 ${
+                    m.isAlly ? 'text-[#38BDF8]' : 'text-[#FF4D6D]'
                   }`}
                 >
                   <span>{m.name}</span>
-                  <span className="font-mono-num text-[10px] text-[#FFE600]">{m.distance}m</span>
+                  <span className="font-mono-num text-[11px] text-[#FFE600]">{m.distance}m</span>
                 </div>
                 <div className="w-16 grid grid-cols-2 gap-0.5 mt-0.5">
-                  <div className="h-1.5 bg-[#090D16] border border-[#090D16] overflow-hidden">
-                    <div className="h-full bg-[#2EE56B]" style={{ width: `${Math.max(0, m.hp)}%` }} />
+                  <div className="h-1.5 rounded-full bg-[#090D16] border border-white/20 overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-[#38EF7D] to-[#22C55E]" style={{ width: `${Math.max(0, m.hp)}%` }} />
                   </div>
-                  <div className="h-1.5 bg-[#090D16] border border-[#090D16] overflow-hidden">
-                    <div className="h-full bg-[#1E90FF]" style={{ width: `${Math.max(0, m.shield)}%` }} />
+                  <div className="h-1.5 rounded-full bg-[#090D16] border border-white/20 overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-[#00C6FF] to-[#0072FF]" style={{ width: `${Math.max(0, m.shield)}%` }} />
                   </div>
                 </div>
                 {m.isDowned && m.reviveProgress > 0 && (
-                  <div className="w-16 h-1.5 bg-[#090D16] border border-[#FFE600] mt-0.5 overflow-hidden">
+                  <div className="w-16 h-1.5 rounded-full bg-[#090D16] border border-[#FFE600] mt-0.5 overflow-hidden">
                     <div
                       className="h-full bg-[#FFE600]"
                       style={{ width: `${Math.round(m.reviveProgress * 100)}%` }}
@@ -343,14 +343,14 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               style={{ left: `${edgeX}%`, top: `${edgeY}%` }}
             >
               <div
-                className={`w-6 h-6 rounded-full border-2 border-[#090D16] flex items-center justify-center ${
-                  m.isDowned ? 'bg-[#FF3366] text-white' : 'bg-[#00E5FF] text-[#090D16]'
+                className={`w-7 h-7 rounded-full border-2 border-white/50 shadow-lg flex items-center justify-center ${
+                  m.isDowned ? 'bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white' : 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
                 }`}
                 style={{ transform: `rotate(${deg}deg)` }}
               >
-                <ArrowUp className="w-3.5 h-3.5" />
+                <ArrowUp className="w-3.5 h-3.5 hud-icon-shadow" />
               </div>
-              <span className="px-1.5 py-0.5 bg-[#090D16]/90 text-[9px] font-display font-black text-[#38BDF8] whitespace-nowrap mt-0.5">
+              <span className="px-2 py-0.5 rounded-full bg-[#091224]/92 border border-white/15 text-[10px] font-hud font-black text-[#38BDF8] whitespace-nowrap mt-0.5 hud-text-shadow">
                 {m.name} · {m.distance}m
               </span>
             </div>
@@ -358,50 +358,54 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         })}
 
       {/* =====================================================================
-          TOP-LEFT: ARCADE COMIC SQUAD & VOICE RADIO
+          TOP-LEFT: FORTNITE SQUAD & VOICE RADIO
          ===================================================================== */}
       <div className="fixed top-2.5 left-2.5 z-20 flex flex-col gap-2 max-w-[195px] sm:max-w-[240px]">
-        <div className="boom-metal-bg comic-plate -skew-x-6 px-2.5 py-1.5 flex items-center justify-between gap-2 pointer-events-auto">
-          <div className="skew-x-6 flex items-center gap-2 min-w-0">
+        <div className="hud-panel-fn rounded-2xl px-3 py-2 flex items-center justify-between gap-2 pointer-events-auto">
+          <div className="flex items-center gap-2 min-w-0">
             <div
-              className={`w-7 h-7 flex items-center justify-center border-2 border-[#090D16] shrink-0 ${
+              className={`w-8 h-8 rounded-xl flex items-center justify-center border-2 border-white/25 shadow-md shrink-0 ${
                 voiceStatus.speaking
-                  ? 'bg-[#2EE56B] text-[#090D16]'
+                  ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-[#051B11]'
                   : voiceStatus.active
-                    ? 'bg-[#00E5FF] text-[#090D16]'
-                    : 'bg-slate-800 text-slate-300'
+                    ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
+                    : 'bg-slate-800/90 text-slate-200'
               }`}
             >
-              {voiceStatus.active ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+              {voiceStatus.active ? (
+                <Mic className="w-4 h-4 hud-icon-shadow" />
+              ) : (
+                <MicOff className="w-4 h-4 hud-icon-shadow" />
+              )}
             </div>
             <div className="min-w-0">
               <div
-                className={`font-display font-black italic text-xs truncate ${
-                  hud.isDev ? 'text-[#FFE600]' : 'text-white'
+                className={`font-hud font-black uppercase text-sm tracking-wide truncate fn-text-outline ${
+                  hud.isDev ? '!text-[#FFE600]' : 'text-white'
                 }`}
               >
                 {hud.isDev ? `👑 ${hud.playerName || 'Paulo_BOOM'} [DEV]` : (hud.playerName || 'VOCÊ')}
               </div>
-              <div className="text-[10px] font-bold text-[#00E5FF] truncate">
+              <div className="text-[10px] font-extrabold tracking-wider text-[#38BDF8] truncate">
                 {voiceStatus.speaking ? 'NO AR' : 'ESQUADRÃO'}
               </div>
             </div>
           </div>
 
-          <div className="skew-x-6 flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={onOpenVoiceWheel}
-              className="p-1.5 bg-[#00E5FF] hover:bg-white text-[#090D16] border-2 border-[#090D16] cursor-pointer"
+              className="fn-btn p-2 rounded-xl bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white hud-btn-fn cursor-pointer"
               title="Rádio Esquadrão [G]"
             >
-              <Radio className="w-3.5 h-3.5" />
+              <Radio className="w-3.5 h-3.5 hud-icon-shadow" />
             </button>
             <button
               onClick={onExitToLobby}
-              className="p-1.5 bg-[#FF3366] hover:bg-rose-400 text-white border-2 border-[#090D16] cursor-pointer"
+              className="fn-btn p-2 rounded-xl bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white hud-btn-fn cursor-pointer"
               title="Sair ao Lobby"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 hud-icon-shadow" />
             </button>
           </div>
         </div>
@@ -411,21 +415,21 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             {hud.squadMates.map((mate) => (
               <div
                 key={mate.id}
-                className="bg-[#161F33] comic-plate-sm -skew-x-6 px-2.5 py-1.5"
+                className="hud-panel-fn rounded-xl px-3 py-1.5"
               >
-                <div className="skew-x-6 flex items-center justify-between gap-2 mb-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2 mb-1 text-xs">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Volume2
-                      className={`w-3 h-3 shrink-0 ${
-                        mate.speaking ? 'text-[#2EE56B]' : 'text-[#00E5FF]'
+                      className={`w-3.5 h-3.5 shrink-0 hud-icon-shadow ${
+                        mate.speaking ? 'text-[#4ADE80]' : 'text-[#38BDF8]'
                       }`}
                     />
                     <span
-                      className={`truncate font-display font-extrabold ${
+                      className={`truncate font-hud font-black tracking-wide hud-text-shadow ${
                         !mate.alive
-                          ? 'text-slate-500 line-through'
+                          ? 'text-slate-400 line-through'
                           : mate.isDowned
-                            ? 'text-[#FF3366]'
+                            ? 'text-[#FF4D6D]'
                             : 'text-[#38BDF8]'
                       }`}
                     >
@@ -433,23 +437,30 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                       {mate.isDowned ? ' (CAÍDO)' : ''}
                     </span>
                   </div>
-                  <span className="font-mono-num text-[10px] font-bold text-[#FFE600]">
+                  <span className="font-mono-num text-[10px] font-black text-[#FFE600] hud-text-shadow">
                     {mate.distance}m
                   </span>
                 </div>
-                <div className="skew-x-6 grid grid-cols-2 gap-1">
-                  <div className="h-1.5 bg-[#090D16] overflow-hidden border border-[#090D16]">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="h-2 rounded-full bg-[#090D16]/90 overflow-hidden border border-white/15">
                     <div
-                      className={`h-full ${mate.isDowned ? 'bg-[#FF3366]' : 'bg-[#2EE56B]'}`}
+                      className={`h-full rounded-full ${
+                        mate.isDowned
+                          ? 'bg-gradient-to-r from-[#FF416C] to-[#FF4B2B]'
+                          : 'bg-gradient-to-r from-[#38EF7D] to-[#22C55E]'
+                      }`}
                       style={{ width: `${mate.hp}%` }}
                     />
                   </div>
-                  <div className="h-1.5 bg-[#090D16] overflow-hidden border border-[#090D16]">
-                    <div className="h-full bg-[#1E90FF]" style={{ width: `${mate.shield}%` }} />
+                  <div className="h-2 rounded-full bg-[#090D16]/90 overflow-hidden border border-white/15">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#00C6FF] to-[#0072FF]"
+                      style={{ width: `${mate.shield}%` }}
+                    />
                   </div>
                 </div>
                 {mate.isDowned && mate.reviveProgress > 0 && (
-                  <div className="skew-x-6 h-1.5 bg-[#090D16] border border-[#FFE600] mt-1 overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-[#090D16] border border-[#FFE600] mt-1 overflow-hidden">
                     <div
                       className="h-full bg-[#FFE600]"
                       style={{ width: `${Math.round(mate.reviveProgress * 100)}%` }}
@@ -462,9 +473,9 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         )}
 
         {voiceStatus.lastCallout && Date.now() - voiceStatus.lastCallout.at < 4500 && (
-          <div className="bg-[#FFE600] text-[#090D16] comic-plate-sm -skew-x-6 px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 shrink-0 skew-x-6" />
-            <span className="skew-x-6 leading-tight">
+          <div className="rounded-xl bg-gradient-to-r from-[#FFE600] to-[#FFB800] text-[#090D16] border-2 border-white/60 shadow-[0_6px_16px_rgba(0,0,0,0.55)] px-3 py-1.5 text-xs font-extrabold flex items-center gap-1.5">
+            <Radio className="w-4 h-4 shrink-0 hud-icon-shadow text-[#090D16]" />
+            <span className="leading-tight">
               <strong>{voiceStatus.lastCallout.sender}:</strong> {voiceStatus.lastCallout.text}
             </span>
           </div>
@@ -472,13 +483,13 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       </div>
 
       {/* =====================================================================
-          TOP-CENTER: ROTATING ARCADE COMPASS + POI TAG + STATUS BANNER
+          TOP-CENTER: ROTATING FORTNITE COMPASS + POI TAG + STATUS BANNER
          ===================================================================== */}
       <div className="fixed top-2 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none w-[210px] sm:w-[340px]">
         {/* Compass Strip */}
-        <div className="relative w-full h-8 boom-metal-bg comic-plate -skew-x-6 overflow-hidden border-[#FFE600]">
+        <div className="relative w-full h-9 hud-panel-fn rounded-full overflow-hidden border-[#FFE600]/65">
           {/* Center Notch */}
-          <div className="absolute left-1/2 top-0 -translate-x-1/2 w-0.5 h-2.5 bg-[#FFE600] z-20" />
+          <div className="absolute left-1/2 top-0 -translate-x-1/2 w-1 h-2.5 rounded-b-full bg-[#FFE600] shadow-[0_0_8px_#FFE600] z-20" />
           {/* Cardinal Ticks */}
           {COMPASS_TICKS.map((tick) => {
             const diff = wrapAngleDeg(tick.deg - camAzimuthDeg);
@@ -487,17 +498,17 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             return (
               <div
                 key={tick.label}
-                className="absolute top-1 -translate-x-1/2 skew-x-6 flex flex-col items-center"
+                className="absolute top-1.5 -translate-x-1/2 flex flex-col items-center"
                 style={{ left: `${leftPct}%` }}
               >
                 <span
-                  className={`font-display text-[10px] sm:text-xs font-black leading-none ${
-                    tick.label === 'N' ? 'text-[#FF3366]' : 'text-white'
+                  className={`font-hud text-xs sm:text-sm font-black leading-none fn-text-outline ${
+                    tick.label === 'N' ? '!text-[#FF4D6D]' : 'text-white'
                   }`}
                 >
                   {tick.label}
                 </span>
-                <span className="w-0.5 h-1.5 bg-white/40 mt-0.5" />
+                <span className="w-0.5 h-1.5 rounded-full bg-white/50 mt-0.5" />
               </div>
             );
           })}
@@ -510,11 +521,11 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             return (
               <div
                 key={pm.id}
-                className="absolute bottom-0.5 -translate-x-1/2 skew-x-6 flex items-center gap-0.5"
+                className="absolute bottom-1 -translate-x-1/2 flex items-center gap-0.5"
                 style={{ left: `${leftPct}%` }}
               >
                 <span
-                  className="w-2 h-2 rotate-45 border border-[#090D16]"
+                  className="w-2 h-2 rounded-full border border-white/60 shadow"
                   style={{ backgroundColor: pm.themeColor }}
                 />
               </div>
@@ -524,14 +535,14 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
         {/* Current POI Plate */}
         <div className="flex items-center gap-1.5">
-          <div className="bg-[#090D16] border-2 border-[#00E5FF] -skew-x-6 px-3 py-0.5 shadow-[2px_2px_0_#00E5FF]">
-            <span className="skew-x-6 inline-block font-display text-[11px] sm:text-xs font-black italic tracking-wide text-white whitespace-nowrap">
+          <div className="bg-[#0B1528]/92 border-2 border-[#00E5FF]/75 rounded-full px-3.5 py-0.5 shadow-[0_4px_12px_rgba(0,0,0,0.6)]">
+            <span className="inline-block font-hud text-xs sm:text-sm font-black uppercase tracking-wider text-white fn-text-outline whitespace-nowrap">
               {hud.currentPOI.toUpperCase()}
             </span>
           </div>
           {!hud.buildEnabled && (
-            <div className="bg-[#FF3366] border-2 border-[#090D16] -skew-x-6 px-2.5 py-0.5">
-              <span className="skew-x-6 inline-block font-display text-[10px] font-black text-white whitespace-nowrap">
+            <div className="bg-gradient-to-r from-[#FF416C] to-[#FF4B2B] border-2 border-white/40 rounded-full px-3 py-0.5 shadow-md">
+              <span className="inline-block font-hud text-[11px] font-black uppercase text-white fn-text-outline whitespace-nowrap">
                 SEM CONSTRUÇÃO
               </span>
             </div>
@@ -539,34 +550,34 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
 
         {hud.statusBanner && (
-          <div className="bg-[#FFE600] text-[#090D16] comic-plate -skew-x-6 px-4 py-1 mt-0.5">
-            <span className="skew-x-6 inline-block font-display font-black italic text-xs sm:text-sm whitespace-nowrap">
+          <div className="bg-gradient-to-r from-[#FFE600] via-[#FFC400] to-[#FF9500] rounded-full border-2 border-white/80 shadow-[0_6px_18px_rgba(0,0,0,0.6)] px-5 py-1 mt-0.5">
+            <span className="inline-block font-hud font-black uppercase text-sm sm:text-base tracking-wide text-white fn-text-outline whitespace-nowrap">
               {hud.statusBanner}
             </span>
           </div>
         )}
 
         {hud.bossHud && (
-          <div className="w-[240px] sm:w-[320px] p-0.5 bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] -skew-x-6 shadow-[3px_3px_0_#090D16] mt-0.5">
-            <div className="bg-[#090D16] px-2.5 py-1.5">
-              <div className="skew-x-6 flex items-center justify-between gap-2 text-[10px] sm:text-xs font-display font-black">
-                <div className="flex items-center gap-1.5 text-white truncate">
-                  <BossSkullSvg className="w-4 h-4 shrink-0" />
+          <div className="w-[240px] sm:w-[320px] p-0.5 rounded-2xl bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] shadow-[0_6px_18px_rgba(0,0,0,0.65)] mt-0.5">
+            <div className="bg-[#091224] rounded-[14px] px-3 py-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-hud font-black">
+                <div className="flex items-center gap-1.5 text-white truncate hud-text-shadow">
+                  <BossSkullSvg className="w-4 h-4 shrink-0 hud-icon-shadow" />
                   <span className="truncate">{hud.bossHud.name}</span>
                 </div>
-                <span className="font-mono-num text-[#FFE600] shrink-0">
+                <span className="font-mono-num text-[11px] text-[#FFE600] shrink-0">
                   {hud.bossHud.hp} / {hud.bossHud.maxHp} HP · {hud.bossHud.distance}m
                 </span>
               </div>
-              <div className="skew-x-6 w-full h-2 bg-slate-900 border border-white/20 mt-1 overflow-hidden">
+              <div className="w-full h-2.5 rounded-full bg-slate-900 border border-white/25 mt-1 overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] transition-all duration-150"
+                  className="h-full rounded-full bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] transition-all duration-150"
                   style={{
                     width: `${Math.max(0, Math.min(100, (hud.bossHud.hp / Math.max(1, hud.bossHud.maxHp)) * 100))}%`,
                   }}
                 />
               </div>
-              <div className="skew-x-6 text-[9px] font-display font-black mt-0.5 text-center text-[#00D4FF]">
+              <div className="text-[10px] font-hud font-black mt-0.5 text-center text-[#38BDF8] tracking-wide">
                 {hud.bossHud.active ? 'EM COMBATE!' : 'PASSIVO — ATIRE PARA DESAFIAR'}
               </div>
             </div>
@@ -574,26 +585,26 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         )}
 
         {hud.royaltyBossHud && (
-          <div className="w-[240px] sm:w-[330px] p-0.5 bg-gradient-to-r from-[#DC2626] via-[#FACC15] to-[#DC2626] -skew-x-6 shadow-[3px_3px_0_#090D16] mt-0.5">
-            <div className="bg-[#090D16] px-2.5 py-1.5">
-              <div className="skew-x-6 flex items-center justify-between gap-2 text-[10px] sm:text-xs font-display font-black">
-                <div className="flex items-center gap-1.5 text-[#FACC15] truncate">
-                  <Crown className="w-4 h-4 shrink-0" />
+          <div className="w-[240px] sm:w-[330px] p-0.5 rounded-2xl bg-gradient-to-r from-[#DC2626] via-[#FACC15] to-[#DC2626] shadow-[0_6px_18px_rgba(0,0,0,0.65)] mt-0.5">
+            <div className="bg-[#091224] rounded-[14px] px-3 py-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-hud font-black">
+                <div className="flex items-center gap-1.5 text-[#FACC15] truncate hud-text-shadow">
+                  <Crown className="w-4 h-4 shrink-0 hud-icon-shadow" />
                   <span className="truncate">{hud.royaltyBossHud.name}</span>
                 </div>
-                <span className="font-mono-num text-white shrink-0">
+                <span className="font-mono-num text-[11px] text-white shrink-0">
                   {hud.royaltyBossHud.hp} / {hud.royaltyBossHud.maxHp} HP · {hud.royaltyBossHud.distance}m
                 </span>
               </div>
-              <div className="skew-x-6 w-full h-2 bg-slate-900 border border-[#FACC15]/40 mt-1 overflow-hidden">
+              <div className="w-full h-2.5 rounded-full bg-slate-900 border border-[#FACC15]/45 mt-1 overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#DC2626] via-[#F59E0B] to-[#FACC15] transition-all duration-150"
+                  className="h-full rounded-full bg-gradient-to-r from-[#DC2626] via-[#F59E0B] to-[#FACC15] transition-all duration-150"
                   style={{
                     width: `${Math.max(0, Math.min(100, (hud.royaltyBossHud.hp / Math.max(1, hud.royaltyBossHud.maxHp)) * 100))}%`,
                   }}
                 />
               </div>
-              <div className="skew-x-6 text-[9px] font-display font-black mt-0.5 text-center text-[#FACC15]">
+              <div className="text-[10px] font-hud font-black mt-0.5 text-center text-[#FACC15] tracking-wide">
                 {hud.royaltyBossHud.active ? 'BASTIÃO NORDESTE · EM COMBATE!' : 'BASTIÃO NORDESTE · CHEFÃO AGUARDANDO'}
               </div>
             </div>
@@ -602,57 +613,57 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       </div>
 
       {/* =====================================================================
-          TOP-RIGHT: COMIC MINIMAP + SKEWED ALIVE / ELIMS / STORM BAR
+          TOP-RIGHT: FORTNITE MINIMAP + ALIVE / ELIMS / STORM BAR
          ===================================================================== */}
       <div className="fixed top-2.5 right-2.5 z-20 flex flex-col items-end gap-1.5 pointer-events-auto">
         <button
           onClick={onOpenMap}
-          className="relative cursor-pointer"
+          className="fn-btn relative cursor-pointer"
           title="Abrir Mapa Tático [M]"
         >
           <div className="w-26 h-26 sm:w-34 sm:h-34">
             <TacticalMap hud={hud} fullscreen={false} />
           </div>
-          <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 bg-[#FFE600] text-[#090D16] border-2 border-[#090D16] text-[10px] font-display font-black flex items-center gap-0.5">
-            <MapIcon className="w-2.5 h-2.5" />
+          <span className="absolute -bottom-1.5 -right-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white fn-text-outline border-2 border-white/85 shadow-md text-[11px] font-hud font-black flex items-center gap-0.5">
+            <MapIcon className="w-3 h-3 hud-icon-shadow" />
             M
           </span>
         </button>
 
-        <div className="flex items-center gap-2 boom-metal-bg comic-plate-sm -skew-x-6 px-2.5 py-1 text-[11px]">
-          <div className="skew-x-6 flex items-center gap-1 font-mono-num font-black text-white">
-            <Users className="w-3.5 h-3.5 text-[#00E5FF]" />
+        <div className="flex items-center gap-2.5 hud-panel-fn rounded-full px-3.5 py-1 text-xs">
+          <div className="flex items-center gap-1 font-mono-num font-black text-white fn-text-outline">
+            <Users className="w-3.5 h-3.5 text-[#38BDF8] hud-icon-shadow" />
             {hud.aliveCount}
           </div>
-          <div className="skew-x-6 flex items-center gap-1 font-mono-num font-black text-white">
-            <ComicSkullSvg className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-1 font-mono-num font-black text-white fn-text-outline">
+            <ComicSkullSvg className="w-3.5 h-3.5 hud-icon-shadow" />
             {hud.eliminations}
           </div>
           <div
-            className={`skew-x-6 flex items-center gap-0.5 font-mono-num font-black ${
-              hud.stormShrinking ? 'text-[#C084FC]' : 'text-[#FFE600]'
+            className={`flex items-center gap-1 font-mono-num font-black fn-text-outline ${
+              hud.stormShrinking ? '!text-[#D8B4FE]' : '!text-[#FFE600]'
             }`}
           >
-            <ComicStormSvg className="w-3.5 h-3.5" />
+            <ComicStormSvg className="w-3.5 h-3.5 hud-icon-shadow" />
             {hud.stormTimer}s
           </div>
         </div>
 
         <button
           onClick={onCycleTimeOfDay}
-          className="px-2.5 py-1 boom-metal-bg comic-plate-sm -skew-x-6 text-[10px] font-display font-black text-white flex items-center gap-1 cursor-pointer hover:text-[#FFD400]"
+          className="fn-btn px-3 py-1.5 rounded-full hud-panel-fn text-[11px] font-hud font-black tracking-wide text-white flex items-center gap-1.5 cursor-pointer hover:border-[#FFE600]/80"
           title="Alternar Hora do Dia [N]"
         >
           {hud.timeOfDay === 'morning' ? (
-            <Sunrise className="w-3 h-3 skew-x-6 text-[#FFD400]" />
+            <Sunrise className="w-3.5 h-3.5 text-[#FFE600] hud-icon-shadow" />
           ) : hud.timeOfDay === 'noon' ? (
-            <Sun className="w-3 h-3 skew-x-6 text-[#FFD400]" />
+            <Sun className="w-3.5 h-3.5 text-[#FFE600] hud-icon-shadow" />
           ) : hud.timeOfDay === 'afternoon' ? (
-            <Sunset className="w-3 h-3 skew-x-6 text-[#FF2E88]" />
+            <Sunset className="w-3.5 h-3.5 text-[#FF4D8D] hud-icon-shadow" />
           ) : (
-            <Moon className="w-3 h-3 skew-x-6 text-[#00D4FF]" />
+            <Moon className="w-3.5 h-3.5 text-[#38BDF8] hud-icon-shadow" />
           )}
-          <span className="skew-x-6">
+          <span className="fn-text-outline">
             {hud.timeOfDay === 'morning'
               ? 'MANHÃ [N]'
               : hud.timeOfDay === 'noon'
@@ -725,16 +736,16 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
       {/* Center Damage Banner + Elimination Banner + Pickup Notice */}
       {hud.lastDamageNote && now - hud.lastDamageNote.at < 1500 && (
-        <div className="fixed left-1/2 top-[39%] -translate-x-1/2 z-20 pointer-events-none px-3.5 py-1 bg-[#090D16]/90 border-2 border-[#FFE600] -skew-x-6">
-          <span className="skew-x-6 inline-block font-display text-xs sm:text-sm font-black text-[#FFE600] whitespace-nowrap">
+        <div className="fixed left-1/2 top-[39%] -translate-x-1/2 z-20 pointer-events-none px-4 py-1 rounded-full bg-[#091224]/92 border-2 border-[#FFE600] shadow-lg">
+          <span className="inline-block font-hud text-sm sm:text-base font-black text-[#FFE600] hud-text-shadow whitespace-nowrap">
             Você deu {hud.lastDamageNote.amount} de dano
           </span>
         </div>
       )}
 
       {hud.elimBanner && now - hud.elimBanner.at < 2800 && (
-        <div className="fixed left-1/2 top-[27%] -translate-x-1/2 z-30 pointer-events-none px-6 py-2 bg-[#FFE600] text-[#090D16] comic-plate-lg -skew-x-6">
-          <span className="skew-x-6 inline-block font-display text-base sm:text-xl font-black italic whitespace-nowrap">
+        <div className="fixed left-1/2 top-[27%] -translate-x-1/2 z-30 pointer-events-none px-6 py-2 rounded-2xl bg-gradient-to-r from-[#FFE600] via-[#FFC400] to-[#FF9500] text-[#090D16] border-2 border-white/80 shadow-[0_10px_28px_rgba(0,0,0,0.65)]">
+          <span className="inline-block font-hud text-lg sm:text-2xl font-black uppercase tracking-wide whitespace-nowrap">
             ELIMINOU {hud.elimBanner.victim.toUpperCase()}! +{hud.elimBanner.xp} XP
           </span>
         </div>
@@ -742,11 +753,11 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
       {hud.pickupNotice && now - hud.pickupNotice.at < 2200 && (
         <div
-          className="fixed left-1/2 bottom-36 -translate-x-1/2 z-20 pointer-events-none px-4 py-1 bg-[#090D16]/95 border-2 -skew-x-6"
+          className="fixed left-1/2 bottom-36 -translate-x-1/2 z-20 pointer-events-none px-4 py-1 rounded-full bg-[#091224]/95 border-2 shadow-lg"
           style={{ borderColor: RARITY_COLORS[hud.pickupNotice.rarity].hex }}
         >
           <span
-            className="skew-x-6 inline-block font-display text-xs font-black whitespace-nowrap"
+            className="inline-block font-hud text-xs sm:text-sm font-black tracking-wide hud-text-shadow whitespace-nowrap"
             style={{ color: RARITY_COLORS[hud.pickupNotice.rarity].hex }}
           >
             + {hud.pickupNotice.label}
@@ -755,7 +766,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       )}
 
       {/* =====================================================================
-          MOBILE TOUCH CONTROLS — LEFT THUMB ARCADE PAD
+          MOBILE TOUCH CONTROLS — LEFT THUMB FORTNITE PAD
          ===================================================================== */}
       {hud.phase !== 'ended' && (
         <div className="fixed bottom-4 left-4 z-30 flex flex-col items-start gap-2.5 pointer-events-auto">
@@ -766,26 +777,26 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   setSprintLocked((s) => !s);
                   onTouchSprint();
                 }}
-                className={`px-3 py-2 min-h-[44px] -skew-x-6 comic-plate-sm text-xs font-display font-black flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+                className={`fn-btn px-4 py-2 min-h-[46px] rounded-2xl hud-btn-fn text-sm font-hud font-black tracking-wide flex items-center gap-1.5 cursor-pointer fn-text-outline ${
                   sprintLocked
-                    ? 'bg-[#FFE600] text-[#090D16]'
-                    : 'bg-[#161F33] text-white'
+                    ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white'
+                    : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
                 }`}
               >
-                <Footprints className="w-4 h-4 skew-x-6" />
-                <span className="skew-x-6">CORRER</span>
+                <Footprints className="w-4 h-4 hud-icon-shadow" />
+                <span>CORRER</span>
               </button>
 
               <button
                 onClick={onTouchCrouch}
-                className="px-3 py-2 min-h-[44px] -skew-x-6 comic-plate-sm bg-[#161F33] text-xs font-display font-black text-white cursor-pointer active:scale-95"
+                className="fn-btn px-4 py-2 min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-sm font-hud font-black tracking-wide text-white cursor-pointer fn-text-outline"
               >
-                <span className="skew-x-6 inline-block">AGACHAR</span>
+                <span>AGACHAR</span>
               </button>
             </div>
           )}
 
-          {/* Arcade Virtual Joystick */}
+          {/* Virtual Joystick */}
           {hud.phase !== 'bus' && (
             <div
               ref={joyRef}
@@ -793,11 +804,11 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               onPointerMove={handleJoyMove}
               onPointerUp={handleJoyUp}
               onPointerCancel={handleJoyUp}
-              className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#161F33]/80 border-[3px] border-[#090D16] shadow-[4px_4px_0_#090D16] flex items-center justify-center relative touch-none"
+              className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#0D1A33]/82 border-2 border-white/25 shadow-[0_8px_22px_rgba(0,0,0,0.65)] flex items-center justify-center relative touch-none"
             >
-              <div className="absolute inset-2 rounded-full border border-dashed border-[#00E5FF]/40 pointer-events-none" />
+              <div className="absolute inset-2 rounded-full border border-dashed border-[#38BDF8]/50 pointer-events-none" />
               <div
-                className="w-12 h-12 rounded-full bg-[#FFE600] border-[2.5px] border-[#090D16] shadow-lg pointer-events-none"
+                className="w-12 h-12 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9E00] border-2 border-white/80 shadow-[0_4px_12px_rgba(0,0,0,0.65)] pointer-events-none"
                 style={{
                   transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
                 }}
@@ -808,16 +819,16 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       )}
 
       {/* =====================================================================
-          MOBILE TOUCH CONTROLS — RIGHT THUMB ARCADE ACTION CLUSTER
+          MOBILE TOUCH CONTROLS — RIGHT THUMB FORTNITE ACTION CLUSTER
          ===================================================================== */}
       {hud.phase === 'bus' && (
         <div className="fixed bottom-8 right-5 z-30 pointer-events-auto">
           <button
             onClick={onTouchJumpOrGlider}
-            className="px-7 py-4 min-h-[60px] -skew-x-6 comic-plate-lg boom-btn-cta hover:brightness-110 active:scale-95 font-display text-lg font-black italic flex items-center gap-2.5 cursor-pointer"
+            className="fn-btn px-7 py-4 min-h-[60px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF8C00] text-white fn-text-outline font-hud text-xl font-black uppercase tracking-wide flex items-center gap-2.5 cursor-pointer"
           >
-            <ArrowUp className="w-6 h-6 skew-x-6" />
-            <span className="skew-x-6">PULAR DO ÔNIBUS</span>
+            <ArrowUp className="w-6 h-6 hud-icon-shadow" />
+            <span>PULAR DO ÔNIBUS</span>
           </button>
         </div>
       )}
@@ -826,10 +837,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         <div className="fixed bottom-8 right-5 z-30 pointer-events-auto">
           <button
             onClick={onTouchJumpOrGlider}
-            className="px-6 py-4 min-h-[56px] -skew-x-6 comic-plate-lg bg-[#00E5FF] hover:bg-white active:scale-95 text-[#090D16] font-display text-base font-black italic flex items-center gap-2 cursor-pointer"
+            className="fn-btn px-6 py-4 min-h-[56px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white font-hud text-lg font-black uppercase tracking-wide flex items-center gap-2 cursor-pointer fn-text-outline"
           >
-            <Wind className="w-5 h-5 skew-x-6" />
-            <span className="skew-x-6">
+            <Wind className="w-5 h-5 hud-icon-shadow" />
+            <span>
               {hud.gliderOpen ? 'FECHAR PLANADOR' : 'ABRIR PLANADOR'}
             </span>
           </button>
@@ -850,25 +861,25 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               }}
               onPointerCancel={() => onSetReviveHeld(false)}
               onPointerLeave={() => onSetReviveHeld(false)}
-              className="px-4 py-3 min-h-[48px] -skew-x-6 comic-plate bg-[#2EE56B] active:bg-[#FFE600] text-[#090D16] font-display font-black text-xs flex items-center gap-2 cursor-pointer touch-none"
+              className="fn-btn px-4 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white fn-text-outline font-hud font-black text-sm tracking-wide flex items-center gap-2 cursor-pointer touch-none"
             >
-              <Heart className="w-4 h-4 skew-x-6" />
-              <span className="skew-x-6">REVIVER {hud.canReviveAlly.toUpperCase()} [E]</span>
+              <Heart className="w-4 h-4 hud-icon-shadow" />
+              <span>REVIVER {hud.canReviveAlly.toUpperCase()} [E]</span>
             </button>
           )}
 
           {hud.interactPrompt && (
             <button
               onClick={onTouchInteract}
-              className="px-4 py-2.5 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 active:scale-95 font-display font-black text-xs flex items-center gap-2 cursor-pointer"
+              className="fn-btn px-4 py-2.5 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white fn-text-outline font-hud font-black text-sm tracking-wide flex items-center gap-2 cursor-pointer"
             >
-              <PackageOpen className="w-4 h-4 skew-x-6" />
-              <span className="skew-x-6">{hud.interactPrompt.toUpperCase()}</span>
+              <PackageOpen className="w-4 h-4 hud-icon-shadow" />
+              <span>{hud.interactPrompt.toUpperCase()}</span>
             </button>
           )}
 
           {hud.buildEnabled && hud.buildMode && (
-            <div className="flex items-center gap-1.5 bg-[#161F33] p-1.5 comic-plate -skew-x-6">
+            <div className="flex items-center gap-1.5 hud-panel-fn rounded-2xl p-1.5">
               {(
                 [
                   ['wall', 'Parede'],
@@ -880,21 +891,21 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 <button
                   key={piece}
                   onClick={() => onSelectBuildPiece(piece)}
-                  className={`px-2.5 py-2 min-h-[40px] text-[11px] font-display font-black cursor-pointer border-2 border-[#090D16] ${
+                  className={`fn-btn px-3 py-2 min-h-[40px] rounded-xl text-xs font-hud font-black tracking-wide cursor-pointer border-2 fn-text-outline ${
                     hud.selectedBuildPiece === piece
-                      ? 'bg-[#00E5FF] text-[#090D16]'
-                      : 'bg-slate-800 text-white'
+                      ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white border-white/75 shadow-md'
+                      : 'bg-slate-800/90 text-slate-200 border-white/15'
                   }`}
                 >
-                  <span className="skew-x-6 inline-block">{label}</span>
+                  <span>{label}</span>
                 </button>
               ))}
               <button
                 onClick={onTouchRotateBuild}
-                className="p-2 min-h-[40px] min-w-[40px] bg-[#FFE600] text-[#090D16] border-2 border-[#090D16] flex items-center justify-center cursor-pointer"
+                className="fn-btn p-2 min-h-[40px] min-w-[40px] rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white hud-btn-fn flex items-center justify-center cursor-pointer"
                 title="Girar peça"
               >
-                <RotateCw className="w-4 h-4 skew-x-6" />
+                <RotateCw className="w-4 h-4 hud-icon-shadow" />
               </button>
             </div>
           )}
@@ -905,20 +916,22 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={onHonkVehicle}
-                    className="px-3 h-11 comic-plate-sm bg-[#161F33] text-[#FFE600] flex items-center gap-1 cursor-pointer active:scale-95 font-display text-[11px] font-black"
+                    className="fn-btn px-3 h-11 rounded-xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-1 cursor-pointer font-hud text-xs font-black tracking-wide"
                     title="Buzina [H]"
                   >
-                    <Volume2 className="w-4 h-4" />
+                    <Volume2 className="w-4 h-4 hud-icon-shadow" />
                     BUZINA
                   </button>
                   <button
                     onClick={onToggleHeadlights}
-                    className={`px-3 h-11 comic-plate-sm flex items-center gap-1 cursor-pointer active:scale-95 font-display text-[11px] font-black ${
-                      hud.headlightsOn ? 'bg-[#FFE600] text-[#090D16]' : 'bg-[#161F33] text-white'
+                    className={`fn-btn px-3 h-11 rounded-xl hud-btn-fn flex items-center gap-1 cursor-pointer font-hud text-xs font-black tracking-wide fn-text-outline ${
+                      hud.headlightsOn
+                        ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white'
+                        : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
                     }`}
                     title="Farol [L]"
                   >
-                    <Lightbulb className="w-4 h-4" />
+                    <Lightbulb className="w-4 h-4 hud-icon-shadow" />
                     FAROL
                   </button>
                   <button
@@ -932,8 +945,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                     }}
                     onPointerCancel={() => onSetDriftHeld(false)}
                     onPointerLeave={() => onSetDriftHeld(false)}
-                    className={`px-3 h-11 comic-plate-sm font-display text-[11px] font-black cursor-pointer touch-none ${
-                      hud.drifting ? 'bg-[#FFE600] text-[#090D16]' : 'bg-[#161F33] text-[#00E5FF]'
+                    className={`fn-btn px-3 h-11 rounded-xl hud-btn-fn font-hud text-xs font-black tracking-wide cursor-pointer touch-none fn-text-outline ${
+                      hud.drifting
+                        ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white'
+                        : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] !text-[#38BDF8]'
                     }`}
                     title="Drift [Espaço]"
                   >
@@ -951,7 +966,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   }}
                   onPointerCancel={() => onVehicleThrottle(0)}
                   onPointerLeave={() => onVehicleThrottle(0)}
-                  className="h-14 px-5 rounded-xl comic-plate bg-[#161F33] active:bg-[#FF3366] text-white font-display font-black text-xs cursor-pointer touch-none"
+                  className="fn-btn h-14 px-5 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] active:from-[#FF416C] active:to-[#E11D48] text-white font-hud font-black text-sm tracking-wide cursor-pointer touch-none fn-text-outline"
                 >
                   FREAR / RÉ
                 </button>
@@ -968,9 +983,9 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 }}
                 onPointerCancel={() => onVehicleThrottle(0)}
                 onPointerLeave={() => onVehicleThrottle(0)}
-                className="w-22 h-22 rounded-2xl comic-plate-lg bg-[#2EE56B] active:bg-[#FFE600] text-[#090D16] font-display font-black italic text-xs flex flex-col items-center justify-center cursor-pointer touch-none"
+                className="fn-btn w-22 h-22 rounded-full hud-btn-fn bg-gradient-to-b from-[#38EF7D] to-[#16A34A] active:from-[#FFE600] active:to-[#FF9E00] text-white fn-text-outline font-hud font-black text-sm tracking-wide flex flex-col items-center justify-center cursor-pointer touch-none"
               >
-                <Car className="w-7 h-7 mb-0.5" />
+                <Car className="w-7 h-7 mb-0.5 hud-icon-shadow" />
                 ACELERAR
               </button>
             </div>
@@ -980,28 +995,28 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={onTouchEmote}
-                    className="w-11 h-11 comic-plate-sm bg-[#161F33] text-[#FFE600] flex items-center justify-center cursor-pointer active:scale-95"
+                    className="fn-btn w-11 h-11 rounded-full hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] flex items-center justify-center cursor-pointer"
                     title="Roda de Emotes [B]"
                   >
-                    <Sparkles className="w-4 h-4" />
+                    <Sparkles className="w-4 h-4 hud-icon-shadow" />
                   </button>
                   <button
                     onClick={onTouchReload}
-                    className="w-11 h-11 comic-plate-sm bg-[#161F33] text-white flex items-center justify-center cursor-pointer active:scale-95 font-display text-xs font-black"
+                    className="fn-btn w-11 h-11 rounded-full hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white flex items-center justify-center cursor-pointer font-hud text-sm font-black fn-text-outline"
                     title="Recarregar"
                   >
                     R
                   </button>
                   <button
                     onClick={onTouchAds}
-                    className={`w-12 h-12 comic-plate-sm flex items-center justify-center cursor-pointer active:scale-95 ${
+                    className={`fn-btn w-12 h-12 rounded-full hud-btn-fn flex items-center justify-center cursor-pointer ${
                       hud.isADS
-                        ? 'bg-[#00E5FF] text-[#090D16]'
-                        : 'bg-[#161F33] text-white'
+                        ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
+                        : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
                     }`}
                     title="Mirar"
                   >
-                    <Crosshair className="w-5 h-5" />
+                    <Crosshair className="w-5 h-5 hud-icon-shadow" />
                   </button>
                 </div>
 
@@ -1009,28 +1024,28 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   {hud.buildEnabled && (
                     <button
                       onClick={onTouchBuildToggle}
-                      className={`w-13 h-13 comic-plate-sm flex flex-col items-center justify-center cursor-pointer active:scale-95 ${
+                      className={`fn-btn w-13 h-13 rounded-2xl hud-btn-fn flex flex-col items-center justify-center cursor-pointer ${
                         hud.buildMode
-                          ? 'bg-[#00E5FF] text-[#090D16]'
-                          : 'bg-[#161F33] text-white'
+                          ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
+                          : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
                       }`}
                       title="Construir"
                     >
-                      <Hammer className="w-5 h-5" />
+                      <Hammer className="w-5 h-5 hud-icon-shadow" />
                     </button>
                   )}
 
                   <button
                     onClick={onTouchJumpOrGlider}
-                    className="w-14 h-14 comic-plate-sm bg-[#161F33] text-[#FFE600] flex items-center justify-center cursor-pointer active:scale-95"
+                    className="fn-btn w-14 h-14 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] flex items-center justify-center cursor-pointer"
                     title="Pular"
                   >
-                    <ArrowUp className="w-6 h-6" />
+                    <ArrowUp className="w-6 h-6 hud-icon-shadow" />
                   </button>
                 </div>
               </div>
 
-              {/* Primary Giant Arcade Shoot / Build / Swing Button */}
+              {/* Primary Giant Fortnite Shoot / Build / Swing Button */}
               <button
                 onPointerDown={(e) => {
                   e.stopPropagation();
@@ -1042,9 +1057,9 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 }}
                 onPointerCancel={() => onTouchFire(false)}
                 onPointerLeave={() => onTouchFire(false)}
-                className="w-20 h-20 rounded-2xl comic-plate-lg bg-[#FF3366] active:bg-[#FFE600] active:text-[#090D16] active:scale-95 text-white font-display font-black italic text-xs flex flex-col items-center justify-center cursor-pointer touch-none"
+                className="fn-btn w-20 h-20 rounded-full hud-btn-fn bg-gradient-to-b from-[#FF416C] to-[#FF4B2B] active:from-[#FFE600] active:to-[#FF9E00] text-white font-hud font-black text-sm tracking-wide flex flex-col items-center justify-center cursor-pointer touch-none fn-text-outline"
               >
-                <Crosshair className="w-7 h-7 mb-0.5" />
+                <Crosshair className="w-7 h-7 mb-0.5 hud-icon-shadow" />
                 {hud.buildMode ? 'CRIAR' : hud.activeSlot === -1 ? 'BATER' : 'ATIRAR'}
               </button>
             </div>
@@ -1053,46 +1068,46 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       )}
 
       {/* =====================================================================
-          BOTTOM-CENTER: SEGMENTED ARCADE HP/SHIELD + CUSTOM SVG HOTBAR
+          BOTTOM-CENTER: FORTNITE HP/SHIELD + ROUNDED HOTBAR
          ===================================================================== */}
       {hud.phase === 'combat' && (
         <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-auto max-w-[92vw]">
           {hud.inVehicle && hud.vehicleName && (
-            <div className="boom-metal-bg comic-plate-sm -skew-x-6 px-3 py-1.5 flex items-center gap-3 text-xs">
-              <div className="skew-x-6 flex items-center gap-1.5 font-display font-black text-[#FFE600]">
-                <Car className="w-4 h-4" />
+            <div className="hud-panel-fn rounded-full px-4 py-1.5 flex items-center gap-3 text-xs">
+              <div className="flex items-center gap-1.5 font-hud font-black text-[#FFE600] hud-text-shadow">
+                <Car className="w-4 h-4 hud-icon-shadow" />
                 <span>{hud.vehicleName.toUpperCase()}</span>
               </div>
-              <div className="skew-x-6 font-mono-num font-black text-[#00E5FF]">
+              <div className="font-mono-num font-black text-[#38BDF8] hud-text-shadow">
                 {hud.vehicleSpeedKmh} KM/H
               </div>
               {hud.drifting && (
-                <div className="skew-x-6 px-1.5 py-0.5 bg-[#FFE600] text-[#090D16] font-display text-[10px] font-black">
+                <div className="px-2 py-0.5 rounded-full bg-[#FFE600] text-[#090D16] font-hud text-[11px] font-black">
                   DRIFT!
                 </div>
               )}
-              <div className="skew-x-6 flex items-center gap-1.5 w-24">
-                <div className="flex-1 h-2 bg-[#090D16] border border-[#090D16] overflow-hidden">
+              <div className="flex items-center gap-1.5 w-24">
+                <div className="flex-1 h-2.5 rounded-full bg-[#090D16] border border-white/20 overflow-hidden">
                   <div
-                    className="h-full bg-[#FFE600]"
+                    className="h-full rounded-full bg-gradient-to-r from-[#FFE600] to-[#FF9500]"
                     style={{
                       width: `${hud.vehicleMaxHp > 0 ? Math.round((hud.vehicleHp / hud.vehicleMaxHp) * 100) : 0}%`,
                     }}
                   />
                 </div>
-                <span className="font-mono-num text-[10px] font-bold text-white">{hud.vehicleHp}</span>
+                <span className="font-mono-num text-[11px] font-black text-white">{hud.vehicleHp}</span>
               </div>
             </div>
           )}
 
           {(hud.isReloading || hud.isUsingHeal) && (
-            <div className="w-44 bg-[#161F33] comic-plate-sm -skew-x-6 p-1.5">
-              <div className="skew-x-6 text-[10px] font-display font-black text-[#FFD400] text-center mb-1">
+            <div className="w-48 hud-panel-fn rounded-2xl p-2">
+              <div className="text-xs font-hud font-black tracking-wide text-[#FFE600] text-center mb-1 hud-text-shadow">
                 {hud.isReloading ? 'RECARREGANDO...' : 'APLICANDO CURA...'}
               </div>
-              <div className="h-2 bg-[#0A0A0A] border border-[#0A0A0A] overflow-hidden">
+              <div className="h-2.5 rounded-full bg-[#090D16] border border-white/20 overflow-hidden">
                 <div
-                  className="h-full bg-[#00D4FF]"
+                  className="h-full rounded-full bg-gradient-to-r from-[#00C6FF] to-[#0072FF]"
                   style={{ width: `${Math.round((hud.isReloading ? hud.reloadProgress : hud.healProgress) * 100)}%` }}
                 />
               </div>
@@ -1100,37 +1115,47 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           )}
 
           {(hud.isSliding || hud.isSwimming) && (
-            <div className="bg-[#0A0A0A] border-2 border-[#00D4FF] -skew-x-6 px-3 py-0.5 text-[10px] font-display font-black text-[#00D4FF] flex items-center gap-1">
-              {hud.isSwimming && <Waves className="w-3 h-3 skew-x-6" />}
-              <span className="skew-x-6">{hud.isSliding ? 'DESLIZANDO' : 'NADANDO'}</span>
+            <div className="bg-[#0B1528]/92 border-2 border-[#00E5FF] rounded-full px-3.5 py-0.5 text-xs font-hud font-black text-[#38BDF8] flex items-center gap-1 shadow-md">
+              {hud.isSwimming && <Waves className="w-3.5 h-3.5 hud-icon-shadow" />}
+              <span>{hud.isSliding ? 'DESLIZANDO' : 'NADANDO'}</span>
             </div>
           )}
 
-          {/* Skewed HP + Shield + Stamina + Materials Strip */}
-          <div className="flex flex-wrap items-center justify-center gap-2 boom-metal-bg comic-plate -skew-x-6 px-3 py-1.5">
-            <div className="skew-x-6 flex items-center gap-1.5 w-24 sm:w-28">
-              <Shield className="w-4 h-4 text-[#1E90FF] shrink-0" />
-              <div className="flex-1 h-3 bg-[#090D16] border border-[#090D16] overflow-hidden relative">
-                <div className="h-full bg-[#1E90FF]" style={{ width: `${hud.shield}%` }} />
-                <div className="absolute inset-x-0 top-0 h-0.5 bg-white/35" />
-              </div>
-              <span className="font-mono-num text-xs font-black text-[#00E5FF]">{hud.shield}</span>
-            </div>
-
-            <div className="skew-x-6 flex items-center gap-1.5 w-24 sm:w-28">
-              <Heart className="w-4 h-4 text-[#2EE56B] shrink-0" />
-              <div className="flex-1 h-3 bg-[#090D16] border border-[#090D16] overflow-hidden relative">
-                <div className="h-full bg-[#2EE56B]" style={{ width: `${hud.hp}%` }} />
-                <div className="absolute inset-x-0 top-0 h-0.5 bg-white/35" />
-              </div>
-              <span className="font-mono-num text-xs font-black text-[#2EE56B]">{hud.hp}</span>
-            </div>
-
-            <div className="skew-x-6 flex items-center gap-1 w-20 sm:w-24" title="Energia (Sprint)">
-              <Footprints className="w-3.5 h-3.5 text-[#FFD400] shrink-0" />
-              <div className="flex-1 h-2.5 bg-[#090D16] border border-[#090D16] overflow-hidden">
+          {/* Rounded HP + Shield + Stamina + Materials Strip */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 hud-panel-fn rounded-2xl px-3.5 py-2">
+            <div className="flex items-center gap-1.5 w-24 sm:w-28">
+              <Shield className="w-4 h-4 text-[#38BDF8] shrink-0 hud-icon-shadow" />
+              <div className="flex-1 h-4 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden relative shadow-inner">
                 <div
-                  className="h-full bg-[#FFD400]"
+                  className="h-full rounded-full bg-gradient-to-r from-[#00E5FF] to-[#0072FF] transition-all duration-150"
+                  style={{ width: `${hud.shield}%` }}
+                />
+                <div className="absolute inset-x-0 top-0 h-1.5 bg-white/30 rounded-full" />
+              </div>
+              <span className="font-mono-num text-xs font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
+                {hud.shield}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 w-24 sm:w-28">
+              <Heart className="w-4 h-4 text-[#4ADE80] shrink-0 hud-icon-shadow" />
+              <div className="flex-1 h-4 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden relative shadow-inner">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#38EF7D] to-[#16A34A] transition-all duration-150"
+                  style={{ width: `${hud.hp}%` }}
+                />
+                <div className="absolute inset-x-0 top-0 h-1.5 bg-white/30 rounded-full" />
+              </div>
+              <span className="font-mono-num text-xs font-black text-[#4ADE80] fn-text-outline !text-[#4ADE80]">
+                {hud.hp}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 w-20 sm:w-24" title="Energia (Sprint)">
+              <Footprints className="w-4 h-4 text-[#FFE600] shrink-0 hud-icon-shadow" />
+              <div className="flex-1 h-3 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#FFE600] to-[#FF8C00] transition-all duration-150"
                   style={{
                     width: `${hud.maxStamina > 0 ? Math.round((hud.stamina / hud.maxStamina) * 100) : 100}%`,
                   }}
@@ -1138,8 +1163,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               </div>
             </div>
 
-            <div className="skew-x-6 flex items-center gap-1.5 text-[11px]">
-              <span className="px-2 py-0.5 bg-[#090D16] border border-[#FFE600] font-mono-num font-black text-[#FFE600]">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#060D1A]/90 border border-[#FFE600]/65 font-mono-num font-black text-[#FFE600]">
                 MUN: {hud.ammoReserve}
               </span>
               {hud.buildEnabled &&
@@ -1147,20 +1172,20 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   <button
                     key={mat}
                     onClick={onCycleMaterial}
-                    className={`px-1.5 py-0.5 flex items-center gap-1 font-mono-num font-black cursor-pointer border-2 border-[#090D16] ${
+                    className={`fn-btn px-2.5 py-0.5 rounded-full flex items-center gap-1 font-mono-num font-black cursor-pointer border fn-text-outline ${
                       hud.selectedMaterial === mat
-                        ? 'bg-[#FFE600] text-[#090D16]'
-                        : 'bg-[#090D16]/70 text-white'
+                        ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white border-white/80'
+                        : 'bg-[#060D1A]/80 text-white border-white/20 hover:border-[#38BDF8]'
                     }`}
                   >
-                    <MaterialSvgIcon mat={mat} className="w-3.5 h-3.5" />
+                    <MaterialSvgIcon mat={mat} className="w-3.5 h-3.5 hud-icon-shadow" />
                     {hud.materials[mat]}
                   </button>
                 ))}
             </div>
           </div>
 
-          {/* 5 Large Spaced Inventory Slots (20px gap) + Pickaxe [F] */}
+          {/* 5 Large Spaced Rounded Inventory Slots (20px gap) + Pickaxe [F] */}
           <div className="flex items-end gap-[20px]">
             {hud.inventory.map((slot, idx) => {
               const spec = slot ? WEAPONS[slot.specId] : null;
@@ -1181,27 +1206,32 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               const totalMats = hud.materials.wood + hud.materials.stone + hud.materials.metal;
 
               return (
-                <div key={idx} className="flex flex-col items-center gap-1">
+                <div
+                  key={idx}
+                  className={`flex flex-col items-center gap-1 transition-transform duration-200 ${
+                    justPicked ? '-translate-y-2 scale-110' : active ? '-translate-y-1.5' : ''
+                  }`}
+                >
                   <button
                     onClick={() => onSelectSlot(isPickaxeFallback ? -1 : idx)}
-                    className={`w-16 h-16 sm:w-20 sm:h-20 rounded-md border-[3px] px-1.5 py-1 flex flex-col justify-between text-left cursor-pointer transition-all duration-200 shadow-[3px_3px_0_#090D16] ${
+                    className={`fn-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 px-1.5 py-1.5 flex flex-col justify-between text-left cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.65)] ${
                       active
-                        ? 'bg-[#FFE600] text-[#090D16] -translate-y-1.5 border-white'
-                        : 'bg-[#161F33]/95 text-white border-[#090D16] hover:border-[#00E5FF]'
-                    } ${justPicked ? 'scale-110 ring-2 ring-[#2EE56B] -translate-y-2' : ''}`}
+                        ? 'bg-gradient-to-b from-[#FFE600] to-[#FFAA00] text-white border-white'
+                        : 'bg-gradient-to-b from-[#162747]/95 to-[#0B1528]/95 text-white border-white/20 hover:border-[#38BDF8]'
+                    } ${justPicked ? 'ring-2 ring-[#4ADE80]' : ''}`}
                     style={{
-                      borderBottomColor: r ? r.hex : active ? '#FFFFFF' : '#090D16',
-                      borderBottomWidth: r ? '5px' : '3px',
+                      borderBottomColor: r ? r.hex : active ? '#FFFFFF' : 'rgba(255,255,255,0.25)',
+                      borderBottomWidth: r ? '5px' : '2px',
                     }}
                   >
-                    <div className="flex items-center justify-between text-[10px] font-mono-num font-black w-full">
-                      <span className={active ? 'text-[#090D16]' : 'text-[#00E5FF]'}>
+                    <div className="flex items-center justify-between text-[11px] font-mono-num font-black w-full">
+                      <span className={active ? 'text-white fn-text-outline' : 'text-[#38BDF8]'}>
                         {isPickaxeFallback ? 'F/5' : idx + 1}
                       </span>
                       {slot && spec ? (
                         <span
-                          className={`px-1 rounded text-[9px] ${
-                            active ? 'bg-[#090D16] text-[#FFE600]' : 'bg-[#090D16]/85 text-[#FFE600]'
+                          className={`px-1.5 rounded-md text-[10px] ${
+                            active ? 'bg-[#090D16] text-[#FFE600]' : 'bg-[#060D1A]/90 text-[#FFE600]'
                           }`}
                         >
                           {spec.isHeal
@@ -1211,7 +1241,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                               : `${slot.ammoInMag}`}
                         </span>
                       ) : isPickaxeFallback ? (
-                        <span className="px-1 rounded text-[9px] bg-[#090D16]/85 text-[#2EE56B]">
+                        <span className="px-1.5 rounded-md text-[10px] bg-[#060D1A]/90 text-[#4ADE80]">
                           {totalMats}
                         </span>
                       ) : null}
@@ -1223,21 +1253,21 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                           kind={spec.category}
                           specId={spec.id}
                           color={active ? '#090D16' : r?.hex ?? '#FFFFFF'}
-                          className="w-12 h-8 drop-shadow-[0_2px_2px_rgba(0,0,0,0.65)]"
+                          className="w-12 h-8 hud-icon-shadow"
                         />
                       ) : isPickaxeFallback ? (
                         <WeaponSilhouette
                           kind="pickaxe"
-                          color={active ? '#090D16' : '#00E5FF'}
-                          className="w-11 h-8 drop-shadow-[0_2px_2px_rgba(0,0,0,0.65)]"
+                          color={active ? '#090D16' : '#38BDF8'}
+                          className="w-11 h-8 hud-icon-shadow"
                         />
                       ) : (
-                        <span className="text-xs font-display font-bold text-slate-500">VAZIO</span>
+                        <span className="text-xs font-hud font-bold tracking-wider text-slate-400">VAZIO</span>
                       )}
                     </div>
                   </button>
                   <span
-                    className="max-w-[78px] sm:max-w-[92px] truncate px-1.5 py-0.5 bg-[#090D16]/90 border border-white/15 rounded text-[9px] sm:text-[10px] font-display font-black text-center"
+                    className="max-w-[78px] sm:max-w-[92px] truncate px-2 py-0.5 bg-[#091224]/92 border border-white/15 rounded-full text-[10px] font-hud font-black tracking-wide text-center fn-text-outline"
                     style={{ color: r ? r.hex : active ? '#FFE600' : '#E2E8F0' }}
                   >
                     {spec ? spec.name : slotFallbackNames[idx]}
@@ -1247,23 +1277,27 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             })}
 
             {hud.inventory[4] !== null && (
-              <div className="flex flex-col items-center gap-1">
+              <div
+                className={`flex flex-col items-center gap-1 transition-transform duration-200 ${
+                  !hud.buildMode && hud.activeSlot === -1 ? '-translate-y-1.5' : ''
+                }`}
+              >
                 <button
                   onClick={() => onSelectSlot(-1)}
-                  className={`w-14 h-16 sm:w-16 sm:h-20 rounded-md border-[3px] flex items-center justify-center cursor-pointer shadow-[3px_3px_0_#090D16] ${
+                  className={`fn-btn w-14 h-16 sm:w-16 sm:h-20 rounded-2xl border-2 flex items-center justify-center cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.65)] ${
                     !hud.buildMode && hud.activeSlot === -1
-                      ? 'bg-[#FFE600] text-[#090D16] -translate-y-1.5 border-white'
-                      : 'bg-[#161F33]/95 text-white border-[#090D16]'
+                      ? 'bg-gradient-to-b from-[#FFE600] to-[#FFAA00] text-white border-white'
+                      : 'bg-gradient-to-b from-[#162747]/95 to-[#0B1528]/95 text-white border-white/20 hover:border-[#38BDF8]'
                   }`}
                   title="Picareta [F]"
                 >
                   <WeaponSilhouette
                     kind="pickaxe"
-                    color={!hud.buildMode && hud.activeSlot === -1 ? '#090D16' : '#00E5FF'}
-                    className="w-9 h-8"
+                    color={!hud.buildMode && hud.activeSlot === -1 ? '#090D16' : '#38BDF8'}
+                    className="w-9 h-8 hud-icon-shadow"
                   />
                 </button>
-                <span className="px-1.5 py-0.5 bg-[#090D16]/90 border border-white/15 rounded text-[9px] font-display font-black text-[#00E5FF]">
+                <span className="px-2 py-0.5 bg-[#091224]/92 border border-white/15 rounded-full text-[10px] font-hud font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
                   Picareta [F]
                 </span>
               </div>
@@ -1284,16 +1318,16 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
       {/* Squad Voice Callout Wheel [G] */}
       {voiceWheelOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090D16]/75 pointer-events-auto p-4">
-          <div className="bg-[#161F33] comic-plate-lg comic-halftone p-5 w-full max-w-md">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060D1A]/80 pointer-events-auto p-4">
+          <div className="hud-panel-fn rounded-3xl p-5 w-full max-w-md">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-lg font-black italic text-white flex items-center gap-2">
-                <Radio className="w-5 h-5 text-[#00E5FF]" />
+              <h3 className="font-hud text-xl font-black uppercase tracking-wide text-white flex items-center gap-2 hud-text-shadow">
+                <Radio className="w-5 h-5 text-[#38BDF8] hud-icon-shadow" />
                 RÁDIO DO ESQUADRÃO
               </h3>
               <button
                 onClick={onCloseVoiceWheel}
-                className="px-3 py-1 bg-[#FF3366] text-white text-xs font-black border-2 border-[#090D16] cursor-pointer"
+                className="fn-btn px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white text-xs font-hud font-black hud-btn-fn fn-text-outline cursor-pointer"
               >
                 FECHAR
               </button>
@@ -1306,9 +1340,9 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                     onSendCallout(text);
                     onCloseVoiceWheel();
                   }}
-                  className="text-left px-4 py-3 min-h-[44px] -skew-x-3 comic-plate-sm bg-[#090D16] hover:bg-[#FFE600] hover:text-[#090D16] text-sm font-bold text-white cursor-pointer transition-colors"
+                  className="fn-btn text-left px-4 py-3 min-h-[44px] rounded-xl border border-white/15 bg-[#0B1528]/90 hover:bg-gradient-to-r hover:from-[#FFE600] hover:to-[#FFAA00] text-sm font-hud font-bold tracking-wide text-white fn-text-outline cursor-pointer"
                 >
-                  <span className="skew-x-3 inline-block">{text}</span>
+                  <span>{text}</span>
                 </button>
               ))}
             </div>
@@ -1320,25 +1354,25 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       {emoteWheelOpen && (
         <div
           onClick={() => onCloseEmoteWheel?.()}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-[#090D16]/75 pointer-events-auto p-4"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#060D1A]/80 pointer-events-auto p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             className="relative w-[310px] h-[310px] sm:w-[370px] sm:h-[370px] flex items-center justify-center"
           >
             {/* Outer radial wheel plate */}
-            <div className="absolute inset-4 rounded-full bg-[#161F33]/95 border-[4px] border-[#FFE600] shadow-[0_0_40px_rgba(0,229,255,0.28)]" />
-            <div className="absolute inset-12 rounded-full border-2 border-dashed border-[#00E5FF]/40 pointer-events-none" />
+            <div className="absolute inset-4 rounded-full bg-[#0D1A33]/95 border-[4px] border-[#FFE600] shadow-[0_0_40px_rgba(0,229,255,0.28)]" />
+            <div className="absolute inset-12 rounded-full border-2 border-dashed border-[#38BDF8]/40 pointer-events-none" />
 
             {/* Central hub */}
-            <div className="relative z-20 w-28 h-28 rounded-full bg-[#090D16] border-[3px] border-[#00E5FF] flex flex-col items-center justify-center text-center p-2 shadow-[4px_4px_0_#090D16]">
-              <Sparkles className="w-5 h-5 text-[#FFE600] mb-0.5" />
-              <span className="font-display text-[11px] font-black text-white leading-tight">
+            <div className="relative z-20 w-28 h-28 rounded-full bg-[#091224] border-[3px] border-[#38BDF8] flex flex-col items-center justify-center text-center p-2 shadow-xl">
+              <Sparkles className="w-5 h-5 text-[#FFE600] mb-0.5 hud-icon-shadow" />
+              <span className="font-hud text-xs font-black text-white leading-tight hud-text-shadow">
                 RODA DE EMOTES
               </span>
               <button
                 onClick={() => onCloseEmoteWheel?.()}
-                className="mt-1.5 px-2.5 py-0.5 bg-[#FF3366] text-white font-display text-[10px] font-black border border-[#090D16] cursor-pointer"
+                className="mt-1.5 px-3 py-0.5 rounded-full bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white font-hud text-[11px] font-black border border-white/40 cursor-pointer"
               >
                 FECHAR [B]
               </button>
@@ -1365,10 +1399,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                     top: `${topPct}%`,
                     borderColor: rColor.hex,
                   }}
-                  className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-20 sm:w-24 px-2 py-2 bg-[#090D16] hover:bg-[#FFE600] hover:text-[#090D16] text-white border-[3px] shadow-[3px_3px_0_#090D16] flex flex-col items-center justify-center text-center cursor-pointer transition-transform hover:scale-105"
+                  className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-20 sm:w-24 px-2 py-2 rounded-2xl bg-[#091224] hover:bg-gradient-to-b hover:from-[#FFE600] hover:to-[#FFAA00] hover:text-[#090D16] text-white border-2 shadow-lg flex flex-col items-center justify-center text-center cursor-pointer transition-transform hover:scale-105"
                 >
-                  <Sparkles className="w-4 h-4 mb-0.5 text-[#FFE600]" />
-                  <span className="font-display text-[10px] sm:text-[11px] font-black leading-tight line-clamp-2">
+                  <Sparkles className="w-4 h-4 mb-0.5 text-[#FFE600] hud-icon-shadow" />
+                  <span className="font-hud text-[11px] sm:text-xs font-black leading-tight line-clamp-2">
                     {em.name}
                   </span>
                 </button>
@@ -1378,46 +1412,46 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
       )}
 
-      {/* Post-Match Victory / Elimination Comic Poster */}
+      {/* Post-Match Victory / Elimination Fortnite Poster */}
       {summary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/90 pointer-events-auto p-4 sm:p-6">
-          <div className="bg-[#161F33] comic-plate-lg comic-halftone p-6 sm:p-8 max-w-lg w-full text-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060D1A]/90 pointer-events-auto p-4 sm:p-6">
+          <div className="hud-panel-fn rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center">
             <div className="flex justify-center mb-3">
               {summary.victory ? (
-                <div className="p-3 bg-[#FFE600] text-[#090D16] comic-plate -skew-x-6">
-                  <Trophy className="w-12 h-12 skew-x-6" />
+                <div className="p-4 rounded-2xl bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-[#090D16] hud-btn-fn">
+                  <Trophy className="w-12 h-12 hud-icon-shadow" />
                 </div>
               ) : (
-                <div className="p-3 bg-[#FF3366] text-white comic-plate -skew-x-6">
-                  <ComicSkullSvg className="w-12 h-12 skew-x-6" />
+                <div className="p-4 rounded-2xl bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white hud-btn-fn">
+                  <ComicSkullSvg className="w-12 h-12 hud-icon-shadow" />
                 </div>
               )}
             </div>
-            <h2 className="font-display text-2xl sm:text-4xl font-black italic text-white comic-text-stroke mb-1">
+            <h2 className="font-hud text-3xl sm:text-5xl font-black uppercase tracking-wide text-white fn-text-outline mb-1">
               {summary.victory ? 'VITÓRIA ROYALE!' : `ELIMINADO · #${summary.placement} / ${summary.totalPlayers}`}
             </h2>
-            <p className="text-sm text-slate-200 mb-6">
+            <p className="text-sm text-sky-100/90 mb-6">
               {summary.victory
                 ? 'Você dominou a Ilha Royale contra 99 oponentes!'
                 : 'Boa tentativa! Seus B-Coins e XP foram salvos.'}
             </p>
 
             <div className="grid grid-cols-2 gap-3 mb-6 text-left">
-              <div className="p-3 bg-[#090D16] comic-plate-sm">
-                <div className="text-xs font-bold text-[#00E5FF]">Eliminações</div>
-                <div className="font-mono-num text-xl font-black text-white">{summary.eliminations}</div>
+              <div className="p-3 rounded-2xl bg-[#091224]/90 border border-white/15">
+                <div className="text-xs font-hud font-bold tracking-wide text-[#38BDF8]">Eliminações</div>
+                <div className="font-mono-num text-xl font-black text-white fn-text-outline">{summary.eliminations}</div>
               </div>
-              <div className="p-3 bg-[#090D16] comic-plate-sm">
-                <div className="text-xs font-bold text-[#FF3366]">Dano Causado</div>
-                <div className="font-mono-num text-xl font-black text-white">{summary.damageDealt}</div>
+              <div className="p-3 rounded-2xl bg-[#091224]/90 border border-white/15">
+                <div className="text-xs font-hud font-bold tracking-wide text-[#FF4D6D]">Dano Causado</div>
+                <div className="font-mono-num text-xl font-black text-white fn-text-outline">{summary.damageDealt}</div>
               </div>
-              <div className="p-3 bg-[#090D16] comic-plate-sm">
-                <div className="text-xs font-bold text-[#2EE56B]">Estruturas</div>
-                <div className="font-mono-num text-xl font-black text-white">{summary.structuresBuilt}</div>
+              <div className="p-3 rounded-2xl bg-[#091224]/90 border border-white/15">
+                <div className="text-xs font-hud font-bold tracking-wide text-[#4ADE80]">Estruturas</div>
+                <div className="font-mono-num text-xl font-black text-white fn-text-outline">{summary.structuresBuilt}</div>
               </div>
-              <div className="p-3 bg-[#090D16] comic-plate-sm">
-                <div className="text-xs font-bold text-[#FFE600]">Recompensas</div>
-                <div className="font-mono-num text-sm font-black text-[#FFE600]">
+              <div className="p-3 rounded-2xl bg-[#091224]/90 border border-white/15">
+                <div className="text-xs font-hud font-bold tracking-wide text-[#FFE600]">Recompensas</div>
+                <div className="font-mono-num text-sm font-black text-[#FFE600] fn-text-outline !text-[#FFE600]">
                   +{summary.bcoinsEarned} B-Coins · +{summary.xpEarned} XP
                 </div>
               </div>
@@ -1426,16 +1460,16 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             <div className="flex items-center justify-center gap-3">
               <button
                 onClick={onExitToLobby}
-                className="px-5 py-3 min-h-[48px] -skew-x-6 comic-plate bg-slate-800 hover:bg-slate-700 text-sm font-display font-black text-white cursor-pointer"
+                className="fn-btn px-5 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-sm font-hud font-black tracking-wide text-white fn-text-outline cursor-pointer"
               >
-                <span className="skew-x-6 inline-block">VOLTAR AO LOBBY</span>
+                <span>VOLTAR AO LOBBY</span>
               </button>
               <button
                 onClick={onPlayAgain}
-                className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 text-sm font-display font-black flex items-center gap-2 cursor-pointer"
+                className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white fn-text-outline text-sm font-hud font-black tracking-wide flex items-center gap-2 cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4 skew-x-6" />
-                <span className="skew-x-6">JOGAR NOVAMENTE</span>
+                <RotateCcw className="w-4 h-4 hud-icon-shadow" />
+                <span>JOGAR NOVAMENTE</span>
               </button>
             </div>
           </div>

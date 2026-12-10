@@ -291,21 +291,21 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   if (!fullscreen) {
     return (
-      <div className="w-full h-full overflow-hidden bg-[#0369A1] comic-plate">
+      <div className="w-full h-full overflow-hidden rounded-2xl bg-[#0369A1] border-2 border-white/30 shadow-[0_6px_18px_rgba(0,0,0,0.65)]">
         {mapSvg}
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090D16]/75 p-4 sm:p-6 pointer-events-auto">
-      <div className="relative w-full max-w-2xl bg-[#161F33] comic-plate-lg comic-halftone p-4 sm:p-5">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060D1A]/80 p-4 sm:p-6 pointer-events-auto">
+      <div className="relative w-full max-w-2xl hud-panel-fn rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between mb-3 gap-3">
           <div>
-            <h2 className="font-display text-xl sm:text-2xl font-black italic text-white comic-text-stroke">
+            <h2 className="font-hud text-2xl sm:text-3xl font-black uppercase tracking-wide text-white fn-text-outline">
               MAPA TÁTICO DA ILHA ROYALE
             </h2>
-            <p className="text-xs text-slate-300">
+            <p className="text-xs font-semibold text-sky-200/90">
               Arraste para mover · Zoom + / - · Continue andando [WASD] com o mapa aberto
             </p>
           </div>
@@ -313,9 +313,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <button
               onClick={onClose}
               aria-label="Fechar Mapa"
-              className="w-12 h-12 flex items-center justify-center bg-[#FF3366] hover:bg-rose-400 text-white border-2 border-[#090D16] shadow-[3px_3px_0_#090D16] font-display font-black text-xl cursor-pointer shrink-0"
+              className="fn-btn w-12 h-12 rounded-2xl flex items-center justify-center bg-gradient-to-b from-[#FF4B6E] to-[#E11D48] text-white hud-btn-fn font-hud font-black text-xl cursor-pointer shrink-0"
             >
-              <X className="w-7 h-7 stroke-[3]" />
+              <X className="w-7 h-7 stroke-[3] hud-icon-shadow" />
             </button>
           )}
         </div>
@@ -329,40 +329,40 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             e.preventDefault();
             adjustZoom(e.deltaY < 0 ? 0.4 : -0.4);
           }}
-          className="relative w-full aspect-square max-h-[66vh] mx-auto comic-plate overflow-hidden touch-none"
+          className="relative w-full aspect-square max-h-[66vh] mx-auto rounded-2xl border-2 border-white/25 shadow-[0_10px_28px_rgba(0,0,0,0.7)] overflow-hidden touch-none"
         >
           {mapSvg}
 
           {/* Map Legend Strip */}
-          <div className="absolute bottom-2 left-2 px-2.5 py-1.5 bg-[#090D16]/90 border border-white/25 text-[10px] font-display font-bold text-white flex flex-wrap items-center gap-3 pointer-events-none">
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 bg-[#22C55E] inline-block" /> Você
+          <div className="absolute bottom-2.5 left-2.5 px-3 py-1.5 rounded-xl bg-[#091224]/92 border border-white/25 text-xs font-hud font-bold tracking-wide text-white flex flex-wrap items-center gap-3 pointer-events-none shadow-lg">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E] inline-block" /> Você
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] inline-block" /> Time
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full border-2 border-white inline-block" /> Zona
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 bg-[#FACC15] inline-block" /> Chefões
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#FACC15] inline-block" /> Chefões
             </span>
           </div>
 
           {/* Zoom + / - Controls */}
-          <div className="absolute bottom-2 right-2 flex flex-col gap-1.5 z-10">
+          <div className="absolute bottom-2.5 right-2.5 flex flex-col gap-1.5 z-10">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 adjustZoom(0.5);
               }}
-              className="w-10 h-10 bg-[#FFE600] hover:bg-white text-[#090D16] border-2 border-[#090D16] flex items-center justify-center font-black cursor-pointer shadow-[2px_2px_0_#090D16]"
+              className="fn-btn w-10 h-10 rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white hud-btn-fn flex items-center justify-center font-black cursor-pointer"
               title="Zoom +"
             >
-              <ZoomIn className="w-5 h-5" />
+              <ZoomIn className="w-5 h-5 hud-icon-shadow" />
             </button>
-            <div className="px-1.5 py-0.5 bg-[#090D16] border border-[#00E5FF] text-center font-mono-num text-[10px] font-black text-[#00E5FF]">
+            <div className="px-1.5 py-0.5 rounded-lg bg-[#091224]/95 border border-[#00E5FF]/60 text-center font-mono-num text-[11px] font-black text-[#38BDF8]">
               {zoom.toFixed(1)}x
             </div>
             <button
@@ -371,10 +371,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 e.stopPropagation();
                 adjustZoom(-0.5);
               }}
-              className="w-10 h-10 bg-[#FFE600] hover:bg-white text-[#090D16] border-2 border-[#090D16] flex items-center justify-center font-black cursor-pointer shadow-[2px_2px_0_#090D16]"
+              className="fn-btn w-10 h-10 rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white hud-btn-fn flex items-center justify-center font-black cursor-pointer"
               title="Zoom -"
             >
-              <ZoomOut className="w-5 h-5" />
+              <ZoomOut className="w-5 h-5 hud-icon-shadow" />
             </button>
           </div>
         </div>

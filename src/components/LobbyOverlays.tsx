@@ -4,11 +4,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Cloud,
+  CloudOff,
   Coins,
   Crosshair,
   Crown,
   Flame,
+  KeyRound,
   Lock,
+  LogOut,
+  Mail,
   Mic,
   MicOff,
   Monitor,
@@ -17,12 +22,14 @@ import {
   Pencil,
   Play,
   Plus,
+  Save,
   ShieldCheck,
   Shirt,
   ShoppingBag,
   Shuffle,
   Sliders,
   Sparkles,
+  UserCheck,
   UserMinus,
   UserPlus,
   Users,
@@ -40,6 +47,7 @@ import {
   QUESTS,
   RARITY_COLORS,
 } from '../data/catalog';
+import { getAccountStatusSummary } from '../state/accountLogic';
 import { QUICK_CHAT_PRESETS } from '../state/roomSync';
 import { getLevelFromXp } from '../state/storage';
 import {
@@ -97,6 +105,12 @@ interface LobbyOverlaysProps {
   onUpdatePlayerName: (name: string) => void;
   onClaimMidgardSecret: () => void;
   onNavigateTab?: (tab: LobbyTab) => void;
+  accountSaving?: boolean;
+  accountError?: string | null;
+  accountNotice?: string | null;
+  onSaveAccount?: (name: string, email: string, password: string) => void | Promise<void>;
+  onGoogleSyncAccount?: () => void | Promise<void>;
+  onSignOutAccount?: () => void | Promise<void>;
 }
 
 interface BattlePassErrorBoundaryProps {
@@ -193,6 +207,12 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   onUpdatePlayerName,
   onClaimMidgardSecret,
   onNavigateTab,
+  accountSaving = false,
+  accountError = null,
+  accountNotice = null,
+  onSaveAccount,
+  onGoogleSyncAccount,
+  onSignOutAccount,
 }) => {
   const [lockerFilter, setLockerFilter] = useState<CosmeticType | 'pass_exclusive'>('skin');
   const [friendInput, setFriendInput] = useState('');
@@ -200,6 +220,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   const [roomError, setRoomError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(saveData.playerName);
+  const [accName, setAccName] = useState(saveData.account?.displayName ?? saveData.playerName);
+  const [accEmail, setAccEmail] = useState(saveData.account?.email ?? '');
+  const [accPassword, setAccPassword] = useState('');
   const [modeModalOpen, setModeModalOpen] = useState(false);
   const [buyCoinsModalOpen, setBuyCoinsModalOpen] = useState(false);
   const [passPage, setPassPage] = useState(1);
@@ -212,10 +235,20 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   const testerLastRef = useRef<{ x: number; y: number } | null>(null);
 
   const { level, currentXp, nextLevelXp } = getLevelFromXp(saveData.xp);
+  const accountStatus = getAccountStatusSummary(saveData);
 
   useEffect(() => {
     setNameDraft(saveData.playerName);
   }, [saveData.playerName]);
+
+  useEffect(() => {
+    if (saveData.account?.email) {
+      setAccEmail(saveData.account.email);
+    }
+    if (saveData.account?.displayName) {
+      setAccName(saveData.account.displayName);
+    }
+  }, [saveData.account?.email, saveData.account?.displayName]);
 
   useEffect(() => {
     if (activeTab !== 'shop') return;
@@ -271,11 +304,11 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
   if (activeTab === 'play') {
     return (
-      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between pt-16 pb-3 px-3 sm:pt-20 sm:pb-6 sm:px-6">
-        {/* Top Row: Comic Pass Card & Squad Box */}
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between pt-16 pb-2.5 px-2.5 sm:pt-20 sm:pb-6 sm:px-6">
+        {/* Top Row: Fortnite Pass Card & Squad Box */}
         <div className="flex items-start justify-between gap-2 sm:gap-4">
-          <div className="pointer-events-auto w-52 sm:w-76 boom-metal-bg comic-plate -skew-x-3 p-2.5 sm:p-4">
-            <div className="skew-x-3">
+          <div className="pointer-events-auto w-50 sm:w-76 fn-card rounded-2xl p-2.5 sm:p-4">
+            <div>
               {/* Inline Player Name Editor */}
               <div className="flex items-center justify-between gap-1.5 mb-2 pb-1.5 border-b border-white/15">
                 {editingName ? (
@@ -295,23 +328,23 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
                       autoFocus
-                      className="flex-1 min-w-0 px-2 py-0.5 bg-[#0A0A0A] border-2 border-[#00D4FF] text-xs font-display font-black text-white focus:outline-none"
+                      className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#081226] border-2 border-[#00D4FF] text-xs font-hud font-black text-white focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="px-2 py-1 bg-[#3DDC00] text-[#0A0A0A] border-2 border-[#0A0A0A] cursor-pointer"
+                      className="fn-btn px-2.5 py-1 rounded-lg bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white hud-btn-fn cursor-pointer"
                       title="Salvar nome"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <Check className="w-3.5 h-3.5 hud-icon-shadow" />
                     </button>
                   </form>
                 ) : (
                   <>
                     <div className="min-w-0 flex items-center gap-1.5">
-                      <span className="text-[10px] font-display font-black text-[#00D4FF]">JOGADOR:</span>
+                      <span className="text-[11px] font-hud font-black text-[#38BDF8] fn-text-outline">JOGADOR:</span>
                       <span
-                        className={`font-display text-xs sm:text-sm font-black truncate ${
-                          saveData.isDev ? 'text-[#FFE600]' : 'text-white'
+                        className={`font-hud text-xs sm:text-sm font-black truncate fn-text-outline ${
+                          saveData.isDev ? '!text-[#FFE600]' : 'text-white'
                         }`}
                       >
                         {saveData.isDev ? `👑 ${saveData.playerName} [DEV]` : saveData.playerName}
@@ -323,10 +356,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                           setNameDraft(saveData.playerName);
                           setEditingName(true);
                         }}
-                        className="px-2 py-1 bg-[#0A0A0A] hover:bg-[#FFD400] hover:text-[#0A0A0A] text-[#00D4FF] border border-white/25 cursor-pointer shrink-0 flex items-center gap-1 font-display text-[10px] font-black"
+                        className="fn-btn px-2.5 py-1 rounded-xl bg-gradient-to-b from-[#1A3360] to-[#0D1E3D] hover:from-[#FFE600] hover:to-[#FF9500] text-white border border-white/25 cursor-pointer shrink-0 flex items-center gap-1 font-hud text-[11px] font-black fn-text-outline shadow-md"
                         title="Editar nome"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-3 h-3 hud-icon-shadow" />
                         <span className="hidden sm:inline">EDITAR NOME</span>
                       </button>
                     )}
@@ -335,16 +368,16 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               </div>
 
               <div className="flex items-center justify-between mb-1.5">
-                <h2 className="font-display text-xs sm:text-sm font-black italic text-[#FFD400]">
+                <h2 className="font-hud text-xs sm:text-sm font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600]">
                   PASSE · NV {level}/100
                 </h2>
-                <span className="font-mono-num text-[11px] font-bold text-[#00D4FF]">
+                <span className="font-mono-num text-[11px] font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
                   {currentXp}/{nextLevelXp} XP
                 </span>
               </div>
-              <div className="w-full h-2.5 bg-[#0A0A0A] border border-[#0A0A0A] overflow-hidden mb-2.5">
+              <div className="w-full h-3 rounded-full bg-[#060D1A] border border-white/20 overflow-hidden mb-2.5">
                 <div
-                  className="h-full bg-[#FFD400]"
+                  className="h-full rounded-full bg-gradient-to-r from-[#FFE600] via-[#FFC400] to-[#FF9500]"
                   style={{ width: `${Math.min(100, (currentXp / nextLevelXp) * 100)}%` }}
                 />
               </div>
@@ -357,46 +390,67 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       <span className={done ? 'line-through text-slate-400 truncate' : 'truncate font-medium'}>
                         {q.title}
                       </span>
-                      <span className="font-mono-num text-[#00E5FF] font-bold ml-1">
+                      <span className="font-mono-num text-[#38BDF8] font-bold ml-1">
                         {Math.min(prog, q.target)}/{q.target}
                       </span>
                     </div>
                   );
                 })}
               </div>
-              <div className="sm:mt-2 sm:pt-2 sm:border-t sm:border-white/15 flex items-center justify-between text-[11px] text-slate-300">
+              <div className="sm:mt-2 sm:pt-2 sm:border-t sm:border-white/15 flex items-center justify-between text-[11px] text-slate-200">
                 <span>Vitórias: <strong className="text-white font-mono-num">{saveData.stats.wins}</strong></span>
                 <span>·</span>
                 <span>Elims: <strong className="text-white font-mono-num">{saveData.stats.eliminations}</strong></span>
               </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.('account')}
+                className={`fn-btn mt-2 w-full px-3 py-1.5 rounded-xl border-2 flex items-center justify-between gap-1.5 text-[11px] font-hud font-black uppercase tracking-wide cursor-pointer shadow-md fn-text-outline ${
+                  accountStatus.isSaved
+                    ? 'bg-gradient-to-r from-[#16A34A]/85 to-[#22C55E]/85 border-white/50 text-white'
+                    : 'bg-gradient-to-r from-[#E11D48]/90 to-[#FF416C]/90 border-white/60 text-white'
+                }`}
+              >
+                <span className="flex items-center gap-1 truncate">
+                  {accountStatus.isSaved ? (
+                    <Cloud className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
+                  ) : (
+                    <CloudOff className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
+                  )}
+                  <span className="truncate">{accountStatus.badgeLabel}</span>
+                </span>
+                <span className="underline shrink-0">
+                  {accountStatus.isSaved ? 'VER' : 'SALVAR'}
+                </span>
+              </button>
             </div>
           </div>
 
           {/* Squad & Voice Panel */}
-          <div className="pointer-events-auto w-44 sm:w-72 boom-metal-bg comic-plate -skew-x-3 p-2.5 sm:p-4">
-            <div className="skew-x-3">
+          <div className="pointer-events-auto w-42 sm:w-72 fn-card rounded-2xl p-2.5 sm:p-4">
+            <div>
               <div className="flex items-center justify-between gap-1 mb-2">
-                <h2 className="font-display text-xs sm:text-sm font-black italic text-white truncate">
+                <h2 className="font-hud text-xs sm:text-sm font-black uppercase text-white fn-text-outline truncate">
                   GRUPO & VOZ
                 </h2>
                 <button
                   onClick={() =>
                     onUpdateVoiceSettings({ enabled: !saveData.voiceSettings.enabled })
                   }
-                  className={`px-2 py-1 text-[11px] font-display font-black flex items-center gap-1 cursor-pointer min-h-[32px] border-2 border-[#090D16] ${
+                  className={`fn-btn px-2.5 py-1 rounded-xl text-[11px] font-hud font-black flex items-center gap-1 cursor-pointer min-h-[32px] hud-btn-fn fn-text-outline ${
                     saveData.voiceSettings.enabled
-                      ? 'bg-[#2EE56B] text-[#090D16]'
-                      : 'bg-slate-800 text-slate-200'
+                      ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
+                      : 'bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-slate-200'
                   }`}
                 >
-                  {saveData.voiceSettings.enabled ? <Mic className="w-3 h-3" /> : <MicOff className="w-3 h-3" />}
+                  {saveData.voiceSettings.enabled ? <Mic className="w-3 h-3 hud-icon-shadow" /> : <MicOff className="w-3 h-3 hud-icon-shadow" />}
                   <span>{saveData.voiceSettings.enabled ? 'VOZ' : 'OFF'}</span>
                 </button>
               </div>
 
               {activeRoom && (
-                <div className="mb-2 px-2 py-1 bg-[#090D16] border border-[#FFD400] flex items-center justify-between gap-1 text-[10px]">
-                  <span className="font-mono-num font-black text-[#FFD400]">
+                <div className="mb-2 px-2.5 py-1 rounded-xl bg-[#081226] border border-[#FFD400] flex items-center justify-between gap-1 text-[10px]">
+                  <span className="font-mono-num font-black text-[#FFE600]">
                     SALA: {activeRoom.code}
                   </span>
                   <button
@@ -412,15 +466,15 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 {party.map((m) => (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between px-2 py-1 bg-[#090D16] border border-white/10 text-[11px]"
+                    className="flex items-center justify-between px-2.5 py-1 rounded-xl bg-[#081226]/90 border border-white/15 text-[11px]"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Volume2
-                        className={`w-3 h-3 shrink-0 ${
-                          m.isPlayer && voiceStatus.speaking ? 'text-[#2EE56B]' : 'text-[#00E5FF]'
+                        className={`w-3 h-3 shrink-0 hud-icon-shadow ${
+                          m.isPlayer && voiceStatus.speaking ? 'text-[#2EE56B]' : 'text-[#38BDF8]'
                         }`}
                       />
-                      <span className="truncate font-bold text-white">{m.name}</span>
+                      <span className="truncate font-bold text-white fn-text-outline">{m.name}</span>
                     </div>
                     {!m.isPlayer && (
                       <button
@@ -437,29 +491,29 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
         </div>
 
-        {/* Bottom Row: Current Skin Card + GOLD BOOM Banner + Island Banner + Mode & Giant Arcade Play CTA */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5">
-          <div className="flex flex-col gap-2 max-w-md">
+        {/* Bottom Row: Current Skin Card + GOLD BOOM Banner + Island Banner + Mode & Giant Fortnite Play CTA */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2 sm:gap-2.5">
+          <div className="flex flex-col gap-1.5 sm:gap-2 max-w-md">
             {/* CURRENT SKIN CARD + TROCAR SKIN BUTTON */}
-            <div className="pointer-events-auto boom-metal-bg border-2 border-[#00D4FF] shadow-[4px_4px_0_#0A0A0A] -skew-x-3 p-2">
-              <div className="skew-x-3 flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
+            <div className="pointer-events-auto fn-card rounded-2xl border-[#00D4FF]/80 p-1.5 sm:p-2.5">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
                   <CosmeticThumbnail
                     previewKey={saveData.equippedSkin}
                     rarity={getCosmetic(saveData.equippedSkin).rarity}
                     size={52}
-                    className="w-10 h-10 border-2 border-[#0A0A0A] shrink-0"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-white/40 shrink-0"
                   />
                   <div className="min-w-0">
-                    <div className="text-[10px] font-display font-black text-[#00D4FF] flex items-center gap-1">
-                      <Shirt className="w-3 h-3 shrink-0" />
+                    <div className="text-[10px] font-hud font-black text-[#38BDF8] flex items-center gap-1 fn-text-outline !text-[#38BDF8]">
+                      <Shirt className="w-3 h-3 shrink-0 hud-icon-shadow" />
                       SKIN ATUAL
                     </div>
-                    <div className="font-display text-xs sm:text-sm font-black text-white truncate">
+                    <div className="font-hud text-xs sm:text-sm font-black text-white truncate fn-text-outline">
                       {getCosmetic(saveData.equippedSkin).name}
                     </div>
                     {saveData.equippedSkin === 'default' && (
-                      <div className="inline-block mt-0.5 px-1.5 py-0.5 bg-[#00D4FF]/20 border border-[#00D4FF] text-[10px] font-bold text-[#00D4FF]">
+                      <div className="hidden sm:inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] text-[10px] font-bold text-[#38BDF8]">
                         Você está usando Skin Default
                       </div>
                     )}
@@ -467,7 +521,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 </div>
                 <button
                   onClick={() => onNavigateTab?.('locker')}
-                  className="px-3 py-1.5 min-h-[36px] bg-[#FFD400] hover:bg-white text-[#0A0A0A] border-2 border-[#0A0A0A] font-display text-[11px] font-black whitespace-nowrap cursor-pointer shrink-0"
+                  className="fn-btn px-3 sm:px-4 py-1.5 min-h-[34px] sm:min-h-[38px] rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white hud-btn-fn fn-text-outline font-hud text-xs font-black uppercase whitespace-nowrap cursor-pointer shrink-0"
                 >
                   Trocar Skin
                 </button>
@@ -475,54 +529,56 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             </div>
 
             {/* GOLD BOOM EVENT BANNER */}
-            <div className="pointer-events-auto bg-gradient-to-r from-[#451A03]/95 via-[#78350F]/95 to-[#451A03]/95 border-2 border-[#FFD400] shadow-[4px_4px_0_#0A0A0A] -skew-x-3 p-2.5">
-              <div className="skew-x-3 flex items-center gap-2.5">
+            <div className="pointer-events-auto rounded-2xl bg-gradient-to-r from-[#451A03]/95 via-[#78350F]/95 to-[#451A03]/95 border-2 border-[#FFD400] shadow-[0_8px_22px_rgba(0,0,0,0.5)] p-1.5 sm:p-2.5">
+              <div className="flex items-center gap-2">
                 <div className="flex -space-x-2 shrink-0">
                   <CosmeticThumbnail
                     previewKey="pick_bisteca_dourada"
                     rarity="legendary"
                     size={54}
-                    className="w-10 h-10 border-2 border-[#FFD400]"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                   <CosmeticThumbnail
                     previewKey="skin_joreu_dourado"
                     rarity="legendary"
                     size={54}
-                    className="w-10 h-10 border-2 border-[#FFD400]"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                   <CosmeticThumbnail
                     previewKey="weapon_ar67_gold"
                     rarity="legendary"
                     size={54}
-                    className="w-10 h-10 border-2 border-[#FFD400]"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                   <CosmeticThumbnail
                     previewKey="back_raio_red_lock"
                     rarity="legendary"
                     size={54}
-                    className="w-10 h-10 border-2 border-[#FFD400]"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-xs font-black italic text-[#FFD400] flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span className="font-hud text-xs sm:text-sm font-black uppercase text-[#FFE600] flex items-center gap-1 fn-text-outline !text-[#FFE600]">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
                       GOLD BOOM - SÓ NOS BAÚS
                     </span>
-                    <span className="px-1.5 py-0.5 bg-[#0A0A0A] border border-[#FFD400] text-[10px] font-mono-num font-black text-[#FFD400] whitespace-nowrap">
-                      Baús abertos: {saveData.chestsOpened}
+                    <span className="px-2 py-0.5 rounded-full bg-[#0A0A0A]/85 border border-[#FFD400] text-[10px] font-mono-num font-black text-[#FFE600] whitespace-nowrap">
+                      Baús: {saveData.chestsOpened}
                     </span>
                   </div>
-                  <div className="text-[10px] text-amber-100 leading-tight mt-0.5">
+                  <div className="hidden sm:block text-[10px] text-amber-100 leading-tight mt-0.5">
                     Picareta Dourada de Bisteca (0,000322%) · Joréu Dourado (0,000000232%) · AR-67 Dourada (0,230%) · Mochila Raio Red Lock (0,000456%)
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto hidden md:block bg-[#161F33] comic-plate-sm -skew-x-6 px-4 py-2 text-xs text-slate-200">
-              <div className="skew-x-6">
-                <span className="font-display font-black text-[#FFD400]">ILHA 2200m · MAPA 3D ROYALE · 2 CHEFÕES</span>
+            <div className="pointer-events-auto hidden md:block fn-card rounded-2xl px-4 py-2 text-xs text-slate-200">
+              <div>
+                <span className="font-hud text-sm font-black text-[#FFE600] fn-text-outline !text-[#FFE600]">
+                  ILHA 2200m · MAPA 3D ROYALE · 2 CHEFÕES
+                </span>
                 <div className="text-[11px] text-slate-300">
                   Pico do Norte · Vale Central · Costa Oeste · Bastião Nordeste · Colina do Sul · Planalto Leste
                 </div>
@@ -534,18 +590,18 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             <div className="flex items-center justify-between sm:justify-end gap-2">
               <button
                 onClick={onTriggerEmote}
-                className="px-3.5 py-2 min-h-[44px] -skew-x-6 comic-plate-sm bg-[#161F33] hover:bg-slate-800 text-xs font-display font-black text-[#FFE600] flex items-center gap-1.5 cursor-pointer"
+                className="fn-btn px-4 py-2 min-h-[42px] sm:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0E1E3B] text-xs sm:text-sm font-hud font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 skew-x-6" />
-                <span className="skew-x-6">EMOTE</span>
+                <Sparkles className="w-4 h-4 hud-icon-shadow" />
+                <span>EMOTE</span>
               </button>
 
               <button
                 onClick={() => setModeModalOpen(true)}
-                className="px-4 py-2 min-h-[44px] -skew-x-6 comic-plate-sm bg-[#090D16] hover:bg-[#161F33] border-2 border-[#00E5FF] text-xs font-display font-black text-white flex items-center gap-2 cursor-pointer"
+                className="fn-btn px-4 py-2 min-h-[42px] sm:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#0E254B] to-[#08152E] border-[#00E5FF] text-xs sm:text-sm font-hud font-black uppercase text-white fn-text-outline flex items-center gap-2 cursor-pointer"
               >
-                <span className="skew-x-6 text-[#00E5FF]">SELEÇÃO DE MODO:</span>
-                <span className="skew-x-6 text-[#FFE600]">
+                <span className="text-[#38BDF8]">MODO:</span>
+                <span className="text-[#FFE600]">
                   {MODE_LABELS[mode]} · {buildRule === 'build' ? 'COM CONSTRUÇÃO' : 'SEM CONSTRUÇÃO'}
                 </span>
               </button>
@@ -553,10 +609,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
             <button
               onClick={onStartMatch}
-              className="w-full sm:w-auto px-9 py-3.5 min-h-[54px] -skew-x-6 comic-plate-lg boom-btn-cta hover:brightness-110 active:scale-[0.98] font-display text-lg sm:text-xl font-black italic tracking-tight flex items-center justify-center gap-2.5 cursor-pointer transition-all"
+              className="fn-btn w-full sm:w-auto px-8 sm:px-11 py-3 sm:py-4 min-h-[52px] sm:min-h-[60px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF9500] border-2 border-white/85 shadow-[0_10px_28px_rgba(255,170,0,0.48)] font-hud text-xl sm:text-2xl font-black uppercase tracking-wide flex items-center justify-center gap-2.5 cursor-pointer fn-text-outline"
             >
-              <Play className="w-5 h-5 fill-[#090D16] skew-x-6" />
-              <span className="skew-x-6">
+              <Play className="w-6 h-6 fill-white hud-icon-shadow" />
+              <span>
                 JOGAR ({MODE_LABELS[mode]} · {buildRule === 'build' ? 'CONSTRUÇÃO' : 'SEM CONSTRUÇÃO'})
               </span>
             </button>
@@ -566,19 +622,19 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
         {/* MODAL SELEÇÃO DE MODO (4 TIMES × COM/SEM CONSTRUÇÃO) */}
         {modeModalOpen && (
           <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4">
-            <div className="boom-metal-bg comic-plate-lg max-w-3xl w-full p-5 sm:p-6">
+            <div className="fn-card rounded-3xl max-w-3xl w-full p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b-2 border-[#FFD400]/40">
                 <div>
-                  <div className="text-[11px] font-display font-black text-[#00E5FF]">
+                  <div className="text-xs font-hud font-black uppercase text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
                     CONFIGURE SUA PARTIDA NA ILHA ROYALE
                   </div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-black italic text-white comic-text-stroke">
+                  <h2 className="font-hud text-2xl sm:text-3xl font-black uppercase text-white fn-text-outline">
                     SELEÇÃO DE MODO
                   </h2>
                 </div>
                 <button
                   onClick={() => setModeModalOpen(false)}
-                  className="px-3 py-1.5 bg-[#FF3366] text-white font-display text-xs font-black border-2 border-[#090D16] cursor-pointer"
+                  className="fn-btn px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white font-hud text-xs font-black hud-btn-fn fn-text-outline cursor-pointer"
                 >
                   FECHAR
                 </button>
@@ -586,8 +642,8 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
                 {/* Coluna 1: Tamanho do Time */}
-                <div className="bg-[#090D16] comic-plate-sm p-3.5 space-y-2">
-                  <div className="text-xs font-display font-black text-[#FFE600] mb-2">
+                <div className="bg-[#081226]/90 rounded-2xl border border-white/15 p-3.5 space-y-2">
+                  <div className="text-xs font-hud font-black uppercase text-[#FFE600] mb-2 fn-text-outline !text-[#FFE600]">
                     1. TAMANHO DO TIME
                   </div>
                   {(
@@ -601,14 +657,14 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     <button
                       key={mId}
                       onClick={() => onSelectMode(mId)}
-                      className={`w-full text-left p-3 border-2 transition-colors cursor-pointer ${
+                      className={`fn-btn w-full text-left p-3 rounded-xl border-2 cursor-pointer ${
                         mode === mId
-                          ? 'bg-[#00E5FF] text-[#090D16] border-[#FFE600]'
-                          : 'bg-[#161F33] text-white border-[#090D16] hover:border-[#00E5FF]'
+                          ? 'bg-gradient-to-r from-[#00E5FF] to-[#0284C7] text-white border-white/80 shadow-lg'
+                          : 'bg-[#122447] text-white border-white/10 hover:border-[#38BDF8]'
                       }`}
                     >
-                      <div className="font-display text-sm font-black">{label}</div>
-                      <div className={`text-[11px] ${mode === mId ? 'text-[#090D16] font-bold' : 'text-slate-300'}`}>
+                      <div className="font-hud text-base font-black fn-text-outline">{label}</div>
+                      <div className={`text-[11px] ${mode === mId ? 'text-sky-50 font-bold' : 'text-slate-300'}`}>
                         {desc}
                       </div>
                     </button>
@@ -616,9 +672,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 </div>
 
                 {/* Coluna 2: Construção */}
-                <div className="bg-[#090D16] comic-plate-sm p-3.5 space-y-2 flex flex-col justify-between">
+                <div className="bg-[#081226]/90 rounded-2xl border border-white/15 p-3.5 space-y-2 flex flex-col justify-between">
                   <div className="space-y-2">
-                    <div className="text-xs font-display font-black text-[#FFE600] mb-2">
+                    <div className="text-xs font-hud font-black uppercase text-[#FFE600] mb-2 fn-text-outline !text-[#FFE600]">
                       2. REGRA DE CONSTRUÇÃO
                     </div>
                     {(
@@ -630,23 +686,23 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       <button
                         key={rId}
                         onClick={() => onSelectBuildRule(rId)}
-                        className={`w-full text-left p-3.5 border-2 transition-colors cursor-pointer ${
+                        className={`fn-btn w-full text-left p-3.5 rounded-xl border-2 cursor-pointer ${
                           buildRule === rId
-                            ? 'bg-[#FFE600] text-[#090D16] border-white'
-                            : 'bg-[#161F33] text-white border-[#090D16] hover:border-[#FFE600]'
+                            ? 'bg-gradient-to-r from-[#FFE600] to-[#FF9500] text-white border-white/85 shadow-lg'
+                            : 'bg-[#122447] text-white border-white/10 hover:border-[#FFE600]'
                         }`}
                       >
-                        <div className="font-display text-sm font-black">{label}</div>
-                        <div className={`text-[11px] ${buildRule === rId ? 'text-[#090D16] font-bold' : 'text-slate-300'}`}>
+                        <div className="font-hud text-base font-black fn-text-outline">{label}</div>
+                        <div className={`text-[11px] ${buildRule === rId ? 'text-amber-50 font-bold' : 'text-slate-300'}`}>
                           {desc}
                         </div>
                       </button>
                     ))}
                   </div>
 
-                  <div className="p-3 bg-[#161F33] border-2 border-[#00E5FF] mt-3">
-                    <div className="text-[10px] font-display font-black text-[#00E5FF]">RESUMO SELECIONADO</div>
-                    <div className="font-display text-base font-black text-white">
+                  <div className="p-3 rounded-xl bg-[#122447] border-2 border-[#00E5FF] mt-3">
+                    <div className="text-[10px] font-hud font-black text-[#38BDF8]">RESUMO SELECIONADO</div>
+                    <div className="font-hud text-base font-black text-white fn-text-outline">
                       {MODE_LABELS[mode]} · {buildRule === 'build' ? 'COM CONSTRUÇÃO' : 'SEM CONSTRUÇÃO'}
                     </div>
                   </div>
@@ -656,19 +712,19 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               <div className="flex flex-wrap items-center justify-end gap-3">
                 <button
                   onClick={() => setModeModalOpen(false)}
-                  className="px-5 py-2.5 min-h-[44px] -skew-x-6 comic-plate-sm bg-slate-800 hover:bg-slate-700 text-white font-display text-xs font-black cursor-pointer"
+                  className="fn-btn px-5 py-2.5 min-h-[44px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-white font-hud text-sm font-black uppercase fn-text-outline cursor-pointer"
                 >
-                  <span className="skew-x-6 inline-block">CONFIRMAR</span>
+                  <span>CONFIRMAR</span>
                 </button>
                 <button
                   onClick={() => {
                     setModeModalOpen(false);
                     onStartMatch();
                   }}
-                  className="px-7 py-2.5 min-h-[44px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm font-black cursor-pointer flex items-center gap-2"
+                  className="fn-btn px-7 py-2.5 min-h-[44px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer flex items-center gap-2"
                 >
-                  <Play className="w-4 h-4 fill-[#090D16] skew-x-6" />
-                  <span className="skew-x-6">JOGAR AGORA</span>
+                  <Play className="w-4 h-4 fill-white hud-icon-shadow" />
+                  <span>JOGAR AGORA</span>
                 </button>
               </div>
             </div>
@@ -724,17 +780,17 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
                     onClick={() => onNavigateTab?.('battlepass')}
-                    className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm sm:text-base font-black cursor-pointer flex items-center gap-2"
+                    className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer flex items-center gap-2"
                   >
-                    <Crown className="w-4 h-4 skew-x-6" />
-                    <span className="skew-x-6">VER PASSE</span>
+                    <Crown className="w-4 h-4 hud-icon-shadow" />
+                    <span>VER PASSE</span>
                   </button>
                   <button
                     onClick={() => onNavigateTab?.('shop')}
-                    className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate bg-[#00E5FF] hover:bg-white text-[#090D16] font-display text-sm sm:text-base font-black cursor-pointer flex items-center gap-2"
+                    className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud text-base font-black uppercase cursor-pointer flex items-center gap-2"
                   >
-                    <ShoppingBag className="w-4 h-4 skew-x-6" />
-                    <span className="skew-x-6">VER LOJA</span>
+                    <ShoppingBag className="w-4 h-4 hud-icon-shadow" />
+                    <span>VER LOJA</span>
                   </button>
                 </div>
               </div>
@@ -861,28 +917,28 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
     return (
       <BattlePassErrorBoundary resetKey={`${passPage}-${selectedTier}-${selectedTrack}`}>
       <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex flex-col lg:flex-row justify-between p-3 sm:p-5 gap-4 overflow-y-auto lg:overflow-hidden">
-        <div className="pointer-events-auto w-full lg:w-[54%] boom-metal-bg comic-plate-lg p-3 sm:p-4 flex flex-col justify-between max-h-[62vh] lg:max-h-full overflow-y-auto">
+        <div className="pointer-events-auto w-full lg:w-[54%] fn-card rounded-3xl p-3 sm:p-4 flex flex-col justify-between max-h-[62vh] lg:max-h-full overflow-y-auto">
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b-2 border-[#090D16]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-white/15">
               <div>
-                <div className="text-[11px] font-display font-black text-[#FFE600]">
+                <div className="text-xs font-hud font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600]">
                   TEMPORADA 1 · GUERREIROS BRITÂNICOS
                 </div>
-                <h2 className="font-display text-xl sm:text-2xl font-black italic text-white comic-text-stroke">
+                <h2 className="font-hud text-xl sm:text-2xl font-black uppercase text-white fn-text-outline">
                   PASSE DE BATALHA (0–100)
                 </h2>
               </div>
               <div className="flex items-center gap-3">
                 <div className="text-right min-w-[115px]">
-                  <div className="font-mono-num text-sm font-black text-[#FFE600]">
+                  <div className="font-mono-num text-sm font-black text-[#FFE600] fn-text-outline !text-[#FFE600]">
                     Nível {level} / 100
                   </div>
-                  <div className="font-mono-num text-[11px] text-[#00E5FF]">
+                  <div className="font-mono-num text-[11px] text-[#38BDF8]">
                     {currentXp}/{nextLevelXp} XP
                   </div>
-                  <div className="w-full h-1.5 bg-[#090D16] border border-[#090D16] mt-0.5 overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-[#090D16] border border-white/20 mt-0.5 overflow-hidden">
                     <div
-                      className="h-full bg-[#FFE600]"
+                      className="h-full rounded-full bg-gradient-to-r from-[#FFE600] to-[#FF9500]"
                       style={{ width: `${Math.min(100, (currentXp / nextLevelXp) * 100)}%` }}
                     />
                   </div>
@@ -897,10 +953,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                           onBuyPremiumPass();
                         }
                       }}
-                      className="px-3.5 py-2 min-h-[40px] -skew-x-6 comic-plate-sm boom-btn-cta hover:brightness-110 font-display font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                      className="fn-btn px-3.5 py-2 min-h-[40px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-xs uppercase fn-text-outline flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Crown className="w-4 h-4 skew-x-6" />
-                      <span className="skew-x-6">PASSE - 15.000.000 B-Coins</span>
+                      <Crown className="w-4 h-4 hud-icon-shadow" />
+                      <span>PASSE - 15.000.000 B-Coins</span>
                     </button>
                     <button
                       onClick={() => {
@@ -910,10 +966,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                           onBuyPassBundle50();
                         }
                       }}
-                      className="px-3.5 py-2 min-h-[40px] -skew-x-6 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                      className="fn-btn px-3.5 py-2 min-h-[40px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud font-black text-xs uppercase flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Sparkles className="w-4 h-4 skew-x-6" />
-                      <span className="skew-x-6">COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins</span>
+                      <Sparkles className="w-4 h-4 hud-icon-shadow" />
+                      <span>COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins</span>
                     </button>
                   </div>
                 )}
@@ -929,7 +985,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   const first = BATTLE_PASS_TIERS.find((t) => t.page === next);
                   if (first) setSelectedTier(first.tier);
                 }}
-                className="p-2 bg-[#090D16] text-white border-2 border-[#090D16] cursor-pointer shrink-0 min-h-[38px]"
+                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[38px]"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -946,27 +1002,27 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       const first = BATTLE_PASS_TIERS.find((t) => t.page === pg);
                       if (first) setSelectedTier(first.tier);
                     }}
-                    className={`px-3 py-1.5 -skew-x-6 border-2 border-[#090D16] text-xs font-display font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
+                    className={`fn-btn px-3 py-1.5 rounded-xl border-2 text-xs font-hud font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] fn-text-outline ${
                       active
-                        ? 'bg-[#00E5FF] text-[#090D16]'
-                        : 'bg-[#090D16] text-slate-200 hover:text-[#FFE600]'
+                        ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] border-white/80 text-white'
+                        : 'bg-[#091224] border-white/15 text-slate-200 hover:border-[#FFE600]'
                     }`}
                   >
-                    <span className="skew-x-6 inline-block">Pág. {pg} ({startLvl}–{endLvl})</span>
+                    <span>Pág. {pg} ({startLvl}–{endLvl})</span>
                   </button>
                 );
               })}
 
               <button
                 onClick={() => setPassPage(11)}
-                className={`px-3 py-1.5 -skew-x-6 border-2 text-xs font-display font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] flex items-center gap-1 ${
+                className={`fn-btn px-3 py-1.5 rounded-xl border-2 text-xs font-hud font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] flex items-center gap-1 fn-text-outline ${
                   isSecretPage
-                    ? 'bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] border-white'
-                    : 'bg-[#090D16] text-[#FF2E88] border-[#FF2E88] hover:text-white'
+                    ? 'bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-white border-white'
+                    : 'bg-[#091224] text-[#FF2E88] border-[#FF2E88] hover:text-white'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 skew-x-6 shrink-0" />
-                <span className="skew-x-6 inline-block">Pág. 11 · SECRETA</span>
+                <Sparkles className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
+                <span>Pág. 11 · SECRETA</span>
               </button>
 
               <button
@@ -978,7 +1034,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     if (first) setSelectedTier(first.tier);
                   }
                 }}
-                className="p-2 bg-[#090D16] text-white border-2 border-[#090D16] cursor-pointer shrink-0 min-h-[38px]"
+                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[38px]"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -992,6 +1048,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       previewKey="skin_midgard"
                       rarity="mythic"
                       size={144}
+                      autoSpin={false}
                       className="w-32 h-32 bg-[#090D16]"
                     />
                   </div>
@@ -1086,6 +1143,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                           previewKey={previewKey}
                           rarity={tierObj.premiumReward.rarity}
                           size={72}
+                          autoSpin={false}
                           className="w-14 h-14 border-2 border-[#090D16]"
                         />
                       </div>
@@ -1149,16 +1207,16 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               )}
             </div>
           ) : (
-            <div className="pointer-events-auto boom-metal-bg comic-plate-lg p-4 sm:p-5">
+            <div className="pointer-events-auto fn-card rounded-3xl p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="font-display text-xs font-black uppercase" style={{ color: activeRarity.hex }}>
+                <div className="font-hud text-sm font-black uppercase" style={{ color: activeRarity.hex }}>
                   {activeRarity.label} · NÍVEL {activeTierObj.tier}
                 </div>
                 {activeTierObj.freeReward && (
-                  <div className="flex items-center gap-1 bg-[#090D16] p-1 border border-white/15">
+                  <div className="flex items-center gap-1 rounded-xl bg-[#090D16] p-1 border border-white/15">
                     <button
                       onClick={() => setSelectedTrack('free')}
-                      className={`px-2.5 py-1 text-[11px] font-display font-black cursor-pointer ${
+                      className={`fn-btn px-2.5 py-1 rounded-lg text-[11px] font-hud font-black cursor-pointer ${
                         selectedTrack === 'free' ? 'bg-[#00E5FF] text-[#090D16]' : 'text-slate-300'
                       }`}
                     >
@@ -1166,7 +1224,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     </button>
                     <button
                       onClick={() => setSelectedTrack('premium')}
-                      className={`px-2.5 py-1 text-[11px] font-display font-black cursor-pointer ${
+                      className={`fn-btn px-2.5 py-1 rounded-lg text-[11px] font-hud font-black cursor-pointer ${
                         selectedTrack === 'premium' ? 'bg-[#FFE600] text-[#090D16]' : 'text-slate-300'
                       }`}
                     >
@@ -1176,15 +1234,20 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 )}
               </div>
 
+              <div className="mb-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#090D16] border border-[#00E5FF] text-[10px] font-hud font-black text-[#38BDF8]">
+                ARRASTE A SKIN ACIMA PARA GIRAR 360°
+              </div>
+
               <div className="flex items-start gap-3 mb-4">
                 <CosmeticThumbnail
                   previewKey={activeCosmetic ? activeCosmetic.id : 'bcoins'}
                   rarity={activeReward.rarity}
                   size={108}
-                  className="w-24 h-24 border-2 border-[#FFD400] shrink-0"
+                  autoSpin={false}
+                  className="w-24 h-24 rounded-2xl border-2 border-[#FFD400] shrink-0"
                 />
                 <div className="min-w-0">
-                  <h3 className="font-display text-xl sm:text-2xl font-black italic text-white comic-text-stroke mb-1">
+                  <h3 className="font-hud text-xl sm:text-2xl font-black uppercase text-white fn-text-outline mb-1">
                     {activeReward.label}
                   </h3>
                   <p className="text-xs text-slate-200 leading-relaxed">
@@ -1196,18 +1259,18 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               </div>
 
               {isClaimed ? (
-                <div className="w-full py-3 bg-[#2EE56B] text-[#090D16] comic-plate-sm font-display font-black text-sm text-center">
+                <div className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white fn-text-outline hud-btn-fn font-hud font-black text-base text-center">
                   RECOMPENSA RESGATADA
                 </div>
               ) : canClaim ? (
                 <button
                   onClick={() => onClaimPassReward(activeTierObj.tier, selectedTrack)}
-                  className="w-full py-3 min-h-[48px] -skew-x-3 comic-plate boom-btn-cta hover:brightness-110 font-display text-base font-black cursor-pointer"
+                  className="fn-btn w-full py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
                 >
-                  <span className="skew-x-3 inline-block">RESGATAR RECOMPENSA</span>
+                  <span>RESGATAR RECOMPENSA</span>
                 </button>
               ) : !isTierUnlocked ? (
-                <div className="w-full py-3 bg-[#090D16] text-slate-300 comic-plate-sm font-semibold text-xs text-center">
+                <div className="w-full py-3 rounded-2xl bg-[#090D16] text-slate-300 border border-white/15 font-semibold text-xs text-center">
                   Alcance o Nível {activeTierObj.tier} jogando partidas para desbloquear
                 </div>
               ) : (
@@ -1220,9 +1283,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         onBuyPremiumPass();
                       }
                     }}
-                    className="w-full py-3 min-h-[48px] -skew-x-3 comic-plate boom-btn-cta hover:brightness-110 font-display font-black text-sm cursor-pointer"
+                    className="fn-btn w-full py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-sm uppercase fn-text-outline cursor-pointer"
                   >
-                    <span className="skew-x-3 inline-block">
+                    <span>
                       PASSE - 15.000.000 B-Coins
                     </span>
                   </button>
@@ -1234,14 +1297,14 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         onBuyPassBundle50();
                       }
                     }}
-                    className="w-full py-2.5 min-h-[44px] -skew-x-3 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs cursor-pointer"
+                    className="fn-btn w-full py-2.5 min-h-[44px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud font-black text-xs uppercase cursor-pointer"
                   >
-                    <span className="skew-x-3 inline-block">
+                    <span>
                       COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins
                     </span>
                   </button>
                   {saveData.bcoins < BATTLE_PASS_PRICE && (
-                    <div className="w-full py-2 px-3 bg-[#090D16] border border-[#FF3366] text-center font-display font-black text-xs text-[#FF3366]">
+                    <div className="w-full py-2 px-3 rounded-xl bg-[#090D16] border border-[#FF3366] text-center font-hud font-black text-xs text-[#FF3366]">
                       SALDO INSUFICIENTE · JOGUE PARA GANHAR MAIS B-COINS
                     </div>
                   )}
@@ -1337,26 +1400,26 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
     const owned = lockerFilter === 'skin' ? [DEFAULT_META, ...ownedBase] : ownedBase;
     return (
       <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex">
-        <div className="pointer-events-auto w-full max-w-md boom-metal-bg border-r-[3px] border-[#FFD400] p-4 sm:p-6 overflow-y-auto">
-          <h2 className="font-display text-2xl font-black italic text-white comic-text-stroke mb-1">
+        <div className="pointer-events-auto w-full max-w-md fn-card border-r-[3px] border-[#FFD400] p-4 sm:p-6 overflow-y-auto">
+          <h2 className="font-hud text-3xl font-black uppercase text-white fn-text-outline mb-1">
             VESTIÁRIO
           </h2>
           <p className="text-xs text-slate-300 mb-3">
             Selecione seu visual para ver o retrato oficial e o modelo 3D detalhado ao vivo
           </p>
 
-          <div className="mb-4 p-2.5 bg-[#090D16] border-2 border-[#00D4FF] flex items-center gap-3">
+          <div className="mb-4 p-2.5 rounded-2xl bg-[#081226] border-2 border-[#00D4FF] flex items-center gap-3 shadow-md">
             <CosmeticThumbnail
               previewKey={saveData.equippedSkin}
               rarity={getCosmetic(saveData.equippedSkin).rarity}
               size={104}
-              className="w-20 h-20 border-2 border-[#FFD400] shrink-0"
+              className="w-20 h-20 rounded-xl border-2 border-[#FFD400] shrink-0"
             />
             <div className="min-w-0">
-              <div className="text-[10px] font-display font-black text-[#00D4FF]">
+              <div className="text-[10px] font-hud font-black text-[#38BDF8]">
                 TRAJE EQUIPADO · RETRATO + 3D
               </div>
-              <div className="font-display text-base font-black text-white truncate">
+              <div className="font-hud text-lg font-black text-white truncate fn-text-outline">
                 {getCosmetic(saveData.equippedSkin).name}
               </div>
               <div className="text-[11px] text-slate-300 line-clamp-2">
@@ -1365,7 +1428,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#0A0A0A] comic-plate-sm mb-5 overflow-x-auto">
+          <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#081226] border border-white/15 mb-5 overflow-x-auto">
             {(
               [
                 ['skin', 'Trajes'],
@@ -1381,12 +1444,12 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               <button
                 key={k}
                 onClick={() => setLockerFilter(k)}
-                className={`flex-1 px-2.5 py-2 min-h-[40px] text-xs font-display font-black cursor-pointer whitespace-nowrap ${
+                className={`fn-btn flex-1 px-3 py-2 rounded-xl min-h-[40px] text-xs font-hud font-black uppercase cursor-pointer whitespace-nowrap fn-text-outline ${
                   lockerFilter === k
                     ? k === 'pass_exclusive'
-                      ? 'bg-[#FF2E88] text-white'
-                      : 'bg-[#FFD400] text-[#0A0A0A]'
-                    : 'text-slate-300 hover:text-white'
+                      ? 'bg-gradient-to-b from-[#FF2E88] to-[#DB2777] text-white'
+                      : 'bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white'
+                    : 'text-slate-200 hover:text-white'
                 }`}
               >
                 {label}
@@ -1395,7 +1458,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
 
           {owned.length === 0 ? (
-            <div className="p-4 bg-[#0A0A0A] border-2 border-white/15 text-xs text-slate-300 text-center">
+            <div className="p-4 rounded-2xl bg-[#081226] border border-white/15 text-xs text-slate-300 text-center">
               Nenhum item exclusivo desbloqueado nesta categoria ainda. Suba o Passe de Batalha para desbloquear!
             </div>
           ) : (
@@ -1408,12 +1471,12 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   <button
                     key={item.id}
                     onClick={() => onEquipCosmetic(item)}
-                    className={`text-left p-3 comic-plate-sm transition-transform cursor-pointer flex items-center justify-between gap-3 min-h-[70px] ${
+                    className={`fn-btn text-left p-3 rounded-2xl border-2 cursor-pointer flex items-center justify-between gap-3 min-h-[70px] shadow-md ${
                       eq
-                        ? 'bg-[#FFD400] text-[#0A0A0A]'
+                        ? 'bg-gradient-to-r from-[#FFE600] to-[#FF9500] border-white text-white'
                         : isDefaultRandom
-                          ? 'bg-[#0F1B33] border-[#00D4FF] text-white hover:bg-slate-900'
-                          : 'bg-[#0A0A0A] text-white hover:bg-slate-900'
+                          ? 'bg-[#0F1F3D] border-[#00D4FF] text-white hover:bg-[#173060]'
+                          : 'bg-[#081226] border-white/15 text-white hover:border-[#38BDF8]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -1421,22 +1484,22 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         previewKey={item.id}
                         rarity={item.rarity}
                         size={64}
-                        className="w-12 h-12 border-2 border-[#0A0A0A] shrink-0"
+                        className="w-12 h-12 rounded-xl border-2 border-white/40 shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="font-display font-black text-sm truncate flex items-center gap-1.5">
+                        <div className="font-hud font-black text-base truncate flex items-center gap-1.5 fn-text-outline">
                           <span className="truncate">
                             {isDefaultRandom ? 'Default (Aleatório entre 4)' : item.name}
                           </span>
                           {isDefaultRandom && (
                             <Shuffle
-                              className={`w-3.5 h-3.5 shrink-0 ${eq ? 'text-[#0A0A0A]' : 'text-[#00D4FF]'}`}
+                              className={`w-3.5 h-3.5 shrink-0 ${eq ? 'text-white' : 'text-[#38BDF8]'}`}
                             />
                           )}
                         </div>
                         {(item.isMidgardSecret || item.isBattlePassExclusive) && (
                           <div
-                            className={`inline-block mt-0.5 mb-0.5 px-1.5 py-0.5 text-[9px] font-display font-black ${
+                            className={`inline-block mt-0.5 mb-0.5 px-2 py-0.5 rounded-full text-[9px] font-hud font-black ${
                               item.isMidgardSecret
                                 ? 'bg-[#FF2E88] text-white'
                                 : 'bg-[#00D4FF] text-[#090D16]'
@@ -1447,12 +1510,12 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                               : 'EXCLUSIVO DO PASSE'}
                           </div>
                         )}
-                        <div className={`text-xs truncate ${eq ? 'text-[#0A0A0A]/80 font-bold' : 'text-slate-400'}`}>
+                        <div className={`text-xs truncate ${eq ? 'text-amber-50 font-bold' : 'text-slate-400'}`}>
                           {r.label} · {item.description}
                         </div>
                       </div>
                     </div>
-                    {eq && <Check className="w-5 h-5 text-[#0A0A0A] shrink-0" />}
+                    {eq && <Check className="w-5 h-5 text-white shrink-0 hud-icon-shadow" />}
                   </button>
                 );
               })}
@@ -1484,27 +1547,27 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
       return (
         <div
           key={item.id}
-          className="boom-metal-bg comic-plate p-4 flex flex-col justify-between"
+          className="fn-card rounded-2xl p-4 flex flex-col justify-between"
           style={{ borderTopColor: r.hex, borderTopWidth: '5px' }}
         >
           <div>
-            <div className="h-36 mb-3 border-2 border-[#090D16] bg-[#070E1E] flex items-center justify-center relative overflow-hidden">
+            <div className="h-36 mb-3 rounded-xl border-2 border-white/15 bg-[#070E1E] flex items-center justify-center relative overflow-hidden">
               <CosmeticThumbnail
                 previewKey={item.id}
                 rarity={item.rarity}
                 size={136}
-                className="w-32 h-32"
+                className="w-32 h-32 rounded-lg"
               />
-              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 bg-[#090D16]/85 border border-[#FFE600] text-[9px] font-mono-num font-black text-[#FFE600]">
+              <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-[#090D16]/85 border border-[#FFE600] text-[9px] font-mono-num font-black text-[#FFE600]">
                 RETRATO + 3D
               </span>
               {owned && (
-                <span className="absolute top-1.5 left-1.5 px-2 py-0.5 bg-[#2EE56B] text-[#090D16] border border-[#090D16] text-[9px] font-display font-black">
+                <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-[#2EE56B] text-[#090D16] text-[9px] font-hud font-black">
                   JÁ POSSUI
                 </span>
               )}
             </div>
-            <h3 className="font-display font-black text-base text-white">{item.name}</h3>
+            <h3 className="font-hud font-black text-lg text-white fn-text-outline">{item.name}</h3>
             <div className="text-xs font-bold mb-2" style={{ color: r.hex }}>
               {r.label} · EXCLUSIVO DA LOJA
             </div>
@@ -1514,13 +1577,13 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           {owned ? (
             <button
               onClick={() => onEquipCosmetic(item)}
-              className={`w-full py-2.5 min-h-[44px] -skew-x-3 comic-plate-sm font-display text-xs font-black cursor-pointer ${
+              className={`fn-btn w-full py-2.5 min-h-[44px] rounded-xl hud-btn-fn font-hud text-sm font-black uppercase fn-text-outline cursor-pointer ${
                 equipped
-                  ? 'bg-[#2EE56B] text-[#090D16]'
-                  : 'bg-[#090D16] hover:bg-slate-800 text-white'
+                  ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
+                  : 'bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-white'
               }`}
             >
-              <span className="skew-x-3 inline-block">{equipped ? 'EQUIPADO' : 'EQUIPAR ITEM'}</span>
+              <span>{equipped ? 'EQUIPADO' : 'EQUIPAR ITEM'}</span>
             </button>
           ) : (
             <button
@@ -1529,10 +1592,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 onBuyCosmetic(item);
               }}
               disabled={!canAfford}
-              className="w-full py-2.5 min-h-[44px] -skew-x-3 comic-plate-sm boom-btn-cta hover:brightness-110 disabled:opacity-40 font-display font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              className="fn-btn w-full py-2.5 min-h-[44px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] disabled:opacity-40 font-hud font-black text-sm uppercase fn-text-outline flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Coins className="w-3.5 h-3.5 skew-x-3" />
-              <span className="skew-x-3">COMPRAR · {item.price}</span>
+              <Coins className="w-4 h-4 hud-icon-shadow" />
+              <span>COMPRAR · {item.price}</span>
             </button>
           )}
         </div>
@@ -1564,8 +1627,8 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
         <div className="max-w-6xl mx-auto">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b-2 border-[#FFE600]/40">
             <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-black italic text-white comic-text-stroke flex items-center gap-2">
-                <ShoppingBag className="w-6 h-6 text-[#FFE600]" />
+              <h2 className="font-hud text-2xl sm:text-3xl font-black uppercase text-white fn-text-outline flex items-center gap-2">
+                <ShoppingBag className="w-6 h-6 text-[#FFE600] hud-icon-shadow" />
                 LOJA EXCLUSIVA 3D
               </h2>
               <p className="text-xs sm:text-sm text-slate-300">
@@ -1574,19 +1637,19 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <div className="px-3.5 py-2 bg-[#090D16] comic-plate-sm border-[#00D4FF] -skew-x-6 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#00D4FF] skew-x-6 shrink-0" />
-                <div className="skew-x-6 text-xs">
-                  <div className="font-display font-black text-[#00D4FF]">
+              <div className="px-4 py-2 rounded-2xl fn-card border-[#00D4FF] flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#38BDF8] shrink-0 hud-icon-shadow" />
+                <div className="text-xs">
+                  <div className="font-hud font-black text-[#38BDF8]">
                     Nova Loja em: {shopSchedule.formattedCountdown}
                   </div>
                   <div className="text-[10px] text-slate-300">Atualiza todo dia às 21:00</div>
                 </div>
               </div>
 
-              <div className="px-4 py-2 bg-[#071020] comic-plate-sm -skew-x-6 font-mono-num text-base sm:text-lg font-black text-[#FFE600] flex items-center gap-2 border-[#FFE600]">
-                <Coins className="w-5 h-5 skew-x-6" />
-                <span className="skew-x-6">{saveData.bcoins.toLocaleString('pt-BR')} B-COINS</span>
+              <div className="px-4 py-2 rounded-full fn-card font-mono-num text-base sm:text-lg font-black text-[#FFE600] flex items-center gap-2 border-[#FFE600]">
+                <Coins className="w-5 h-5 hud-icon-shadow" />
+                <span className="fn-text-outline !text-[#FFE600]">{saveData.bcoins.toLocaleString('pt-BR')} B-COINS</span>
               </div>
             </div>
           </div>
@@ -1648,6 +1711,232 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTab === 'account') {
+    const unlockedSkinsCount = saveData.ownedCosmetics.filter((id) => {
+      const item = COSMETICS.find((c) => c.id === id);
+      return item?.type === 'skin';
+    }).length;
+
+    return (
+      <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 boom-metal-bg overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-5xl mx-auto space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-[#FFD400]/40">
+            <div>
+              <h2 className="font-hud text-2xl sm:text-3xl font-black uppercase text-white fn-text-outline flex items-center gap-2.5">
+                <UserCheck className="w-7 h-7 text-[#FFD400] hud-icon-shadow" />
+                CONTA DO JOGADOR
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300">
+                Registre seu nome, email e senha para proteger seus B-Coins, skins e nível sem perder seu progresso atual.
+              </p>
+            </div>
+
+            <div
+              data-testid="account-status-badge"
+              className={`px-4 py-2 rounded-full border-2 font-hud text-xs sm:text-sm font-black uppercase flex items-center gap-2 shadow-md fn-text-outline ${
+                accountStatus.isSaved
+                  ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white border-white/70'
+                  : 'bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white border-white/70'
+              }`}
+            >
+              {accountStatus.isSaved ? (
+                <Cloud className="w-4 h-4 hud-icon-shadow" />
+              ) : (
+                <CloudOff className="w-4 h-4 hud-icon-shadow" />
+              )}
+              <span>{accountStatus.badgeLabel}</span>
+            </div>
+          </div>
+
+          {/* Account Save Status Banner */}
+          <div
+            className={`fn-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              accountStatus.isSaved ? 'border-[#2EE56B]' : 'border-[#FF3366]'
+            }`}
+          >
+            <div className="space-y-1">
+              <div
+                className={`font-hud text-base sm:text-lg font-black uppercase fn-text-outline ${
+                  accountStatus.isSaved ? '!text-[#38EF7D]' : '!text-[#FFE600]'
+                }`}
+              >
+                {accountStatus.isSaved
+                  ? accountStatus.isCloudSynced
+                    ? 'CONTA SALVA E SINCRONIZADA NA NUVEM'
+                    : 'CONTA SALVA COM PROGRESSO PRESERVADO'
+                  : 'ATENÇÃO: CONTA AINDA NÃO SALVA'}
+              </div>
+              <p className="text-xs text-slate-200 leading-relaxed">{accountStatus.description}</p>
+            </div>
+
+            {accountStatus.isSaved && (
+              <button
+                type="button"
+                disabled={accountSaving}
+                onClick={() => void onSignOutAccount?.()}
+                className="fn-btn px-4 py-2.5 min-h-[42px] rounded-xl bg-gradient-to-b from-[#1D3158] to-[#0E1A33] hover:from-[#FF416C] hover:to-[#E11D48] text-white hud-btn-fn fn-text-outline font-hud text-xs font-black uppercase flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                <LogOut className="w-4 h-4 hud-icon-shadow" />
+                SAIR DA CONTA
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Registration / Save Account Form */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void onSaveAccount?.(accName, accEmail, accPassword);
+              }}
+              className="lg:col-span-7 fn-card rounded-3xl p-5 space-y-4"
+            >
+              <h3 className="font-hud text-xl font-black uppercase text-[#38BDF8] fn-text-outline !text-[#38BDF8] flex items-center gap-2">
+                <Save className="w-5 h-5 hud-icon-shadow" />
+                REGISTRAR OU ATUALIZAR CONTA
+              </h3>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="account-name-input"
+                  className="block text-xs font-hud font-black uppercase text-white fn-text-outline"
+                >
+                  NOME DO JOGADOR
+                </label>
+                <div className="relative">
+                  <input
+                    id="account-name-input"
+                    type="text"
+                    maxLength={15}
+                    value={accName}
+                    onChange={(e) => setAccName(e.target.value)}
+                    placeholder="Seu apelido no jogo"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#081226] border-2 border-white/15 focus:border-[#00E5FF] text-sm font-bold text-white placeholder-slate-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="account-email-input"
+                  className="block text-xs font-hud font-black uppercase text-white fn-text-outline flex items-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  EMAIL
+                </label>
+                <input
+                  id="account-email-input"
+                  type="email"
+                  value={accEmail}
+                  onChange={(e) => setAccEmail(e.target.value)}
+                  placeholder="jogador@email.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#081226] border-2 border-white/15 focus:border-[#00E5FF] text-sm font-bold text-white placeholder-slate-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="account-password-input"
+                  className="block text-xs font-hud font-black uppercase text-white fn-text-outline flex items-center gap-1.5"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-[#FFD400]" />
+                  SENHA (MÍNIMO 6 CARACTERES)
+                </label>
+                <input
+                  id="account-password-input"
+                  type="password"
+                  value={accPassword}
+                  onChange={(e) => setAccPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#081226] border-2 border-white/15 focus:border-[#FFD400] text-sm font-bold text-white placeholder-slate-500 focus:outline-none"
+                />
+              </div>
+
+              {accountError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-[#FF3366]/15 border-2 border-[#FF3366] text-xs font-bold text-white"
+                >
+                  {accountError}
+                </div>
+              )}
+
+              {accountNotice && (
+                <div className="p-3 rounded-xl bg-[#2EE56B]/15 border-2 border-[#2EE56B] text-xs font-bold text-[#2EE56B]">
+                  {accountNotice}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={accountSaving}
+                  className="fn-btn flex-1 min-w-[180px] py-3 px-5 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] disabled:opacity-60 font-hud text-base font-black uppercase fn-text-outline flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Save className="w-4 h-4 hud-icon-shadow" />
+                  <span>
+                    {accountSaving ? 'SALVANDO...' : 'Salvar Conta'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={accountSaving}
+                  onClick={() => void onGoogleSyncAccount?.()}
+                  className="fn-btn py-3 px-4 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline disabled:opacity-60 font-hud text-sm font-black uppercase cursor-pointer"
+                >
+                  <span>Sincronizar com Google</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Preserved Current Progress Summary */}
+            <div className="lg:col-span-5 fn-card rounded-3xl p-5 space-y-4">
+              <h3 className="font-hud text-xl font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 hud-icon-shadow" />
+                PROGRESSO ATUAL PRESERVADO
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Ao salvar sua conta, todos os itens e conquistas que você já ganhou antes de criar conta continuam 100% intactos:
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl bg-[#081226] border border-white/15">
+                  <div className="text-[10px] font-hud font-black text-[#FFE600]">B-COINS</div>
+                  <div className="font-mono-num text-lg font-black text-white fn-text-outline">
+                    {saveData.bcoins.toLocaleString('pt-BR')}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#081226] border border-white/15">
+                  <div className="text-[10px] font-hud font-black text-[#38BDF8]">NÍVEL DO PASSE</div>
+                  <div className="font-mono-num text-lg font-black text-white fn-text-outline">
+                    NV. {level} ({saveData.xp} XP)
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#081226] border border-white/15">
+                  <div className="text-[10px] font-hud font-black text-[#4ADE80]">SKINS DESBLOQUEADAS</div>
+                  <div className="font-mono-num text-lg font-black text-white fn-text-outline">
+                    {unlockedSkinsCount}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#081226] border border-white/15">
+                  <div className="text-[10px] font-hud font-black text-[#FF2E88]">VITÓRIAS · BAÚS</div>
+                  <div className="font-mono-num text-lg font-black text-white fn-text-outline">
+                    {saveData.stats.wins} · {saveData.chestsOpened}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#081226] border border-[#00E5FF]/50 text-[11px] text-slate-300 leading-relaxed">
+                Dica: sua senha é usada apenas para autenticação segura e nunca é exibida ou salva em texto puro no navegador.
+              </div>
             </div>
           </div>
         </div>
@@ -1777,9 +2066,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
             {/* Gráficos + Áudio */}
             <div className="space-y-5">
-              <div className="boom-metal-bg comic-plate p-5 space-y-3">
-                <h3 className="font-display text-lg font-black italic text-[#FFE600] flex items-center gap-2">
-                  <Monitor className="w-5 h-5" />
+              <div className="fn-card rounded-3xl p-5 space-y-3">
+                <h3 className="font-hud text-xl font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-2">
+                  <Monitor className="w-5 h-5 hud-icon-shadow" />
                   QUALIDADE GRÁFICA
                 </h3>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -1790,14 +2079,14 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         key={q.id}
                         type="button"
                         onClick={() => onUpdateSettings({ graphicsQuality: q.id })}
-                        className={`p-3 border-2 text-left cursor-pointer transition-colors ${
+                        className={`fn-btn p-3 rounded-xl border-2 text-left cursor-pointer ${
                           active
-                            ? 'bg-[#FFE600] text-[#090D16] border-white'
-                            : 'bg-[#090D16] text-white border-[#090D16] hover:border-[#00E5FF]'
+                            ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white border-white shadow-md'
+                            : 'bg-[#081226] text-white border-white/15 hover:border-[#38BDF8]'
                         }`}
                       >
-                        <div className="font-display text-sm font-black">{q.label}</div>
-                        <div className={`text-[11px] ${active ? 'text-[#090D16] font-bold' : 'text-slate-400'}`}>
+                        <div className="font-hud text-base font-black fn-text-outline">{q.label}</div>
+                        <div className={`text-[11px] ${active ? 'text-amber-50 font-bold' : 'text-slate-400'}`}>
                           {q.desc}
                         </div>
                       </button>
@@ -1806,9 +2095,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 </div>
               </div>
 
-              <div className="boom-metal-bg comic-plate p-5 space-y-4">
-                <h3 className="font-display text-lg font-black italic text-[#2EE56B] flex items-center gap-2">
-                  <Volume2 className="w-5 h-5" />
+              <div className="fn-card rounded-3xl p-5 space-y-4">
+                <h3 className="font-hud text-xl font-black uppercase text-[#38EF7D] fn-text-outline !text-[#38EF7D] flex items-center gap-2">
+                  <Volume2 className="w-5 h-5 hud-icon-shadow" />
                   ÁUDIO & VOLUMES
                 </h3>
 
@@ -1850,9 +2139,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
       <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Left Column: Friends + Room Code */}
         <div className="space-y-5">
-          <div className="boom-metal-bg comic-plate p-5">
-            <h2 className="font-display text-xl font-black italic text-white comic-text-stroke flex items-center gap-2 mb-1">
-              <Users className="w-5 h-5 text-[#00E5FF]" />
+          <div className="fn-card rounded-3xl p-5">
+            <h2 className="font-hud text-2xl font-black uppercase text-white fn-text-outline flex items-center gap-2 mb-1">
+              <Users className="w-5 h-5 text-[#38BDF8] hud-icon-shadow" />
               AMIGOS & GRUPO
             </h2>
             <p className="text-xs text-slate-300 mb-4">
@@ -1873,14 +2162,14 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 value={friendInput}
                 onChange={(e) => setFriendInput(e.target.value)}
                 placeholder="Nome do amigo (ex: JoaoRoyale)"
-                className="flex-1 px-3 py-2.5 bg-[#090D16] border-2 border-[#090D16] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#00E5FF]"
+                className="flex-1 px-3 py-2.5 rounded-xl bg-[#081226] border-2 border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#00E5FF]"
               />
               <button
                 type="submit"
-                className="px-4 py-2.5 min-h-[44px] -skew-x-6 comic-plate-sm bg-[#00E5FF] hover:bg-white text-[#090D16] font-display font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                className="fn-btn px-4 py-2.5 min-h-[44px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud font-black text-xs uppercase flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-4 h-4 skew-x-6" />
-                <span className="skew-x-6">ADICIONAR</span>
+                <Plus className="w-4 h-4 hud-icon-shadow" />
+                <span>ADICIONAR</span>
               </button>
             </form>
 
@@ -1897,13 +2186,13 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 return (
                   <div
                     key={f.id}
-                    className="p-3 bg-[#090D16] border-2 border-[#090D16] flex items-center justify-between gap-3"
+                    className="p-3 rounded-2xl bg-[#081226] border border-white/15 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <div className="font-display font-bold text-sm text-white truncate flex items-center gap-2">
+                      <div className="font-hud font-bold text-base text-white truncate flex items-center gap-2 fn-text-outline">
                         <span className="truncate">{f.name}</span>
-                        <span className="text-xs text-[#00E5FF] font-mono-num">{f.tag}</span>
-                        <span className={`px-1.5 py-0.5 text-[10px] font-display font-black ${statusBadge.cls}`}>
+                        <span className="text-xs text-[#38BDF8] font-mono-num">{f.tag}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-hud font-black ${statusBadge.cls}`} style={{ WebkitTextStroke: '0px' }}>
                           {statusBadge.label}
                         </span>
                       </div>
@@ -1913,16 +2202,16 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     {inParty ? (
                       <button
                         onClick={() => onRemoveFromParty(f.id)}
-                        className="px-3 py-2 min-h-[40px] bg-slate-800 hover:bg-[#FF3366] text-xs font-display font-black text-white cursor-pointer shrink-0"
+                        className="fn-btn px-3 py-2 min-h-[40px] rounded-xl bg-gradient-to-b from-[#1D3158] to-[#0E1A33] hover:from-[#FF416C] hover:to-[#E11D48] text-xs font-hud font-black uppercase text-white hud-btn-fn fn-text-outline cursor-pointer shrink-0"
                       >
                         NO GRUPO
                       </button>
                     ) : (
                       <button
                         onClick={() => onInviteFriend(f.id)}
-                        className="px-3 py-2 min-h-[40px] bg-[#FFE600] hover:bg-white text-[#090D16] text-xs font-display font-black flex items-center gap-1 cursor-pointer shrink-0"
+                        className="fn-btn px-3 py-2 min-h-[40px] rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white hud-btn-fn fn-text-outline text-xs font-hud font-black uppercase flex items-center gap-1 cursor-pointer shrink-0"
                       >
-                        <UserPlus className="w-3.5 h-3.5" />
+                        <UserPlus className="w-3.5 h-3.5 hud-icon-shadow" />
                         {f.status === 'in_match' ? 'Entrar no Grupo' : 'Convidar para Grupo'}
                       </button>
                     )}
@@ -1933,8 +2222,8 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
 
           {/* Salas & Código */}
-          <div className="boom-metal-bg comic-plate p-5">
-            <h3 className="font-display text-lg font-black italic text-[#FFE600] mb-1">
+          <div className="fn-card rounded-3xl p-5">
+            <h3 className="font-hud text-xl font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] mb-1">
               SALAS COM CÓDIGO (MULTIPLAYER LOCAL/ABA)
             </h3>
             <p className="text-xs text-slate-300 mb-3">
@@ -1947,9 +2236,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   setRoomError(null);
                   onCreateRoom();
                 }}
-                className="px-4 py-2.5 min-h-[42px] -skew-x-6 comic-plate-sm boom-btn-cta font-display text-xs font-black cursor-pointer"
+                className="fn-btn px-4 py-2.5 min-h-[42px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-xs font-black uppercase fn-text-outline cursor-pointer"
               >
-                <span className="skew-x-6 inline-block">CRIAR SALA</span>
+                <span>CRIAR SALA</span>
               </button>
 
               <form
@@ -1970,11 +2259,11 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   value={roomCodeInput}
                   onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
                   placeholder="BOOM-1234"
-                  className="flex-1 px-3 py-2 bg-[#090D16] border-2 border-[#090D16] text-xs font-mono-num text-white placeholder-slate-500 focus:outline-none focus:border-[#00E5FF]"
+                  className="flex-1 px-3 py-2 rounded-xl bg-[#090D16] border-2 border-white/15 text-xs font-mono-num text-white placeholder-slate-500 focus:outline-none focus:border-[#00E5FF]"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-2 bg-[#00E5FF] hover:bg-white text-[#090D16] font-display text-xs font-black cursor-pointer"
+                  className="fn-btn px-4 py-2 rounded-xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud text-xs font-black uppercase cursor-pointer"
                 >
                   ENTRAR COM CÓDIGO
                 </button>

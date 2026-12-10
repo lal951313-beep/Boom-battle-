@@ -9,6 +9,7 @@ interface CosmeticThumbnailProps {
   className?: string;
   size?: number;
   hybrid?: boolean;
+  autoSpin?: boolean;
 }
 
 const Mini3DCanvas: React.FC<{
@@ -16,52 +17,76 @@ const Mini3DCanvas: React.FC<{
   rarity: Rarity;
   size: number;
   className?: string;
-}> = ({ previewKey, rarity, size, className = '' }) => {
+  autoSpin?: boolean;
+}> = ({ previewKey, rarity, size, className = '', autoSpin = true }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const framesRef = useRef<HTMLCanvasElement[] | null>(null);
 
   useEffect(() => {
     framesRef.current = null;
-    const cancelRequest = request3DPreviewFrames(previewKey, (frames) => {
-      framesRef.current = frames;
-    });
-
     let animId = 0;
     let lastTick = 0;
     let frameIdx = 0;
     let angle = 0;
+    let unmounted = false;
 
-    const renderLoop = (now: number) => {
+    const drawStaticOrFrame = (idx: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      const frames = framesRef.current;
+      if (frames && frames.length > 0) {
+        const src = frames[idx % frames.length];
+        ctx.clearRect(0, 0, size, size);
+        const hex = RARITY_COLORS[rarity].hex;
+        const grad = ctx.createRadialGradient(
+          size * 0.5,
+          size * 0.45,
+          4,
+          size * 0.5,
+          size * 0.55,
+          size * 0.55
+        );
+        grad.addColorStop(0, hex + '4D');
+        grad.addColorStop(0.65, '#0F1E3A');
+        grad.addColorStop(1, '#070E1E');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(src, 0, 0, size, size);
+      } else {
+        drawFallbackCosmetic2D(ctx, size, size, previewKey, autoSpin ? angle : 0);
+      }
+    };
+
+    drawStaticOrFrame(0);
+
+    const cancelRequest = request3DPreviewFrames(previewKey, (frames) => {
+      if (unmounted) return;
+      framesRef.current = frames;
+      if (!autoSpin) {
+        drawStaticOrFrame(0);
+      }
+    });
+
+    if (!autoSpin) {
+      return () => {
+        unmounted = true;
+        cancelRequest();
+      };
+    }
+
+    const renderLoop = (now: number) => {
       if (now - lastTick >= 75) {
         lastTick = now;
         const frames = framesRef.current;
         if (frames && frames.length > 0) {
-          const src = frames[frameIdx % frames.length];
+          drawStaticOrFrame(frameIdx);
           frameIdx = (frameIdx + 1) % frames.length;
-          ctx.clearRect(0, 0, size, size);
-          const hex = RARITY_COLORS[rarity].hex;
-          const grad = ctx.createRadialGradient(
-            size * 0.5,
-            size * 0.45,
-            4,
-            size * 0.5,
-            size * 0.55,
-            size * 0.55
-          );
-          grad.addColorStop(0, hex + '4D');
-          grad.addColorStop(0.65, '#0F1E3A');
-          grad.addColorStop(1, '#070E1E');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, size, size);
-          ctx.drawImage(src, 0, 0, size, size);
         } else {
           angle += 0.16;
-          drawFallbackCosmetic2D(ctx, size, size, previewKey, angle);
+          drawStaticOrFrame(0);
         }
       }
       animId = requestAnimationFrame(renderLoop);
@@ -69,10 +94,11 @@ const Mini3DCanvas: React.FC<{
 
     animId = requestAnimationFrame(renderLoop);
     return () => {
+      unmounted = true;
       cancelRequest();
       cancelAnimationFrame(animId);
     };
-  }, [previewKey, rarity, size]);
+  }, [previewKey, rarity, size, autoSpin]);
 
   return (
     <canvas
@@ -80,7 +106,7 @@ const Mini3DCanvas: React.FC<{
       width={size}
       height={size}
       className={`block ${className}`}
-      aria-label={`Prévia 3D giratória de ${previewKey}`}
+      aria-label={`Prévia 3D de ${previewKey}`}
     />
   );
 };
@@ -91,6 +117,7 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
   className = '',
   size = 128,
   hybrid = true,
+  autoSpin = true,
 }) => {
   const [hovered, setHovered] = useState(false);
 
@@ -106,7 +133,13 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
   if (!portraitUrl) {
     return (
       <div className={`relative overflow-hidden ${className}`}>
-        <Mini3DCanvas previewKey={previewKey} rarity={rarity} size={size} className="w-full h-full" />
+        <Mini3DCanvas
+          previewKey={previewKey}
+          rarity={rarity}
+          size={size}
+          autoSpin={autoSpin}
+          className="w-full h-full"
+        />
       </div>
     );
   }
@@ -124,6 +157,7 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
           previewKey={previewKey}
           rarity={rarity}
           size={size}
+          autoSpin={autoSpin}
           className="w-full h-full"
         />
       ) : typeof cropIdx === 'number' ? (
@@ -147,7 +181,13 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
 
       {showCorner3D && (
         <div className="absolute bottom-1 right-1 w-10 h-10 rounded border-2 border-[#FFE600] bg-[#070E1E] overflow-hidden shadow-[2px_2px_0_#090D16] pointer-events-none">
-          <Mini3DCanvas previewKey={previewKey} rarity={rarity} size={64} className="w-full h-full" />
+          <Mini3DCanvas
+            previewKey={previewKey}
+            rarity={rarity}
+            size={64}
+            autoSpin={autoSpin}
+            className="w-full h-full"
+          />
         </div>
       )}
     </div>

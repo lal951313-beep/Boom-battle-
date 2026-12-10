@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "PublicPlayerProfile": {
+      "title": "PublicPlayerProfile",
+      "description": "Non-PII public display profile for a registered player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "description": "In-game display name",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "level": {
+          "type": "number",
+          "description": "Current Battle Pass level (0-100)"
+        },
+        "equippedSkin": {
+          "type": "string",
+          "description": "Equipped skin cosmetic ID",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": ["ownerId", "playerName", "level", "equippedSkin", "updatedAt"]
+    },
+    "PrivateAccountProgress": {
+      "title": "PrivateAccountProgress",
+      "description": "Owner-only private account metadata and full game progress snapshot.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Registered display name",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Account email address (PII)",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "bcoins": { "type": "number" },
+        "xp": { "type": "number" },
+        "hasPremiumPass": { "type": "boolean" },
+        "isDev": { "type": "boolean" },
+        "chestsOpened": { "type": "number" },
+        "midgardBossKills": { "type": "number" },
+        "shotgunElims": { "type": "number" },
+        "midgardClaimed": { "type": "boolean" },
+        "equippedSkin": { "type": "string", "maxLength": 64 },
+        "equippedBackBling": { "type": "string", "maxLength": 64 },
+        "equippedPickaxe": { "type": "string", "maxLength": 64 },
+        "equippedGlider": { "type": "string", "maxLength": 64 },
+        "equippedWrap": { "type": "string", "maxLength": 64 },
+        "equippedEmote": { "type": "string", "maxLength": 64 },
+        "equippedSpray": { "type": "string", "maxLength": 64 },
+        "ownedCosmetics": { "type": "array" },
+        "claimedFreeTiers": { "type": "array" },
+        "claimedPremiumTiers": { "type": "array" },
+        "goldBoomDrops": { "type": "array" },
+        "completedQuests": { "type": "array" },
+        "questProgress": { "type": "object" },
+        "stats": { "type": "object" },
+        "voiceSettings": { "type": "object" },
+        "settings": { "type": "object" },
+        "friends": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "playerName",
+        "email",
+        "bcoins",
+        "xp",
+        "hasPremiumPass",
+        "ownedCosmetics",
+        "equippedSkin",
+        "stats",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/public/{profileDoc}": {
+      "schema": { "$ref": "#/entities/PublicPlayerProfile" },
+      "description": "Public non-PII player profile document (`profile`)."
+    },
+    "/users/{userId}/private/{accountDoc}": {
+      "schema": { "$ref": "#/entities/PrivateAccountProgress" },
+      "description": "Strictly owner-private account email and saved Battle Royale progression (`account`)."
+    }
+  }
+}

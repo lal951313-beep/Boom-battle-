@@ -99,6 +99,17 @@ export function loadSaveData(): PlayerSaveData {
       ...base,
       ...parsed,
       isDev,
+      account:
+        parsed.account && typeof parsed.account === 'object' && parsed.account.email
+          ? {
+              saved: Boolean(parsed.account.saved),
+              email: String(parsed.account.email),
+              displayName: String(parsed.account.displayName ?? parsed.playerName ?? base.playerName),
+              syncMode: parsed.account.syncMode === 'cloud' ? 'cloud' : 'local',
+              uid: typeof parsed.account.uid === 'string' ? parsed.account.uid : undefined,
+              savedAt: Number(parsed.account.savedAt) || Date.now(),
+            }
+          : undefined,
       playerName: isDev
         ? 'Paulo_BOOM'
         : parsed.playerName && parsed.playerName !== 'Paulo_BR'

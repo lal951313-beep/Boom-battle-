@@ -3127,7 +3127,6 @@ export function createCartoonCharacter(
     } else if (hasFailedGlbAsset(skin.glbUrl)) {
       attachNoModelFallback(new Error(`GLB falhou anteriormente: ${skin.glbUrl}`));
     } else {
-      bodyGroup.visible = false;
       void loadGlbAsset(skin.glbUrl)
         .then((gltf) => {
           try {

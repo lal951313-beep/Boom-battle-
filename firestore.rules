@@ -1,0 +1,200 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['ownerId', 'playerName', 'level', 'equippedSkin', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'playerName', 'level', 'equippedSkin', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 20
+        && data.level is int
+        && data.level >= 0
+        && data.level <= 100
+        && data.equippedSkin is string
+        && data.equippedSkin.size() >= 1
+        && data.equippedSkin.size() <= 64
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPrivateAccount(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'playerName',
+          'email',
+          'bcoins',
+          'xp',
+          'hasPremiumPass',
+          'ownedCosmetics',
+          'equippedSkin',
+          'stats',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'playerName',
+          'email',
+          'bcoins',
+          'xp',
+          'hasPremiumPass',
+          'isDev',
+          'chestsOpened',
+          'midgardBossKills',
+          'shotgunElims',
+          'midgardClaimed',
+          'equippedSkin',
+          'equippedBackBling',
+          'equippedPickaxe',
+          'equippedGlider',
+          'equippedWrap',
+          'equippedEmote',
+          'equippedSpray',
+          'ownedCosmetics',
+          'claimedFreeTiers',
+          'claimedPremiumTiers',
+          'goldBoomDrops',
+          'completedQuests',
+          'questProgress',
+          'stats',
+          'voiceSettings',
+          'settings',
+          'friends',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 20
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && data.bcoins is number
+        && data.bcoins >= 0
+        && data.xp is number
+        && data.xp >= 0
+        && data.hasPremiumPass is bool
+        && (!('isDev' in data) || data.isDev is bool)
+        && (!('chestsOpened' in data) || (data.chestsOpened is number && data.chestsOpened >= 0))
+        && (!('midgardBossKills' in data) || (data.midgardBossKills is number && data.midgardBossKills >= 0))
+        && (!('shotgunElims' in data) || (data.shotgunElims is number && data.shotgunElims >= 0))
+        && (!('midgardClaimed' in data) || data.midgardClaimed is bool)
+        && data.equippedSkin is string
+        && data.equippedSkin.size() >= 1
+        && data.equippedSkin.size() <= 64
+        && (!('equippedBackBling' in data) || (data.equippedBackBling is string && data.equippedBackBling.size() <= 64))
+        && (!('equippedPickaxe' in data) || (data.equippedPickaxe is string && data.equippedPickaxe.size() <= 64))
+        && (!('equippedGlider' in data) || (data.equippedGlider is string && data.equippedGlider.size() <= 64))
+        && (!('equippedWrap' in data) || (data.equippedWrap is string && data.equippedWrap.size() <= 64))
+        && (!('equippedEmote' in data) || (data.equippedEmote is string && data.equippedEmote.size() <= 64))
+        && (!('equippedSpray' in data) || (data.equippedSpray is string && data.equippedSpray.size() <= 64))
+        && data.ownedCosmetics is list
+        && data.ownedCosmetics.size() <= 250
+        && (data.ownedCosmetics.size() == 0 || data.ownedCosmetics[0] is string)
+        && (!('claimedFreeTiers' in data) || (data.claimedFreeTiers is list && data.claimedFreeTiers.size() <= 110))
+        && (!('claimedPremiumTiers' in data) || (data.claimedPremiumTiers is list && data.claimedPremiumTiers.size() <= 110))
+        && (!('goldBoomDrops' in data) || (data.goldBoomDrops is list && data.goldBoomDrops.size() <= 50))
+        && (!('completedQuests' in data) || (data.completedQuests is list && data.completedQuests.size() <= 100))
+        && (!('questProgress' in data) || data.questProgress is map)
+        && data.stats is map
+        && (!('voiceSettings' in data) || data.voiceSettings is map)
+        && (!('settings' in data) || data.settings is map)
+        && (!('friends' in data) || (data.friends is list && data.friends.size() <= 100))
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId}/public/{profileDoc} {
+      allow get: if isValidId(userId) && profileDoc == 'profile' && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && profileDoc == 'profile'
+        && isOwner(userId)
+        && isValidPublicProfile(incoming());
+      allow update: if isValidId(userId)
+        && profileDoc == 'profile'
+        && isOwner(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'level', 'equippedSkin', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /users/{userId}/private/{accountDoc} {
+      allow get: if isValidId(userId) && accountDoc == 'account' && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && accountDoc == 'account'
+        && isOwner(userId)
+        && isValidPrivateAccount(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && accountDoc == 'account'
+        && isOwner(userId)
+        && isValidPrivateAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerName',
+          'email',
+          'bcoins',
+          'xp',
+          'hasPremiumPass',
+          'isDev',
+          'chestsOpened',
+          'midgardBossKills',
+          'shotgunElims',
+          'midgardClaimed',
+          'equippedSkin',
+          'equippedBackBling',
+          'equippedPickaxe',
+          'equippedGlider',
+          'equippedWrap',
+          'equippedEmote',
+          'equippedSpray',
+          'ownedCosmetics',
+          'claimedFreeTiers',
+          'claimedPremiumTiers',
+          'goldBoomDrops',
+          'completedQuests',
+          'questProgress',
+          'stats',
+          'voiceSettings',
+          'settings',
+          'friends',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

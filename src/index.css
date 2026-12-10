@@ -2,6 +2,7 @@
 
 @theme {
   --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-hud: "Barlow Condensed", "Bricolage Grotesque", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -25,9 +26,80 @@
   font-family: var(--font-display);
 }
 
+.font-hud {
+  font-family: var(--font-hud);
+  letter-spacing: 0.02em;
+}
+
 .font-mono-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.hud-icon-shadow {
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.88));
+}
+
+.hud-text-shadow {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.92), 0 1px 0 rgba(0, 0, 0, 0.95);
+}
+
+.fn-text-outline {
+  color: #ffffff;
+  -webkit-text-stroke: 1.25px rgba(8, 12, 22, 0.9);
+  paint-order: stroke fill;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(0, 0, 0, 0.92);
+}
+
+.hud-panel-fn {
+  background: linear-gradient(165deg, rgba(16, 31, 61, 0.9) 0%, rgba(8, 16, 36, 0.94) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.hud-btn-fn {
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+@keyframes fn-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.fn-btn {
+  animation: fn-pop-in 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 180ms ease,
+    box-shadow 220ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+  will-change: transform;
+}
+
+.fn-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.055);
+  filter: brightness(1.08);
+}
+
+.fn-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.92);
+  transition-duration: 90ms;
+}
+
+.fn-card {
+  background: linear-gradient(160deg, rgba(17, 33, 66, 0.9) 0%, rgba(8, 17, 36, 0.93) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 /* BOOM BATTLE V4 — 2px Crisp Ink Contours (#0A0A0A) & Official Stylized Palette */

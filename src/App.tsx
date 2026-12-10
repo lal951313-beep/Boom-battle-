@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Coins, Crown, Lock, Mic, MicOff, Newspaper, Settings, Sparkles } from 'lucide-react';
+import { Coins, Crown, Lock, Mic, MicOff, Newspaper, Settings, Sparkles, UserCheck } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { voiceChat, VoiceStatus } from './audio/voiceChat';
 import { CosmeticThumbnail } from './components/CosmeticThumbnail';
@@ -16,6 +16,16 @@ import {
 import { BattleRoyaleEngine } from './engine/BattleRoyaleEngine';
 import { LobbySceneController } from './engine/LobbyScene';
 import { loadBattleRoyaleGlbMap } from './engine/terrain';
+import { mergeProgressWithAccount, validateAccountForm } from './state/accountLogic';
+import {
+  auth,
+  linkOrSignInWithGoogle,
+  loadAccountProgressFromFirestore,
+  registerOrSaveEmailAccount,
+  saveAccountProgressToFirestore,
+  signOutFirebaseAccount,
+  subscribeAuthState,
+} from './state/firebaseClient';
 import { roomSync } from './state/roomSync';
 import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
 import {
@@ -63,6 +73,9 @@ export default function App() {
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [devCodeInput, setDevCodeInput] = useState('');
   const [devError, setDevError] = useState<string | null>(null);
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
 
   const logoClickRef = useRef<{ count: number; timer: number | null }>({ count: 0, timer: null });
   const lobbyMountRef = useRef<HTMLDivElement | null>(null);
@@ -100,6 +113,40 @@ export default function App() {
   useEffect(() => {
     void loadBattleRoyaleGlbMap().catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const unsub = subscribeAuthState((user) => {
+      if (!user || !user.email) return;
+      void loadAccountProgressFromFirestore(user.uid)
+        .then((cloud) => {
+          setSaveData((prev) =>
+            mergeProgressWithAccount(prev, cloud, {
+              playerName: user.displayName || prev.playerName,
+              email: user.email!,
+              syncMode: 'cloud',
+              uid: user.uid,
+              savedAt: Date.now(),
+            })
+          );
+        })
+        .catch(() => {
+          // Keep existing local save intact if Firestore read fails while offline
+        });
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const acc = saveData.account;
+    if (!acc?.saved || acc.syncMode !== 'cloud' || !acc.uid) return;
+    if (auth.currentUser?.uid !== acc.uid) return;
+    const uid = acc.uid;
+    const email = acc.email;
+    const timer = window.setTimeout(() => {
+      void saveAccountProgressToFirestore(uid, email, saveRef.current).catch(() => {});
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [saveData]);
 
   useEffect(() => {
     return roomSync.subscribe((ev) => {
@@ -696,22 +743,97 @@ export default function App() {
     engineRef.current?.setBotSpeaking('any_ally');
   };
 
+  const handleSaveAccount = async (name: string, email: string, password: string) => {
+    const validation = validateAccountForm(name, email, password);
+    if (!validation.valid) {
+      setAccountError(validation.error ?? 'Verifique os campos da conta.');
+      setAccountNotice(null);
+      return;
+    }
+
+    setAccountSaving(true);
+    setAccountError(null);
+    setAccountNotice(null);
+
+    try {
+      const result = await registerOrSaveEmailAccount(
+        validation.normalizedName,
+        validation.normalizedEmail,
+        password,
+        saveRef.current
+      );
+      if (result.kind === 'cloud_saved') {
+        setSaveData(result.mergedSave);
+        setAccountNotice(
+          `Conta salva na nuvem para ${result.mergedSave.account?.email}. Todo o seu progresso foi preservado!`
+        );
+        showToast('Conta salva na nuvem! Progresso protegido.');
+      } else if (result.kind === 'local_fallback_provider_disabled') {
+        setSaveData(result.mergedSave);
+        setAccountNotice(
+          'Conta salva com todo o seu progresso neste dispositivo. Para sincronizar via email/senha entre aparelhos, ative Email/Senha no Firebase Console ou use "Sincronizar com Google".'
+        );
+        showToast('Conta salva! Progresso atual preservado.');
+      } else {
+        setAccountError(result.message);
+      }
+    } finally {
+      setAccountSaving(false);
+    }
+  };
+
+  const handleGoogleSyncAccount = async () => {
+    setAccountSaving(true);
+    setAccountError(null);
+    setAccountNotice(null);
+    try {
+      const result = await linkOrSignInWithGoogle(saveRef.current);
+      if (result.kind === 'cloud_saved') {
+        setSaveData(result.mergedSave);
+        setAccountNotice(
+          `Sincronizado na nuvem via Google (${result.mergedSave.account?.email})! Progresso preservado.`
+        );
+        showToast('Conta sincronizada com Google!');
+      } else if (result.kind === 'error') {
+        setAccountError(result.message);
+      }
+    } finally {
+      setAccountSaving(false);
+    }
+  };
+
+  const handleSignOutAccount = async () => {
+    setAccountSaving(true);
+    setAccountError(null);
+    setAccountNotice(null);
+    try {
+      await signOutFirebaseAccount().catch(() => {});
+      setSaveData((prev) => ({
+        ...prev,
+        account: undefined,
+      }));
+      showToast('Conta desconectada. Seu progresso local foi mantido.');
+    } finally {
+      setAccountSaving(false);
+    }
+  };
+
   return (
     <div className="relative w-full h-full bg-[#0B1220] overflow-hidden">
       {screen === 'lobby' ? (
         <>
           <div ref={lobbyMountRef} className="fixed inset-0 z-0" />
 
-          {/* BOOM BATTLE Top Bar (Dark Blue Brushed Metal + Boom Yellow) */}
-          <header className="fixed top-0 inset-x-0 z-30 h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-3 sm:gap-8 boom-metal-bg border-b-[3px] border-[#FFD400]">
+          {/* FORTNITE-STYLE TOP BAR */}
+          <header className="fixed top-0 inset-x-0 z-30 h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 bg-gradient-to-b from-[#0F244A]/95 to-[#08132B]/95 border-b-[3px] border-[#FFD400] shadow-[0_6px_22px_rgba(0,0,0,0.48)]">
             <span
               onClick={handleLogoSecretClick}
-              className="font-display text-base sm:text-xl font-black italic tracking-tight text-[#FFD400] comic-text-stroke whitespace-nowrap shrink-0 select-none"
+              className="font-hud text-xl sm:text-2xl font-black italic uppercase tracking-wide text-[#FFE600] fn-text-outline whitespace-nowrap shrink-0 select-none cursor-pointer"
             >
               BOOM BATTLE
             </span>
 
-            <nav className="flex items-center gap-2 sm:gap-4 overflow-x-auto py-1">
+            <nav className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto py-1">
               {(
                 [
                   ['play', 'Jogar'],
@@ -720,6 +842,7 @@ export default function App() {
                   ['locker', 'Vestiário'],
                   ['shop', 'Loja'],
                   ['friends', 'Amigos'],
+                  ['account', 'Conta'],
                   ['settings', 'Configurações'],
                 ] as Array<[LobbyTab, string]>
               ).map(([tab, label]) => (
@@ -730,24 +853,25 @@ export default function App() {
                     soundEngine.playClick();
                     setActiveTab(tab);
                   }}
-                  className={`px-3 py-1.5 text-xs sm:text-sm font-display font-black whitespace-nowrap shrink-0 cursor-pointer -skew-x-6 transition-colors border-2 flex items-center gap-1.5 ${
+                  className={`fn-btn px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-hud font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer border-2 flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.38)] ${
                     activeTab === tab
-                      ? 'boom-btn-cta border-[#090D16]'
-                      : 'bg-transparent text-slate-200 border-transparent hover:text-[#FFE600]'
+                      ? 'bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF9500] border-white/80 text-white fn-text-outline shadow-[0_6px_18px_rgba(255,196,0,0.45)]'
+                      : 'bg-[#102246]/80 text-white border-white/15 hover:border-[#38BDF8] hover:bg-[#173060] fn-text-outline'
                   }`}
                 >
-                  {tab === 'news' && <Newspaper className="w-3.5 h-3.5 skew-x-6" />}
-                  {tab === 'settings' && <Settings className="w-3.5 h-3.5 skew-x-6" />}
-                  <span className="skew-x-6 inline-block">{label}</span>
+                  {tab === 'news' && <Newspaper className="w-3.5 h-3.5 hud-icon-shadow" />}
+                  {tab === 'account' && <UserCheck className="w-3.5 h-3.5 hud-icon-shadow" />}
+                  {tab === 'settings' && <Settings className="w-3.5 h-3.5 hud-icon-shadow" />}
+                  <span>{label}</span>
                 </button>
               ))}
             </nav>
 
             <div className="flex items-center gap-2 shrink-0">
               {saveData.isDev && (
-                <div className="hidden lg:flex items-center gap-1 px-2.5 py-1 -skew-x-6 bg-[#FFD400] border-2 border-[#090D16] text-[11px] font-display font-black text-[#090D16] whitespace-nowrap">
-                  <Crown className="w-3.5 h-3.5 skew-x-6" />
-                  <span className="skew-x-6">{saveData.playerName} [DEV]</span>
+                <div className="hidden lg:flex items-center gap-1 px-3 py-1 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9500] border-2 border-white/75 text-xs font-hud font-black text-white fn-text-outline whitespace-nowrap shadow-md">
+                  <Crown className="w-3.5 h-3.5 hud-icon-shadow" />
+                  <span>{saveData.playerName} [DEV]</span>
                 </div>
               )}
 
@@ -758,23 +882,23 @@ export default function App() {
                     voiceSettings: { ...prev.voiceSettings, enabled: !prev.voiceSettings.enabled },
                   }))
                 }
-                className={`p-2 border-2 border-[#090D16] -skew-x-6 cursor-pointer hidden sm:flex ${
+                className={`fn-btn p-2.5 rounded-full hud-btn-fn cursor-pointer hidden sm:flex ${
                   saveData.voiceSettings.enabled
-                    ? 'bg-[#2EE56B] text-[#090D16]'
-                    : 'bg-slate-800 text-slate-300'
+                    ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
+                    : 'bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-slate-200'
                 }`}
                 title="Alternar Chat de Voz"
               >
                 {saveData.voiceSettings.enabled ? (
-                  <Mic className="w-4 h-4 skew-x-6" />
+                  <Mic className="w-4 h-4 hud-icon-shadow" />
                 ) : (
-                  <MicOff className="w-4 h-4 skew-x-6" />
+                  <MicOff className="w-4 h-4 hud-icon-shadow" />
                 )}
               </button>
 
-              <div className="flex items-center gap-1 px-3 py-1 -skew-x-6 bg-[#071020] border-2 border-[#FFE600] text-xs font-mono-num font-black text-[#FFE600] whitespace-nowrap shrink-0">
-                <Coins className="w-3.5 h-3.5 skew-x-6" />
-                <span className="skew-x-6">{saveData.bcoins.toLocaleString('pt-BR')}</span>
+              <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#152B56] to-[#09152E] border-2 border-[#FFE600] shadow-[0_4px_14px_rgba(255,212,0,0.35)] text-xs sm:text-sm font-mono-num font-black text-[#FFE600] whitespace-nowrap shrink-0">
+                <Coins className="w-4 h-4 text-[#FFE600] hud-icon-shadow" />
+                <span className="fn-text-outline !text-[#FFE600]">{saveData.bcoins.toLocaleString('pt-BR')}</span>
               </div>
             </div>
           </header>
@@ -841,6 +965,12 @@ export default function App() {
               soundEngine.playClick();
               setActiveTab(t);
             }}
+            accountSaving={accountSaving}
+            accountError={accountError}
+            accountNotice={accountNotice}
+            onSaveAccount={handleSaveAccount}
+            onGoogleSyncAccount={handleGoogleSyncAccount}
+            onSignOutAccount={handleSignOutAccount}
           />
         </>
       ) : (
@@ -926,28 +1056,28 @@ export default function App() {
             ))}
           </div>
 
-          <div className="relative z-10 max-w-md w-full boom-metal-bg comic-plate-lg border-[#FFE600] p-6 text-center">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFE600] text-[#090D16] -skew-x-6 font-display text-xs font-black mb-2">
-              <Sparkles className="w-4 h-4 skew-x-6" />
-              <span className="skew-x-6">DROP ULTRA RARO DE BAÚ</span>
+          <div className="relative z-10 max-w-md w-full fn-card rounded-3xl border-[#FFE600] p-6 text-center">
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#FFE600] to-[#FF9500] text-white fn-text-outline font-hud text-xs font-black uppercase mb-2 shadow">
+              <Sparkles className="w-4 h-4 hud-icon-shadow" />
+              <span>DROP ULTRA RARO DE BAÚ</span>
             </div>
 
-            <h2 className="font-display text-3xl sm:text-4xl font-black italic text-[#FFE600] comic-text-stroke mb-2">
+            <h2 className="font-hud text-3xl sm:text-4xl font-black uppercase text-[#FFE600] fn-text-outline mb-2">
               VOCÊ CONSEGUIU! GOLD BOOM!
             </h2>
 
             <div className="flex justify-center my-4">
-              <div className="p-2 bg-[#090D16] border-4 border-[#FFE600] shadow-[0_0_32px_rgba(255,230,0,0.55)]">
+              <div className="p-2 rounded-2xl bg-[#090D16] border-4 border-[#FFE600] shadow-[0_0_32px_rgba(255,230,0,0.55)]">
                 <CosmeticThumbnail
                   previewKey={goldBoomDrop.cosmeticId}
                   rarity="legendary"
                   size={200}
-                  className="w-48 h-48"
+                  className="w-48 h-48 rounded-xl"
                 />
               </div>
             </div>
 
-            <h3 className="font-display text-xl font-black text-white mb-1">{goldBoomDrop.name}</h3>
+            <h3 className="font-hud text-2xl font-black text-white fn-text-outline mb-1">{goldBoomDrop.name}</h3>
             <p className="text-xs text-amber-200 font-semibold mb-4">
               Salvo permanentemente no seu inventário · Baús abertos: {saveData.chestsOpened}
             </p>
@@ -959,15 +1089,15 @@ export default function App() {
                   handleEquipCosmetic(cos);
                   setGoldBoomDrop(null);
                 }}
-                className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm font-black cursor-pointer"
+                className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
               >
-                <span className="skew-x-6 inline-block">EQUIPAR AGORA</span>
+                <span>EQUIPAR AGORA</span>
               </button>
               <button
                 onClick={() => setGoldBoomDrop(null)}
-                className="px-4 py-3 min-h-[48px] -skew-x-6 comic-plate bg-slate-800 hover:bg-slate-700 text-white font-display text-sm font-black cursor-pointer"
+                className="fn-btn px-5 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-white font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
               >
-                <span className="skew-x-6 inline-block">FECHAR</span>
+                <span>FECHAR</span>
               </button>
             </div>
           </div>
@@ -986,28 +1116,28 @@ export default function App() {
             }}
           />
 
-          <div className="relative z-10 max-w-md w-full boom-metal-bg comic-plate-lg border-[#FF2E88] p-6 text-center">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] -skew-x-6 font-display text-xs font-black mb-2">
-              <Sparkles className="w-4 h-4 skew-x-6" />
-              <span className="skew-x-6">PÁGINA 11 SECRETA DO PASSE</span>
+          <div className="relative z-10 max-w-md w-full fn-card rounded-3xl border-[#FF2E88] p-6 text-center">
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-white fn-text-outline font-hud text-xs font-black uppercase mb-2 shadow">
+              <Sparkles className="w-4 h-4 hud-icon-shadow" />
+              <span>PÁGINA 11 SECRETA DO PASSE</span>
             </div>
 
-            <h2 className="font-display text-3xl sm:text-4xl font-black italic text-white comic-text-stroke mb-2">
+            <h2 className="font-hud text-3xl sm:text-4xl font-black uppercase text-white fn-text-outline mb-2">
               SKIN EXTRA DESBLOQUEADA!
             </h2>
 
             <div className="flex justify-center my-4">
-              <div className="p-2 bg-gradient-to-br from-[#FF2E88] via-[#FFD400] to-[#00D4FF] border-4 border-white shadow-[0_0_36px_rgba(255,46,136,0.65)]">
+              <div className="p-2 rounded-2xl bg-gradient-to-br from-[#FF2E88] via-[#FFD400] to-[#00D4FF] border-4 border-white shadow-[0_0_36px_rgba(255,46,136,0.65)]">
                 <CosmeticThumbnail
                   previewKey="skin_midgard"
                   rarity="mythic"
                   size={200}
-                  className="w-48 h-48 bg-[#090D16]"
+                  className="w-48 h-48 rounded-xl bg-[#090D16]"
                 />
               </div>
             </div>
 
-            <h3 className="font-display text-xl font-black text-[#FFE600] mb-1">
+            <h3 className="font-hud text-2xl font-black text-[#FFE600] fn-text-outline mb-1">
               MIDGÄRD — GUERREIRO ARCO-ÍRIS
             </h3>
             <p className="text-xs text-slate-200 font-semibold mb-4">
@@ -1020,15 +1150,15 @@ export default function App() {
                   handleEquipCosmetic(getCosmetic('skin_midgard'));
                   setMidgardCelebration(false);
                 }}
-                className="px-6 py-3 min-h-[48px] -skew-x-6 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm font-black cursor-pointer"
+                className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
               >
-                <span className="skew-x-6 inline-block">EQUIPAR NO LOBBY</span>
+                <span>EQUIPAR NO LOBBY</span>
               </button>
               <button
                 onClick={() => setMidgardCelebration(false)}
-                className="px-4 py-3 min-h-[48px] -skew-x-6 comic-plate bg-slate-800 hover:bg-slate-700 text-white font-display text-sm font-black cursor-pointer"
+                className="fn-btn px-5 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-white font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
               >
-                <span className="skew-x-6 inline-block">FECHAR</span>
+                <span>FECHAR</span>
               </button>
             </div>
           </div>
@@ -1040,17 +1170,17 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/90 p-4">
           <form
             onSubmit={handleActivateDevCode}
-            className="max-w-sm w-full boom-metal-bg comic-plate-lg border-[#FFD400] p-5 space-y-4"
+            className="max-w-sm w-full fn-card rounded-3xl border-[#FFD400] p-5 space-y-4"
           >
             <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
-              <h2 className="font-display text-xl font-black italic text-[#FFE600] flex items-center gap-2">
-                <Lock className="w-5 h-5" />
+              <h2 className="font-hud text-2xl font-black uppercase text-[#FFE600] fn-text-outline flex items-center gap-2">
+                <Lock className="w-5 h-5 hud-icon-shadow" />
                 CÓDIGO DEV
               </h2>
               <button
                 type="button"
                 onClick={() => setDevModalOpen(false)}
-                className="px-2.5 py-1 bg-[#FF3366] text-white font-display text-xs font-black border-2 border-[#090D16] cursor-pointer"
+                className="fn-btn px-3 py-1 rounded-xl bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white font-hud text-xs font-black hud-btn-fn fn-text-outline cursor-pointer"
               >
                 FECHAR
               </button>
@@ -1064,22 +1194,22 @@ export default function App() {
               onChange={(e) => setDevCodeInput(e.target.value)}
               placeholder="Digite o código DEV..."
               autoFocus
-              className="w-full px-3 py-2.5 bg-[#090D16] border-2 border-[#FFD400] font-mono-num text-sm text-white placeholder-slate-500 focus:outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#090D16] border-2 border-[#FFD400] font-mono-num text-sm text-white placeholder-slate-500 focus:outline-none"
             />
             {devError && <p className="text-xs font-bold text-[#FF3366]">{devError}</p>}
             <button
               type="submit"
-              className="w-full py-3 min-h-[44px] -skew-x-6 comic-plate boom-btn-cta font-display text-sm font-black cursor-pointer"
+              className="fn-btn w-full py-3 min-h-[44px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
             >
-              <span className="skew-x-6 inline-block">ATIVAR CONTA DEV</span>
+              <span>ATIVAR CONTA DEV</span>
             </button>
           </form>
         </div>
       )}
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 -skew-x-6 comic-plate bg-[#FFE600] text-[#090D16] font-display font-black text-sm whitespace-nowrap">
-          <span className="skew-x-6 inline-block">{toast}</span>
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white fn-text-outline font-hud font-black text-sm uppercase tracking-wide whitespace-nowrap">
+          <span>{toast}</span>
         </div>
       )}
     </div>

@@ -5,7 +5,6 @@ import { BCOIN_GLB_URL, getCosmetic, resolveLobbyPreviewSkin } from '../data/cat
 import { EmoteAnimType, GameSettings, PartyMember } from '../types/game';
 import {
   createMarblePBR,
-  createSkyDome,
   createStylizedMaterial,
   createStylizedMesh,
   detectSoftwareWebGL,
@@ -27,6 +26,7 @@ import {
   instantiateGlbProp,
   loadGlbAsset,
 } from './glbLoader';
+import { applyDragRotation, getLobbyCameraFraming } from './lobbyFraming';
 
 function createNameplateSprite(name: string, level: number, hasPremium: boolean, isDev = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -95,6 +95,8 @@ export class LobbySceneController {
   private rigs: Array<{ rig: CharacterRig; isPlayer: boolean }> = [];
   private previewRig: CharacterRig | null = null;
   private orbitYaw = 0.15;
+  private previewYaw = 0;
+  private previewPedestalX = 1.25;
   private dragging = false;
   private lastPointerX = 0;
   private emoteTimeLeft = 0;
@@ -103,6 +105,26 @@ export class LobbySceneController {
   private previewSeq = 0;
   private contextLost = false;
   private reflector: Reflector | null = null;
+  private castleBanners: Array<{ mesh: THREE.Mesh; phase: number; baseRotY: number }> = [];
+  private goldenHalo: THREE.Mesh | null = null;
+  private sparklePoints: THREE.Points | null = null;
+  private smokePuffs: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseY: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  private fireworkBursts: Array<{
+    points: THREE.Points;
+    flash: THREE.Sprite;
+    velocities: Float32Array;
+    origin: THREE.Vector3;
+    age: number;
+    duration: number;
+    delay: number;
+    colorHex: string;
+  }> = [];
 
   private onContextLostBound: (e: Event) => void;
   private onContextRestoredBound: () => void;
@@ -131,9 +153,41 @@ export class LobbySceneController {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#1E3A8A');
-    this.scene.fog = new THREE.FogExp2('#1E3A8A', 0.012);
-    this.scene.add(createSkyDome());
+    this.scene.background = new THREE.Color('#0E173D');
+    this.scene.fog = new THREE.FogExp2('#182458', 0.0032);
+
+    // Rich Royal Twilight seasonal sky dome (high contrast for gold castle, flags & fireworks)
+    const royalSkyGeo = new THREE.SphereGeometry(900, 32, 20);
+    const royalSkyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color('#0A1132') },
+        midColor: { value: new THREE.Color('#1B2F78') },
+        horizonColor: { value: new THREE.Color('#5A3D8A') },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 horizonColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = clamp(normalize(vWorldPos).y, 0.0, 1.0);
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
+          col = mix(col, topColor, smoothstep(0.28, 0.82, h));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    this.scene.add(new THREE.Mesh(royalSkyGeo, royalSkyMat));
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -142,23 +196,26 @@ export class LobbySceneController {
     const w = container.clientWidth || 1280;
     const h = container.clientHeight || 720;
     this.camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 2000);
-    this.camera.position.set(0, 2.35, 6.2);
-    this.camera.lookAt(0, 1.35, 0);
+    this.applyCameraFraming(w / h);
 
-    const hemi = new THREE.HemisphereLight('#BAE6FD', '#0F172A', 0.9);
+    const hemi = new THREE.HemisphereLight('#FDE68A', '#1E1B4B', 1.0);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.55);
-    keyLight.position.set(6, 10, 7);
+    const keyLight = new THREE.DirectionalLight('#FFF3C4', 1.6);
+    keyLight.position.set(6, 11, 8);
     keyLight.castShadow = !this.isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 0.9);
-    rimLight.position.set(-6, 5, -7);
+    const rimLight = new THREE.DirectionalLight('#F59E0B', 1.15);
+    rimLight.position.set(-7, 6, -12);
     this.scene.add(rimLight);
+
+    const royalAccent = new THREE.PointLight('#FFE600', 2.8, 70, 1.1);
+    royalAccent.position.set(0, 11.5, -36);
+    this.scene.add(royalAccent);
 
     this.buildLobbyEnvironment();
     this.scene.add(this.partyGroup);
@@ -175,29 +232,53 @@ export class LobbySceneController {
     this.onPointerDownBound = (e: PointerEvent) => {
       this.dragging = true;
       this.lastPointerX = e.clientX;
+      try {
+        this.renderer.domElement.setPointerCapture?.(e.pointerId);
+      } catch {
+        // ignore synthetic pointer events without capture
+      }
     };
     this.onPointerMoveBound = (e: PointerEvent) => {
       if (!this.dragging) return;
       const dx = e.clientX - this.lastPointerX;
       this.lastPointerX = e.clientX;
-      this.orbitYaw += dx * 0.009;
+      if (this.previewMode) {
+        this.previewYaw = applyDragRotation(this.previewYaw, dx, 0.011);
+      } else {
+        this.orbitYaw = applyDragRotation(this.orbitYaw, dx, 0.009);
+      }
     };
     this.onPointerUpBound = () => {
       this.dragging = false;
     };
 
     const dom = this.renderer.domElement;
+    dom.style.touchAction = 'none';
+    dom.style.cursor = 'grab';
     dom.addEventListener('webglcontextlost', this.onContextLostBound);
     dom.addEventListener('webglcontextrestored', this.onContextRestoredBound);
     dom.addEventListener('pointerdown', this.onPointerDownBound);
     window.addEventListener('pointermove', this.onPointerMoveBound);
     window.addEventListener('pointerup', this.onPointerUpBound);
+    window.addEventListener('pointercancel', this.onPointerUpBound);
     window.addEventListener('resize', this.onResizeBound);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
     this.tick();
+  }
+
+  private applyCameraFraming(aspect: number) {
+    const framing = getLobbyCameraFraming(aspect, this.previewMode);
+    this.camera.position.set(...framing.position);
+    this.camera.lookAt(...framing.lookAt);
+    this.previewPedestalX = framing.pedestalX;
+    if (this.previewMode && this.previewGroup.children.length > 0) {
+      this.previewGroup.children.forEach((child) => {
+        child.position.x = framing.pedestalX;
+      });
+    }
   }
 
   private buildLobbyEnvironment() {
@@ -281,22 +362,339 @@ export class LobbySceneController {
     outerRing.position.y = 0.025;
     this.scene.add(outerRing);
 
-    // Stylized distant island hills
-    const bgHills: Array<[number, number, number, string]> = [
-      [-16, -24, 9, '#1D4ED8'],
-      [18, -26, 11, '#0F766E'],
-      [0, -34, 15, '#312E81'],
-    ];
-    bgHills.forEach(([hx, hz, r, col]) => {
-      const hill = createStylizedMesh(new THREE.IcosahedronGeometry(r, 1), col, {
-        roughness: 0.8,
+    // =========================================================================
+    // TEMA DA TEMPORADA: CASTELO REAL + LUZ DOURADA + FOGOS + FUMAÇA + PARTÍCULAS
+    // =========================================================================
+    const castleGroup = new THREE.Group();
+    castleGroup.position.set(0, -0.35, -46);
+    castleGroup.scale.setScalar(0.54);
+    this.scene.add(castleGroup);
+
+    const stoneColor = '#CBD5E1';
+    const stoneDarkColor = '#475569';
+    const royalRoofColor = '#1D4ED8';
+    const crimsonRoofColor = '#E11D48';
+    const goldColor = '#FFD400';
+
+    // Golden sun/portal halo glowing behind the Royal Castle
+    const haloTexCanvas = document.createElement('canvas');
+    haloTexCanvas.width = 256;
+    haloTexCanvas.height = 256;
+    const hCtx = haloTexCanvas.getContext('2d');
+    if (hCtx) {
+      const grad = hCtx.createRadialGradient(128, 128, 10, 128, 128, 124);
+      grad.addColorStop(0, 'rgba(255, 240, 160, 0.92)');
+      grad.addColorStop(0.36, 'rgba(255, 190, 45, 0.48)');
+      grad.addColorStop(0.75, 'rgba(245, 158, 11, 0.14)');
+      grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      hCtx.fillStyle = grad;
+      hCtx.fillRect(0, 0, 256, 256);
+    }
+    const haloTex = new THREE.CanvasTexture(haloTexCanvas);
+    haloTex.colorSpace = THREE.SRGBColorSpace;
+    const haloMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 30),
+      new THREE.MeshBasicMaterial({
+        map: haloTex,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    haloMesh.position.set(0, 11.2, -7.5);
+    castleGroup.add(haloMesh);
+    this.goldenHalo = haloMesh;
+
+    // Soft circular glow texture for fireworks & golden sparkles
+    const orbCanvas = document.createElement('canvas');
+    orbCanvas.width = 64;
+    orbCanvas.height = 64;
+    const oCtx = orbCanvas.getContext('2d');
+    if (oCtx) {
+      const g = oCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.85)');
+      g.addColorStop(0.72, 'rgba(255,255,255,0.28)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      oCtx.fillStyle = g;
+      oCtx.fillRect(0, 0, 64, 64);
+    }
+    const orbTex = new THREE.CanvasTexture(orbCanvas);
+    orbTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Hill terrace foundation under the castle
+    const castleTerrace = createStylizedMesh(
+      new THREE.CylinderGeometry(20, 25, 2.2, 16),
+      '#334155',
+      { roughness: 0.85, castShadow: false, receiveShadow: false }
+    );
+    castleTerrace.position.set(0, 0.6, 0);
+    castleGroup.add(castleTerrace);
+
+    // Central Royal Keep
+    const mainKeep = createStylizedMesh(new THREE.BoxGeometry(11.5, 10.5, 8.5), stoneColor, {
+      roughness: 0.72,
+      castShadow: false,
+      receiveShadow: false,
+    });
+    mainKeep.position.set(0, 6.4, -1.5);
+    castleGroup.add(mainKeep);
+
+    // Golden belt & Royal Arch Gate
+    const keepTrim = createStylizedMesh(new THREE.BoxGeometry(12.0, 0.55, 9.0), goldColor, {
+      roughness: 0.25,
+      metalness: 0.85,
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.35,
+      castShadow: false,
+      receiveShadow: false,
+    });
+    keepTrim.position.set(0, 11.4, -1.5);
+    castleGroup.add(keepTrim);
+
+    const gateFrame = createStylizedMesh(new THREE.BoxGeometry(4.2, 5.2, 1.4), goldColor, {
+      roughness: 0.28,
+      metalness: 0.8,
+      castShadow: false,
+      receiveShadow: false,
+    });
+    gateFrame.position.set(0, 3.8, 2.8);
+    castleGroup.add(gateFrame);
+
+    const gateGlow = createStylizedMesh(new THREE.BoxGeometry(3.1, 4.3, 1.55), '#FFE600', {
+      emissive: '#FFAE00',
+      emissiveIntensity: 1.4,
+      castShadow: false,
+      receiveShadow: false,
+    });
+    gateGlow.position.set(0, 3.5, 2.85);
+    castleGroup.add(gateGlow);
+
+    // Curtain walls flanking the keep
+    [-10.2, 10.2].forEach((wx) => {
+      const wall = createStylizedMesh(new THREE.BoxGeometry(9.6, 5.8, 2.6), stoneDarkColor, {
+        roughness: 0.75,
         castShadow: false,
         receiveShadow: false,
       });
-      hill.scale.set(1.2, 0.75, 1.2);
-      hill.position.set(hx, r * 0.25, hz);
-      this.scene.add(hill);
+      wall.position.set(wx, 4.1, 0.4);
+      castleGroup.add(wall);
+
+      for (let m = -3; m <= 3; m += 2) {
+        const merlon = createStylizedMesh(new THREE.BoxGeometry(1.1, 1.0, 2.8), stoneColor, {
+          roughness: 0.7,
+          castShadow: false,
+          receiveShadow: false,
+        });
+        merlon.position.set(wx + m * 1.1, 7.5, 0.4);
+        castleGroup.add(merlon);
+      }
     });
+
+    // Helper to build Royal Castle Towers with warm windows & waving flags
+    const buildCastleTower = (
+      tx: number,
+      tz: number,
+      radius: number,
+      height: number,
+      roofHex: string,
+      bannerHex: string,
+      hasCrown = false
+    ) => {
+      const body = createStylizedMesh(
+        new THREE.CylinderGeometry(radius * 0.94, radius * 1.08, height, 14),
+        stoneColor,
+        { roughness: 0.7, castShadow: false, receiveShadow: false }
+      );
+      body.position.set(tx, height / 2 + 1.2, tz);
+      castleGroup.add(body);
+
+      const collar = createStylizedMesh(
+        new THREE.CylinderGeometry(radius * 1.12, radius * 1.05, 0.7, 14),
+        goldColor,
+        { roughness: 0.25, metalness: 0.85, emissive: '#D97706', emissiveIntensity: 0.28, castShadow: false }
+      );
+      collar.position.set(tx, height + 1.2, tz);
+      castleGroup.add(collar);
+
+      const roofH = radius * 2.55;
+      const roof = createStylizedMesh(
+        new THREE.ConeGeometry(radius * 1.24, roofH, 14),
+        roofHex,
+        { roughness: 0.42, metalness: 0.15, castShadow: false, receiveShadow: false }
+      );
+      roof.position.set(tx, height + 1.55 + roofH / 2, tz);
+      castleGroup.add(roof);
+
+      // Glowing royal arched windows
+      for (let wIdx = 0; wIdx < 2; wIdx++) {
+        const win = createStylizedMesh(new THREE.BoxGeometry(0.65, 1.35, 0.35), '#FFFBEB', {
+          emissive: '#FFBE0B',
+          emissiveIntensity: 1.45,
+          castShadow: false,
+        });
+        win.position.set(tx, height * (0.48 + wIdx * 0.26) + 1.2, tz + radius * 0.96);
+        castleGroup.add(win);
+      }
+
+      // Spire flagpole & waving royal banner
+      const spireY = height + 1.55 + roofH;
+      const pole = createStylizedMesh(new THREE.CylinderGeometry(0.09, 0.11, 3.1, 8), goldColor, {
+        metalness: 0.9,
+        roughness: 0.2,
+        castShadow: false,
+      });
+      pole.position.set(tx, spireY + 1.4, tz);
+      castleGroup.add(pole);
+
+      if (hasCrown) {
+        const finial = createStylizedMesh(new THREE.OctahedronGeometry(0.65, 0), goldColor, {
+          emissive: '#FFE600',
+          emissiveIntensity: 1.1,
+          castShadow: false,
+        });
+        finial.position.set(tx, spireY + 3.2, tz);
+        castleGroup.add(finial);
+      }
+
+      const flagGeo = new THREE.BoxGeometry(2.6, 1.2, 0.1);
+      flagGeo.translate(1.3, 0, 0);
+      const flag = createStylizedMesh(flagGeo, bannerHex, {
+        emissive: bannerHex,
+        emissiveIntensity: 0.35,
+        roughness: 0.45,
+        castShadow: false,
+      });
+      flag.position.set(tx, spireY + 2.35, tz);
+      castleGroup.add(flag);
+      this.castleBanners.push({
+        mesh: flag,
+        phase: tx * 0.35 + tz * 0.2,
+        baseRotY: 0.12,
+      });
+    };
+
+    // Grand Central Royal Spire + 4 Flanking Towers + 2 Outer Bastions
+    buildCastleTower(0, -1.5, 2.75, 15.8, royalRoofColor, '#FFE600', true);
+    buildCastleTower(-5.8, 1.5, 2.15, 12.2, crimsonRoofColor, '#FF2E88');
+    buildCastleTower(5.8, 1.5, 2.15, 12.2, crimsonRoofColor, '#00E5FF');
+    buildCastleTower(-14.2, 0.8, 2.0, 9.8, royalRoofColor, '#FFE600');
+    buildCastleTower(14.2, 0.8, 2.0, 9.8, royalRoofColor, '#FF2E88');
+    buildCastleTower(-8.8, -5.5, 2.25, 13.4, royalRoofColor, '#00E5FF');
+    buildCastleTower(8.8, -5.5, 2.25, 13.4, royalRoofColor, '#FFE600');
+
+    // Soft glowing atmospheric smoke puffs drifting behind ramparts
+    const smokeDefs: Array<[number, number, number, number]> = [
+      [-12, 4.2, -41, 2.6],
+      [-5.5, 6.2, -43, 3.0],
+      [6.2, 5.8, -42, 2.8],
+      [13, 4.4, -41, 2.5],
+      [0, 8.6, -49, 3.4],
+    ];
+    smokeDefs.forEach(([sx, sy, sz, rad], idx) => {
+      const puffMat = new THREE.MeshBasicMaterial({
+        color: idx % 2 === 0 ? '#CBD5E1' : '#FDE68A',
+        transparent: true,
+        opacity: 0.15,
+        depthWrite: false,
+      });
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(rad, 10, 8), puffMat);
+      puff.scale.set(1.65, 0.72, 0.85);
+      puff.position.set(sx, sy, sz);
+      this.scene.add(puff);
+      this.smokePuffs.push({
+        mesh: puff,
+        baseX: sx,
+        baseY: sy,
+        speed: 0.35 + (idx % 3) * 0.16,
+        phase: idx * 1.4,
+      });
+    });
+
+    // Colorful sky fireworks & explosions framed around the castle towers
+    const burstDefs: Array<{ origin: THREE.Vector3; color: string; startAge: number; duration: number }> = [
+      { origin: new THREE.Vector3(-13.5, 11.4, -44), color: '#FFE600', startAge: 0.45, duration: 2.3 },
+      { origin: new THREE.Vector3(13.2, 12.0, -45), color: '#00E5FF', startAge: 0.95, duration: 2.4 },
+      { origin: new THREE.Vector3(-7.6, 14.3, -47), color: '#FF2E88', startAge: 0.25, duration: 2.35 },
+      { origin: new THREE.Vector3(7.8, 14.1, -46), color: '#38EF7D', startAge: 1.35, duration: 2.25 },
+      { origin: new THREE.Vector3(-18.5, 9.2, -43), color: '#FF7A00', startAge: 0.7, duration: 2.15 },
+    ];
+    const sparksPerBurst = 52;
+    burstDefs.forEach((b) => {
+      const positions = new Float32Array(sparksPerBurst * 3);
+      const velocities = new Float32Array(sparksPerBurst * 3);
+      for (let i = 0; i < sparksPerBurst; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const speed = 2.4 + Math.random() * 2.7;
+        velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
+        velocities[i * 3 + 1] = Math.cos(phi) * speed;
+        velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed * 0.4;
+        positions[i * 3] = b.origin.x;
+        positions[i * 3 + 1] = b.origin.y;
+        positions[i * 3 + 2] = b.origin.z;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: b.color,
+        map: orbTex,
+        size: 1.35,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const points = new THREE.Points(geo, mat);
+      this.scene.add(points);
+
+      const flashMat = new THREE.SpriteMaterial({
+        map: orbTex,
+        color: b.color,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const flash = new THREE.Sprite(flashMat);
+      flash.position.copy(b.origin);
+      flash.scale.set(4.5, 4.5, 1);
+      this.scene.add(flash);
+
+      this.fireworkBursts.push({
+        points,
+        flash,
+        velocities,
+        origin: b.origin,
+        age: b.startAge,
+        duration: b.duration,
+        delay: b.startAge,
+        colorHex: b.color,
+      });
+    });
+
+    // Golden sparkling embers drifting gently across the seasonal backdrop
+    const sparkleCount = 110;
+    const sparklePos = new Float32Array(sparkleCount * 3);
+    for (let i = 0; i < sparkleCount; i++) {
+      sparklePos[i * 3] = (Math.random() - 0.5) * 42;
+      sparklePos[i * 3 + 1] = 0.6 + Math.random() * 14.5;
+      sparklePos[i * 3 + 2] = -3 - Math.random() * 42;
+    }
+    const sparkleGeo = new THREE.BufferGeometry();
+    sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePos, 3));
+    const sparkleMat = new THREE.PointsMaterial({
+      color: '#FFE600',
+      map: orbTex,
+      size: 0.44,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const sparkles = new THREE.Points(sparkleGeo, sparkleMat);
+    this.scene.add(sparkles);
+    this.sparklePoints = sparkles;
   }
 
   public setSettings(settings: GameSettings) {
@@ -401,6 +799,7 @@ export class LobbySceneController {
   ) {
     const seq = ++this.previewSeq;
     this.previewMode = active;
+    this.previewYaw = 0;
     this.partyGroup.visible = !active;
     this.previewGroup.visible = active;
     if (this.reflector) {
@@ -414,18 +813,23 @@ export class LobbySceneController {
     }
     this.previewRig = null;
 
+    const w = this.container.clientWidth || window.innerWidth || 1280;
+    const h = this.container.clientHeight || window.innerHeight || 720;
+    this.applyCameraFraming(w / h);
+
     if (!active || !cosmetic) {
-      this.camera.position.set(0, 2.35, 6.2);
-      this.camera.lookAt(0, 1.35, 0);
+      this.container.dataset.previewGlbActive = 'false';
       return;
     }
 
-    // Offset to the right half of screen so left Battle Pass cards don't overlap!
+    const px = this.previewPedestalX;
+
+    // Offset to the right half of screen on desktop (centered on narrow mobile)
     const ped = createStylizedMesh(new THREE.CylinderGeometry(1.1, 1.25, 0.2, 24), '#0F1E3A', {
       roughness: 0.22,
       metalness: 0.75,
     });
-    ped.position.set(1.25, 0.1, 0);
+    ped.position.set(px, 0.1, 0);
     this.previewGroup.add(ped);
 
     const showNoModelFallback = () => {
@@ -437,14 +841,14 @@ export class LobbySceneController {
       }
       this.previewRig = null;
       const fallbackCube = createNoModelCube('bottom');
-      fallbackCube.position.set(1.25, 0.2, 0);
+      fallbackCube.position.set(px, 0.2, 0);
       this.previewGroup.add(fallbackCube);
     };
 
     try {
       if (cosmetic.type === 'bcoins') {
         const bcoinGroup = new THREE.Group();
-        bcoinGroup.position.set(1.25, 0.25, 0);
+        bcoinGroup.position.set(px, 0.25, 0);
         this.previewGroup.add(bcoinGroup);
 
         const fallbackCoins = new THREE.Group();
@@ -483,24 +887,24 @@ export class LobbySceneController {
       } else if (cosmetic.type === 'pickaxe' && cosmetic.id) {
         const pickModel = createPickaxeModel(cosmetic.id);
         pickModel.scale.setScalar(1.85);
-        pickModel.position.set(1.25, 0.75, 0);
+        pickModel.position.set(px, 0.75, 0);
         pickModel.rotation.z = -0.35;
         this.previewGroup.add(pickModel);
       } else if (cosmetic.type === 'glider' && cosmetic.id) {
         const gliderModel = createGliderModel(cosmetic.id);
         gliderModel.scale.setScalar(0.85);
-        gliderModel.position.set(1.25, 1.55, 0);
+        gliderModel.position.set(px, 1.55, 0);
         gliderModel.rotation.x = 0.28;
         this.previewGroup.add(gliderModel);
       } else if (cosmetic.type === 'spray' && cosmetic.id) {
         const sprayModel = createSprayModel(cosmetic.id);
         sprayModel.scale.setScalar(1.35);
-        sprayModel.position.set(1.25, 1.45, 0);
+        sprayModel.position.set(px, 1.45, 0);
         this.previewGroup.add(sprayModel);
       } else if (cosmetic.type === 'backbling' && cosmetic.id) {
         const backModel = createBackBlingModel(cosmetic.id);
         backModel.scale.setScalar(2.15);
-        backModel.position.set(1.25, 1.45, 0);
+        backModel.position.set(px, 1.45, 0);
         backModel.rotation.y = Math.PI;
         this.previewGroup.add(backModel);
       } else if (cosmetic.type === 'wrap' && cosmetic.id) {
@@ -515,7 +919,7 @@ export class LobbySceneController {
           }
         });
         wrapModel.scale.setScalar(1.9);
-        wrapModel.position.set(1.25, 1.15, 0);
+        wrapModel.position.set(px, 1.15, 0);
         this.previewGroup.add(wrapModel);
       } else {
         const targetSkinId = resolveLobbyPreviewSkin(
@@ -532,7 +936,7 @@ export class LobbySceneController {
             disposeObject3D(rig.root);
             return;
           }
-          rig.root.position.set(1.25, 0.2, 0);
+          rig.root.position.set(px, 0.2, 0);
           this.previewGroup.add(rig.root);
           this.previewRig = rig;
           if (cosmetic.type === 'emote') {
@@ -544,9 +948,6 @@ export class LobbySceneController {
       console.warn('[BattlePassPreview] Falha ao renderizar item do Passe, exibindo SEM MODELO:', err);
       showNoModelFallback();
     }
-
-    this.camera.position.set(0.35, 2.1, 4.9);
-    this.camera.lookAt(0.55, 1.35, 0);
   }
 
   public triggerEmote(anim: EmoteAnimType = 'dance') {
@@ -559,6 +960,7 @@ export class LobbySceneController {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / h;
+    this.applyCameraFraming(w / h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }
@@ -593,19 +995,79 @@ export class LobbySceneController {
       this.emoteTimeLeft = Math.max(0, this.emoteTimeLeft - dt);
     }
 
+    // Animate Castelo Real banners, golden halo, smoke puffs, fireworks & sparkles
+    for (const banner of this.castleBanners) {
+      banner.mesh.rotation.y = banner.baseRotY + Math.sin(t * 3.1 + banner.phase) * 0.24;
+      banner.mesh.rotation.z = Math.cos(t * 2.4 + banner.phase) * 0.06;
+    }
+    if (this.goldenHalo) {
+      const haloScale = 1 + Math.sin(t * 1.6) * 0.05;
+      this.goldenHalo.scale.set(haloScale, haloScale, 1);
+    }
+    for (const puff of this.smokePuffs) {
+      puff.mesh.position.x = puff.baseX + Math.sin(t * puff.speed + puff.phase) * 1.65;
+      puff.mesh.position.y = puff.baseY + Math.cos(t * puff.speed * 0.8 + puff.phase) * 0.45;
+    }
+    for (const burst of this.fireworkBursts) {
+      burst.age += dt;
+      const mat = burst.points.material as THREE.PointsMaterial;
+      const flashMat = burst.flash.material as THREE.SpriteMaterial;
+      if (burst.age < 0) {
+        mat.opacity = 0;
+        flashMat.opacity = 0;
+        continue;
+      }
+      if (burst.age >= burst.duration) {
+        burst.age = -0.25;
+        const posAttr = burst.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < posAttr.count; i++) {
+          posAttr.setXYZ(i, burst.origin.x, burst.origin.y, burst.origin.z);
+        }
+        posAttr.needsUpdate = true;
+        mat.opacity = 0;
+        flashMat.opacity = 0;
+        continue;
+      }
+      const p = burst.age / burst.duration;
+      const posAttr = burst.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = burst.velocities[i * 3];
+        const vy = burst.velocities[i * 3 + 1];
+        const vz = burst.velocities[i * 3 + 2];
+        posAttr.setXYZ(
+          i,
+          burst.origin.x + vx * burst.age,
+          burst.origin.y + vy * burst.age - 1.05 * burst.age * burst.age,
+          burst.origin.z + vz * burst.age
+        );
+      }
+      posAttr.needsUpdate = true;
+      mat.opacity = Math.max(0, (1 - p) * (p < 0.12 ? p / 0.12 : 1));
+      const flashSize = 2.6 + Math.min(1, p * 3.5) * 4.8;
+      burst.flash.scale.set(flashSize, flashSize, 1);
+      flashMat.opacity = Math.max(0, 0.72 * (1 - p * 1.45));
+    }
+    if (this.sparklePoints) {
+      const posAttr = this.sparklePoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) + dt * (0.45 + (i % 5) * 0.12);
+        const x = posAttr.getX(i) + Math.sin(t * 1.4 + i) * dt * 0.25;
+        if (y > 16) y = 0.5;
+        posAttr.setXY(i, x, y);
+      }
+      posAttr.needsUpdate = true;
+    }
+
     if (this.previewMode) {
       this.previewGroup.children.forEach((child, idx) => {
         if (idx > 0) {
-          child.rotation.y += dt * 0.85;
+          child.rotation.y = this.previewYaw;
         }
       });
       if (this.previewRig) {
         const previewBlinkPhase = (t * 0.34) % 1;
         const previewBlink = previewBlinkPhase > 0.94 ? Math.sin(((previewBlinkPhase - 0.94) / 0.06) * Math.PI) : 0;
         this.previewRig.blink(previewBlink);
-        this.previewRig.hairLocks.forEach((h) => {
-          h.mesh.rotation.x = h.baseRotX + Math.sin(t * 2.4 + h.phase) * 0.06;
-        });
         this.previewRig.rainbowMaterials?.forEach((mat, i) => {
           mat.emissive.setHSL(((t * 0.35 + i * 0.14) % 1), 0.95, 0.55);
         });
@@ -613,7 +1075,7 @@ export class LobbySceneController {
           this.previewRig.leftArm.rotation.z = 0.6 + Math.sin(t * 9) * 0.7;
           this.previewRig.rightArm.rotation.z = -0.6 + Math.cos(t * 9) * 0.7;
         } else {
-          this.previewRig.headGroup.rotation.y = Math.sin(t * 0.75) * 0.09;
+          this.previewRig.headGroup.rotation.y = 0;
         }
         this.previewRig.update?.(dt, {
           moving: false,
@@ -755,6 +1217,19 @@ export class LobbySceneController {
       });
     }
 
+    const lobbyGlb = String(Boolean(this.rigs[0]?.rig.isGlb));
+    if (this.container.dataset.lobbyGlbActive !== lobbyGlb) {
+      this.container.dataset.lobbyGlbActive = lobbyGlb;
+    }
+    const previewGlb = String(Boolean(this.previewMode && this.previewRig?.isGlb));
+    if (this.container.dataset.previewGlbActive !== previewGlb) {
+      this.container.dataset.previewGlbActive = previewGlb;
+    }
+    const yawStr = this.previewYaw.toFixed(3);
+    if (this.container.dataset.previewYaw !== yawStr) {
+      this.container.dataset.previewYaw = yawStr;
+    }
+
     if (!this.contextLost) {
       try {
         this.renderer.render(this.scene, this.camera);
@@ -768,7 +1243,7 @@ export class LobbySceneController {
           }
           this.previewRig = null;
           const fallbackCube = createNoModelCube('bottom');
-          fallbackCube.position.set(1.25, 0.2, 0);
+          fallbackCube.position.set(this.previewPedestalX, 0.2, 0);
           this.previewGroup.add(fallbackCube);
         }
       }
@@ -790,6 +1265,7 @@ export class LobbySceneController {
     dom.removeEventListener('pointerdown', this.onPointerDownBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     window.removeEventListener('pointerup', this.onPointerUpBound);
+    window.removeEventListener('pointercancel', this.onPointerUpBound);
     window.removeEventListener('resize', this.onResizeBound);
     while (this.partyGroup.children.length > 0) {
       const child = this.partyGroup.children[0];

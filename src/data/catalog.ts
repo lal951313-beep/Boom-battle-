@@ -838,7 +838,7 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#ECC19E',
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: '/assassinoreal.glb',
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/assassinoreal.glb',
   },
   {
     id: 'skin_rei_britanico',
@@ -874,6 +874,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     isMidgardSecret: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/MIDGARD.glb',
   },
 
   // =========================================================================
@@ -1552,9 +1553,14 @@ export function getDailyShopSchedule(nowDate: Date = new Date()): DailyShopSched
   const secs = String(totalSec % 60).padStart(2, '0');
 
   const rotatedTodaySkins = pickRotatedIds(SHOP_EXCLUSIVE_SKINS, 4, (cycleDay * 4) % SHOP_EXCLUSIVE_SKINS.length);
-  const todaySkinIds = rotatedTodaySkins.includes('skin_shop_robo_tx3000')
-    ? rotatedTodaySkins
-    : ['skin_shop_robo_tx3000', ...rotatedTodaySkins.slice(0, 3)];
+  const ensured = [...rotatedTodaySkins];
+  if (!ensured.includes('skin_shop_robo_tx3000')) {
+    ensured[0] = 'skin_shop_robo_tx3000';
+  }
+  if (!ensured.includes('skin_shop_pirata_fantasma')) {
+    ensured[1] = 'skin_shop_pirata_fantasma';
+  }
+  const todaySkinIds = Array.from(new Set(ensured)).slice(0, 4);
   const todayEmoteIds = pickRotatedIds(SHOP_EXCLUSIVE_EMOTES, 2, (cycleDay * 2) % SHOP_EXCLUSIVE_EMOTES.length);
   const todayPickaxeIds = pickRotatedIds(SHOP_EXCLUSIVE_PICKAXES, 2, (cycleDay * 2) % SHOP_EXCLUSIVE_PICKAXES.length);
 
