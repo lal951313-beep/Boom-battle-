@@ -180,6 +180,52 @@ function applyBoneAdditiveRotation(
   }
 }
 
+export function instantiateGlbProp(
+  gltf: GLTF,
+  targetSize = 1.15,
+  align: 'center' | 'bottom' = 'center'
+): THREE.Group {
+  const wrapper = new THREE.Group();
+  wrapper.name = 'GlbPropWrapper';
+
+  const model = gltf.scene.clone(true);
+  model.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 0.05);
+  const uniformScale = targetSize / maxDim;
+  model.scale.multiplyScalar(uniformScale);
+  model.updateMatrixWorld(true);
+
+  const scaledBox = new THREE.Box3().setFromObject(model);
+  const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+  model.position.x -= scaledCenter.x;
+  model.position.z -= scaledCenter.z;
+  model.position.y -= align === 'bottom' ? scaledBox.min.y : scaledCenter.y;
+
+  model.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = true;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        if (m && 'envMapIntensity' in m) {
+          (m as THREE.MeshStandardMaterial).envMapIntensity = Math.max(
+            1.45,
+            (m as THREE.MeshStandardMaterial).envMapIntensity ?? 1
+          );
+        }
+      });
+    }
+  });
+
+  wrapper.add(model);
+  return wrapper;
+}
+
 export function instantiateGlbCharacter(gltf: GLTF, targetHeight = 1.82): GlbCharacterInstance {
   const wrapper = new THREE.Group();
   wrapper.name = 'GlbCharacterWrapper';

@@ -13,6 +13,7 @@ import {
   GlbCharacterInstance,
   getCachedGlbAsset,
   instantiateGlbCharacter,
+  instantiateGlbProp,
   loadGlbAsset,
 } from './glbLoader';
 
@@ -633,7 +634,29 @@ export function createSprayModel(sprayId: string): THREE.Group {
 export function createPickaxeModel(pickaxeId: string): THREE.Group {
   const pick = getCosmetic(pickaxeId);
   const pickaxeGroup = new THREE.Group();
+  const fallbackGroup = new THREE.Group();
+  pickaxeGroup.add(fallbackGroup);
   const metal = createMetalPBR(4);
+
+  const wirePickaxeGlb = () => {
+    if (!pick.glbUrl) return;
+    const attachGlbPick = (gltf: Parameters<typeof instantiateGlbProp>[0]) => {
+      const prop = instantiateGlbProp(gltf, 1.15, 'bottom');
+      prop.position.set(0, -0.22, 0);
+      pickaxeGroup.add(prop);
+      fallbackGroup.visible = false;
+    };
+    const cached = getCachedGlbAsset(pick.glbUrl);
+    if (cached) {
+      attachGlbPick(cached);
+    } else {
+      void loadGlbAsset(pick.glbUrl)
+        .then(attachGlbPick)
+        .catch(() => {
+          fallbackGroup.visible = true;
+        });
+    }
+  };
 
   if (pickaxeId === 'pick_bisteca_dourada') {
     // GOLD BOOM EXCLUSIVE: Picareta Dourada de Bisteca!
@@ -651,7 +674,7 @@ export function createPickaxeModel(pickaxeId: string): THREE.Group {
       metalness: 0.2,
     });
     boneShaft.position.y = 0.05;
-    pickaxeGroup.add(boneShaft);
+    fallbackGroup.add(boneShaft);
 
     // Sculpted 3D T-Bone Steak (Bisteca) Head in 24K Gleaming Metallic Gold!
     const steakShape = new THREE.Shape();
@@ -682,7 +705,7 @@ export function createPickaxeModel(pickaxeId: string): THREE.Group {
       outlineScale: 1.045,
     });
     goldenSteak.position.set(0.02, 0.80, 0);
-    pickaxeGroup.add(goldenSteak);
+    fallbackGroup.add(goldenSteak);
 
     // Inner T-Bone Crest + Sear Lines on Steak
     const tBone = createStylizedMesh(new THREE.CapsuleGeometry(0.022, 0.26, 4, 8), '#FFFBEB', {
@@ -692,7 +715,7 @@ export function createPickaxeModel(pickaxeId: string): THREE.Group {
     });
     tBone.rotation.z = 0.55;
     tBone.position.set(-0.06, 0.78, 0.07);
-    pickaxeGroup.add(tBone);
+    fallbackGroup.add(tBone);
 
     // Orbiting Golden Sparkle Diamond
     const sparkle = createStylizedMesh(new THREE.OctahedronGeometry(0.065, 0), '#FEF9C3', {
@@ -701,7 +724,8 @@ export function createPickaxeModel(pickaxeId: string): THREE.Group {
       roughness: 0.1,
     });
     sparkle.position.set(0.26, 0.95, 0.08);
-    pickaxeGroup.add(sparkle);
+    fallbackGroup.add(sparkle);
+    wirePickaxeGlb();
     return pickaxeGroup;
   }
 

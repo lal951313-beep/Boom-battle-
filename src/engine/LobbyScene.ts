@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { resolveLobbyPreviewSkin } from '../data/catalog';
+import { BCOIN_GLB_URL, resolveLobbyPreviewSkin } from '../data/catalog';
 import { EmoteAnimType, GameSettings, PartyMember } from '../types/game';
 import {
   createMarblePBR,
@@ -19,6 +19,7 @@ import {
   createPickaxeModel,
   createSprayModel,
 } from './characterMesh';
+import { getCachedGlbAsset, instantiateGlbProp, loadGlbAsset } from './glbLoader';
 
 function createNameplateSprite(name: string, level: number, hasPremium: boolean, isDev = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -401,6 +402,11 @@ export class LobbySceneController {
     this.previewGroup.add(ped);
 
     if (cosmetic.type === 'bcoins') {
+      const bcoinGroup = new THREE.Group();
+      bcoinGroup.position.set(1.25, 0.25, 0);
+      this.previewGroup.add(bcoinGroup);
+
+      const fallbackCoins = new THREE.Group();
       for (let i = 0; i < 3; i++) {
         const coin = createStylizedMesh(new THREE.CylinderGeometry(0.65, 0.65, 0.16, 20), '#FFE600', {
           roughness: 0.16,
@@ -409,8 +415,25 @@ export class LobbySceneController {
           emissiveIntensity: 0.35,
         });
         coin.rotation.x = Math.PI / 2;
-        coin.position.set(1.25 + (i - 1) * 0.4, 1.2 + i * 0.22, (i - 1) * 0.18);
-        this.previewGroup.add(coin);
+        coin.position.set((i - 1) * 0.4, 0.95 + i * 0.22, (i - 1) * 0.18);
+        fallbackCoins.add(coin);
+      }
+      bcoinGroup.add(fallbackCoins);
+
+      const attachCoinGlb = (gltf: Parameters<typeof instantiateGlbProp>[0]) => {
+        if (this.disposed || bcoinGroup.parent !== this.previewGroup) return;
+        const prop = instantiateGlbProp(gltf, 1.35, 'bottom');
+        prop.position.set(0, 0.2, 0);
+        bcoinGroup.add(prop);
+        fallbackCoins.visible = false;
+      };
+      const cached = getCachedGlbAsset(BCOIN_GLB_URL);
+      if (cached) {
+        attachCoinGlb(cached);
+      } else {
+        void loadGlbAsset(BCOIN_GLB_URL)
+          .then(attachCoinGlb)
+          .catch(() => {});
       }
     } else if (cosmetic.type === 'pickaxe' && cosmetic.id) {
       const pickModel = createPickaxeModel(cosmetic.id);

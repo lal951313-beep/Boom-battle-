@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { getCosmetic, RARITY_COLORS, resolveLobbyPreviewSkin } from '../data/catalog';
+import { BCOIN_GLB_URL, getCosmetic, RARITY_COLORS, resolveLobbyPreviewSkin } from '../data/catalog';
 import { createStylizedMesh, detectSoftwareWebGL } from './celMaterials';
 import {
   createBackBlingModel,
@@ -10,7 +10,7 @@ import {
   createPickaxeModel,
   createSprayModel,
 } from './characterMesh';
-import { getCachedGlbAsset, onGlbAssetReady } from './glbLoader';
+import { getCachedGlbAsset, instantiateGlbProp, onGlbAssetReady } from './glbLoader';
 
 const FRAME_COUNT = 12;
 const THUMB_SIZE = 144;
@@ -75,22 +75,29 @@ function buildPreviewSubject(key: string): { group: THREE.Group; camPos: THREE.V
   const group = new THREE.Group();
 
   if (key === 'bcoins') {
-    for (let i = 0; i < 3; i++) {
-      const coin = createStylizedMesh(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 22), '#FFE600', {
-        roughness: 0.14,
-        metalness: 0.88,
-        emissive: '#FF8A00',
-        emissiveIntensity: 0.35,
-      });
-      coin.rotation.x = Math.PI / 2;
-      coin.position.set((i - 1) * 0.28, 0.2 + i * 0.15, (i - 1) * 0.2);
-      const star = createStylizedMesh(new THREE.OctahedronGeometry(0.24, 0), '#FFFBEB', {
-        emissive: '#FFE600',
-        emissiveIntensity: 0.8,
-      });
-      star.position.copy(coin.position);
-      star.position.z += 0.08;
-      group.add(coin, star);
+    const cachedCoin = getCachedGlbAsset(BCOIN_GLB_URL);
+    if (cachedCoin) {
+      const coinProp = instantiateGlbProp(cachedCoin, 1.35, 'center');
+      coinProp.position.set(0, 0.35, 0);
+      group.add(coinProp);
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const coin = createStylizedMesh(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 22), '#FFE600', {
+          roughness: 0.14,
+          metalness: 0.88,
+          emissive: '#FF8A00',
+          emissiveIntensity: 0.35,
+        });
+        coin.rotation.x = Math.PI / 2;
+        coin.position.set((i - 1) * 0.28, 0.2 + i * 0.15, (i - 1) * 0.2);
+        const star = createStylizedMesh(new THREE.OctahedronGeometry(0.24, 0), '#FFFBEB', {
+          emissive: '#FFE600',
+          emissiveIntensity: 0.8,
+        });
+        star.position.copy(coin.position);
+        star.position.z += 0.08;
+        group.add(coin, star);
+      }
     }
     return {
       group,
@@ -296,7 +303,7 @@ export function request3DPreviewFrames(
   onReady: (frames: HTMLCanvasElement[]) => void
 ): () => void {
   const cos = key === 'bcoins' ? null : getCosmetic(resolveLobbyPreviewSkin(key));
-  const glbUrl = cos?.type === 'skin' ? cos.glbUrl : undefined;
+  const glbUrl = key === 'bcoins' ? BCOIN_GLB_URL : cos?.glbUrl;
   let unsubGlb: (() => void) | null = null;
   let cancelled = false;
 

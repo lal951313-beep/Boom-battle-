@@ -14,6 +14,8 @@ export const MAP_HALF = MAP_SIZE / 2; // 1600m radius (2x larger island!)
 export const BATTLE_PASS_PRICE = 15_000_000;
 export const BATTLE_PASS_BUNDLE_PRICE = 25_000_000;
 
+export const BCOIN_GLB_URL = 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/B-Coin.glb';
+
 // Exact Gold Boom Drop Probabilities (ONLY from Chests, NEVER in Shop)
 export const GOLD_BOOM_PICKAXE_CHANCE = 0.00000322; // 0,000322%
 export const GOLD_BOOM_SKIN_CHANCE = 0.00000000232; // 0,000000232%
@@ -649,7 +651,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_recruta',
     name: 'Guerreiro Branco Recruta',
-    description: 'Skin Nível 1 do Passe carregada via knight.glb: armadura branca de placas britânica, capacete aberto e espada nas costas.',
+    description: 'Skin Nível 1 do Passe: armadura branca de placas britânica, capacete aberto e escudo da guarda.',
     type: 'skin',
     rarity: 'uncommon',
     price: 0,
@@ -662,13 +664,12 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#F1C5A2',
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: '/knight.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA5714_e971b90b.jpg',
   },
   {
     id: 'skin_brit_cavaleiro',
     name: 'Cavaleiro da Torre',
-    description: 'Rosto marcado de batalha com armadura em prata polida e manto carmesim da guarda britânica.',
+    description: 'Skin Nível 20 do Passe carregada via knight.glb: rosto marcado de batalha com armadura em prata polida e manto carmesim da guarda britânica.',
     type: 'skin',
     rarity: 'rare',
     price: 0,
@@ -682,6 +683,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/knight.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA0649_7a0a4cf7.jpg',
   },
   {
@@ -701,7 +703,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasFreckles: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: '/female_archer.glb',
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/female_archer.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA5976_9a749ef6.jpg',
   },
   {
@@ -725,8 +727,8 @@ export const COSMETICS: CosmeticItem[] = [
   },
   {
     id: 'skin_brit_rainha',
-    name: 'Rainha Guerreira',
-    description: 'Traje de batalha marfim, ouro e carmesim com longa trança negra e diadema real.',
+    name: 'Rainha Blindada',
+    description: 'Skin Nível 50 do Passe carregada via armored_queen.glb: traje de batalha marfim, ouro e carmesim com diadema real.',
     type: 'skin',
     rarity: 'epic',
     price: 0,
@@ -739,6 +741,7 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#F5CDB4',
     isBritishTheme: true,
     isBattlePassExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/armored_queen.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA7230_0a0bde2a.jpg',
   },
   {
@@ -800,7 +803,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_paladino',
     name: 'Paladino da Coroa',
-    description: 'Armadura branca cerimonial com ombreiras de leão dourado, cabelo e barba loiros.',
+    description: 'Skin Nível 80 do Passe carregada via holy_knight.glb: armadura branca cerimonial com ombreiras de leão dourado.',
     type: 'skin',
     rarity: 'legendary',
     price: 0,
@@ -814,7 +817,26 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/holy_knight.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA7992_cafd3b4c.jpg',
+  },
+  {
+    id: 'skin_brit_assassino',
+    name: 'Assassino Ligeiro',
+    description: 'Skin Nível 90 do Passe carregada via hooded_assassin.glb: capuz sombrio da guarda real com lâminas ágeis e capa tática.',
+    type: 'skin',
+    rarity: 'epic',
+    price: 0,
+    primaryColor: '#1E293B',
+    secondaryColor: '#0F172A',
+    accentColor: '#38BDF8',
+    headStyle: 'hood',
+    hairStyle: 'curto',
+    hairColor: '#0F172A',
+    skinTone: '#ECC19E',
+    isBritishTheme: true,
+    isBattlePassExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/hooded_assassin.glb',
   },
   {
     id: 'skin_rei_britanico',
@@ -850,7 +872,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     isMidgardSecret: true,
-    glbUrl: '/armored_king.glb',
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/armored_king.glb',
   },
 
   // =========================================================================
@@ -947,7 +969,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_shop_pirata_fantasma',
     name: 'Pirata Fantasma',
-    description: 'Exclusiva da Loja: chapéu tricórnio, casaco azul real e olho de vidro espectral.',
+    description: 'Exclusiva da Loja carregada via PIRATAFANTASMA.glb: chapéu tricórnio, casaco azul real e olho de vidro espectral.',
     type: 'skin',
     rarity: 'rare',
     price: 1000,
@@ -959,6 +981,7 @@ export const COSMETICS: CosmeticItem[] = [
     hairColor: '#0F172A',
     skinTone: '#BAE6FD',
     isShopExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/PIRATAFANTASMA.glb',
   },
   {
     id: 'skin_shop_hacker_verde',
@@ -1057,7 +1080,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'pick_bisteca_dourada',
     name: 'Picareta Dourada de Bisteca',
-    description: 'RARÍSSIMA (0,000322% só nos baús): bisteca dourada maciça em cabo cravejado com osso de ouro!',
+    description: 'RARÍSSIMA (0,000322% só nos baús) carregada via picaretaBISTECA.glb: bisteca dourada maciça em cabo cravejado com osso de ouro!',
     type: 'pickaxe',
     rarity: 'legendary',
     price: 0,
@@ -1065,6 +1088,7 @@ export const COSMETICS: CosmeticItem[] = [
     secondaryColor: '#FDE68A',
     accentColor: '#FFFBEB',
     isGoldBoomOnly: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/picaretaBISTECA.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA9077_5a56f921.jpg',
   },
   {
@@ -1559,11 +1583,11 @@ const PAGE_SKINS: Array<{ tier: number; id: string; label: string; rarity: Rarit
   { tier: 20, id: 'skin_brit_cavaleiro', label: 'Cavaleiro da Torre', rarity: 'rare' },
   { tier: 30, id: 'skin_brit_arqueiro', label: 'Arqueira Verde', rarity: 'rare' },
   { tier: 40, id: 'skin_torres', label: 'Lorde das Torres', rarity: 'epic' },
-  { tier: 50, id: 'skin_brit_rainha', label: 'Rainha Guerreira', rarity: 'epic' },
+  { tier: 50, id: 'skin_brit_rainha', label: 'Rainha Blindada', rarity: 'epic' },
   { tier: 60, id: 'skin_brit_magma', label: 'Cavaleiro Magma Branco', rarity: 'epic' },
   { tier: 70, id: 'skin_brit_guardiao', label: 'Guardião do Vulcão', rarity: 'epic' },
-  { tier: 80, id: 'skin_brit_sentinela', label: 'Sentinela de Inverno', rarity: 'epic' },
-  { tier: 90, id: 'skin_brit_paladino', label: 'Paladino da Coroa', rarity: 'legendary' },
+  { tier: 80, id: 'skin_brit_paladino', label: 'Paladino da Coroa', rarity: 'legendary' },
+  { tier: 90, id: 'skin_brit_assassino', label: 'Assassino Ligeiro', rarity: 'epic' },
   { tier: 100, id: 'skin_rei_britanico', label: 'Rei Britânico Dourado Branco', rarity: 'legendary' },
 ];
 
