@@ -86,6 +86,21 @@ export function loadGlbAsset(url: string): Promise<GLTF> {
     loaderSingleton.load(
       url,
       (gltf) => {
+        let hasMesh = false;
+        gltf.scene?.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) hasMesh = true;
+        });
+        if (!hasMesh) {
+          gltfPromiseCache.delete(url);
+          failedGlbCache.add(url);
+          const listeners = onLoadedListeners.get(url);
+          if (listeners) {
+            listeners.forEach((cb) => cb());
+            onLoadedListeners.delete(url);
+          }
+          reject(new Error(`GLB sem geometria/meshes: ${url}`));
+          return;
+        }
         markGlbResourcesShared(gltf.scene);
         failedGlbCache.delete(url);
         resolvedGltfCache.set(url, gltf);
@@ -415,8 +430,10 @@ export function instantiateGlbCharacter(gltf: GLTF, targetHeight = 1.82): GlbCha
   model.position.z -= scaledCenter.z;
   model.position.y -= scaledBox.min.y;
 
+  let meshCount = 0;
   model.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
+      meshCount++;
       const mesh = child as THREE.Mesh;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -432,6 +449,10 @@ export function instantiateGlbCharacter(gltf: GLTF, targetHeight = 1.82): GlbCha
       });
     }
   });
+
+  if (meshCount === 0) {
+    throw new Error('GLB de personagem sem geometria/meshes');
+  }
 
   motionPivot.add(model);
 

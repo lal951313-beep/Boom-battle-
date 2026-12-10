@@ -93,7 +93,7 @@ export function loadSaveData(): PlayerSaveData {
 
     const cleanedOwned = Array.from(
       new Set([...base.ownedCosmetics, ...(parsed.ownedCosmetics ?? [])])
-    ).filter((id) => id !== 'skin_shop_robo_tx3000');
+    );
 
     return {
       ...base,
@@ -104,10 +104,7 @@ export function loadSaveData(): PlayerSaveData {
         : parsed.playerName && parsed.playerName !== 'Paulo_BR'
           ? parsed.playerName
           : base.playerName,
-      equippedSkin:
-        parsed.equippedSkin === 'skin_shop_robo_tx3000'
-          ? 'default'
-          : parsed.equippedSkin ?? base.equippedSkin,
+      equippedSkin: parsed.equippedSkin ?? base.equippedSkin,
       ownedCosmetics: cleanedOwned,
       goldBoomDrops: parsed.goldBoomDrops ?? [],
       chestsOpened: parsed.chestsOpened ?? 0,

@@ -11,6 +11,7 @@ import {
 import {
   GlbAnimState,
   GlbCharacterInstance,
+  createNoModelCube,
   getCachedGlbAsset,
   hasFailedGlbAsset,
   instantiateGlbCharacter,
@@ -3096,24 +3097,35 @@ export function createCartoonCharacter(
   };
 
   if (skin.glbUrl) {
+    let noModelFallbackAttached = false;
+    const attachNoModelFallback = (err: unknown) => {
+      bodyGroup.visible = false;
+      pickaxeGroup.visible = false;
+      weaponGroup.visible = false;
+      swordGroup.visible = false;
+      gliderGroup.visible = false;
+      backBlingGroup.visible = false;
+      if (options?.onGlbError) {
+        options.onGlbError(err);
+        return;
+      }
+      if (!noModelFallbackAttached) {
+        noModelFallbackAttached = true;
+        root.add(createNoModelCube('bottom'));
+      }
+    };
+
     const cachedGltf = getCachedGlbAsset(skin.glbUrl);
     if (cachedGltf) {
       bodyGroup.visible = false;
       try {
         attachGlbModel(cachedGltf);
       } catch (err) {
-        console.warn('[GLB] Falha ao instanciar modelo em cache:', skin.glbUrl, err);
-        if (options?.onGlbError) {
-          options.onGlbError(err);
-        } else {
-          bodyGroup.visible = true;
-        }
+        console.warn('[GLB] Falha ao instanciar modelo em cache, exibindo cubo SEM MODELO:', skin.glbUrl, err);
+        attachNoModelFallback(err);
       }
     } else if (hasFailedGlbAsset(skin.glbUrl)) {
-      if (options?.onGlbError) {
-        bodyGroup.visible = false;
-        options.onGlbError(new Error(`GLB falhou anteriormente: ${skin.glbUrl}`));
-      }
+      attachNoModelFallback(new Error(`GLB falhou anteriormente: ${skin.glbUrl}`));
     } else {
       bodyGroup.visible = false;
       void loadGlbAsset(skin.glbUrl)
@@ -3121,22 +3133,13 @@ export function createCartoonCharacter(
           try {
             attachGlbModel(gltf);
           } catch (err) {
-            console.warn('[GLB] Falha ao instanciar modelo carregado:', skin.glbUrl, err);
-            if (options?.onGlbError) {
-              options.onGlbError(err);
-            } else {
-              bodyGroup.visible = true;
-            }
+            console.warn('[GLB] Falha ao instanciar modelo carregado, exibindo cubo SEM MODELO:', skin.glbUrl, err);
+            attachNoModelFallback(err);
           }
         })
         .catch((err) => {
-          if (options?.onGlbError) {
-            console.warn('[GLB] Erro ao carregar modelo da prévia:', skin.glbUrl, err);
-            options.onGlbError(err);
-          } else {
-            console.warn('[GLB] Usando modelo procedural de fallback:', skin.glbUrl, err);
-            bodyGroup.visible = true;
-          }
+          console.warn('[GLB] Erro ao carregar modelo, exibindo cubo SEM MODELO:', skin.glbUrl, err);
+          attachNoModelFallback(err);
         });
     }
   }

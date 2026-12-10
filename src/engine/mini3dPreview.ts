@@ -185,7 +185,7 @@ function buildPreviewSubject(key: string): { group: THREE.Group; camPos: THREE.V
   }
 
   // Skin or Emote posed character
-  if (cos.type === 'skin' && cos.isBattlePassExclusive && cos.glbUrl && hasFailedGlbAsset(cos.glbUrl)) {
+  if (cos.type === 'skin' && cos.glbUrl && (hasFailedGlbAsset(cos.glbUrl) || !getCachedGlbAsset(cos.glbUrl))) {
     const noModel = createNoModelCube('center');
     group.add(noModel);
     return {
@@ -196,7 +196,17 @@ function buildPreviewSubject(key: string): { group: THREE.Group; camPos: THREE.V
   }
 
   const skinToUse = cos.type === 'skin' ? resolveLobbyPreviewSkin(cos.id) : 'default_boomer_jonesy';
-  const rig = createCartoonCharacter(skinToUse, 'pick_padrao', 'glider_padrao');
+  const rig = createCartoonCharacter(skinToUse, 'pick_padrao', 'glider_padrao', {
+    onGlbError:
+      cos.type === 'skin' && cos.glbUrl
+        ? (err) => {
+            throw err instanceof Error ? err : new Error(String(err));
+          }
+        : undefined,
+  });
+  if (cos.type === 'skin' && cos.glbUrl && !rig.isGlb) {
+    throw new Error(`Modelo GLB não carregado para ${cos.id}`);
+  }
   rig.pickaxeGroup.visible = false;
   rig.weaponGroup.visible = false;
   rig.gliderGroup.visible = false;

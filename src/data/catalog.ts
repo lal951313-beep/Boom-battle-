@@ -655,7 +655,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_recruta',
     name: 'Guerreiro Branco Recruta',
-    description: 'Skin Nível 1 do Passe: armadura branca de placas britânica, capacete aberto e escudo da guarda.',
+    description: 'Skin Nível 1 do Passe carregada via recruta.glb: armadura branca de placas britânica, capacete aberto e escudo da guarda.',
     type: 'skin',
     rarity: 'uncommon',
     price: 0,
@@ -668,6 +668,7 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#F1C5A2',
     isBritishTheme: true,
     isBattlePassExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/recruta.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA5714_e971b90b.jpg',
   },
   {
@@ -878,6 +879,21 @@ export const COSMETICS: CosmeticItem[] = [
   // =========================================================================
   // 10 SKINS EXCLUSIVAS DA LOJA (NUNCA DO PASSE DE BATALHA)
   // =========================================================================
+  {
+    id: 'skin_shop_robo_tx3000',
+    name: 'Robô TX 3000',
+    description: 'Exclusiva da Loja carregada via ROBOTX3000.glb: chassi cibernético blindado TX-3000 com núcleo energético e visor tático.',
+    type: 'skin',
+    rarity: 'legendary',
+    price: 1500,
+    primaryColor: '#38BDF8',
+    secondaryColor: '#1E293B',
+    accentColor: '#FACC15',
+    headStyle: 'visor',
+    hairStyle: 'real',
+    isShopExclusive: true,
+    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/ROBOTX3000.glb',
+  },
   {
     id: 'skin_shop_ninja_roxa',
     name: 'Ninja Sombra Roxa',
@@ -1470,6 +1486,7 @@ export const COSMETICS: CosmeticItem[] = [
 // LOJA EXCLUSIVA BOOM BATTLE — ROTAÇÃO DIÁRIA ÀS 21:00 (NUNCA ITENS DO PASSE!)
 // ============================================================================
 export const SHOP_EXCLUSIVE_SKINS = [
+  'skin_shop_robo_tx3000',
   'skin_shop_ninja_roxa',
   'skin_shop_bombeiro_lava',
   'skin_shop_astronauta_neon',
@@ -1534,7 +1551,10 @@ export function getDailyShopSchedule(nowDate: Date = new Date()): DailyShopSched
   const mins = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
   const secs = String(totalSec % 60).padStart(2, '0');
 
-  const todaySkinIds = pickRotatedIds(SHOP_EXCLUSIVE_SKINS, 4, (cycleDay * 4) % SHOP_EXCLUSIVE_SKINS.length);
+  const rotatedTodaySkins = pickRotatedIds(SHOP_EXCLUSIVE_SKINS, 4, (cycleDay * 4) % SHOP_EXCLUSIVE_SKINS.length);
+  const todaySkinIds = rotatedTodaySkins.includes('skin_shop_robo_tx3000')
+    ? rotatedTodaySkins
+    : ['skin_shop_robo_tx3000', ...rotatedTodaySkins.slice(0, 3)];
   const todayEmoteIds = pickRotatedIds(SHOP_EXCLUSIVE_EMOTES, 2, (cycleDay * 2) % SHOP_EXCLUSIVE_EMOTES.length);
   const todayPickaxeIds = pickRotatedIds(SHOP_EXCLUSIVE_PICKAXES, 2, (cycleDay * 2) % SHOP_EXCLUSIVE_PICKAXES.length);
 
