@@ -294,6 +294,30 @@ function ensureSharedCharGeos() {
     sharedShoulderGeo = new THREE.LatheGeometry(pts, 12);
   }
   if (!sharedBreastplateGeo) sharedBreastplateGeo = createBreastplateGeometry();
+  const sharedGeos = [
+    sharedHeadGeo,
+    sharedTorsoGeo,
+    sharedCollarGeo,
+    sharedBeltGeo,
+    sharedUpperArmGeo,
+    sharedForearmGeo,
+    sharedThighGeo,
+    sharedCalfGeo,
+    sharedShoeUpperGeo,
+    sharedShoeSoleGeo,
+    sharedPocketGeo,
+    sharedHairStrandGeo,
+    sharedPalmGeo,
+    sharedFingerGeo,
+    sharedShoulderGeo,
+    sharedBreastplateGeo,
+  ];
+  for (const g of sharedGeos) {
+    if (g) {
+      g.userData = g.userData || {};
+      g.userData.__sharedResource = true;
+    }
+  }
 }
 
 interface HandRig {
@@ -1775,7 +1799,7 @@ export function createCartoonCharacter(
   skinId: string,
   pickaxeId = 'pick_padrao',
   gliderId = 'glider_padrao',
-  options?: { isAlly?: boolean; backBlingId?: string; wrapId?: string }
+  options?: { isAlly?: boolean; backBlingId?: string; wrapId?: string; onGlbError?: (err: unknown) => void }
 ): CharacterRig {
   ensureSharedCharGeos();
   const resolvedId = resolveLobbyPreviewSkin(skinId);
@@ -1802,7 +1826,6 @@ export function createCartoonCharacter(
   const isVolcanoGuardian = resolvedId === 'skin_brit_guardiao';
   const isArcher = resolvedId === 'skin_brit_arqueiro';
   const isSentinel = resolvedId === 'skin_brit_sentinela';
-  const isRobot = resolvedId === 'skin_shop_robo_tx3000';
   const isAstro = resolvedId === 'skin_shop_astronauta_neon';
   const rainbowMaterials: THREE.MeshStandardMaterial[] = [];
 
@@ -1814,8 +1837,8 @@ export function createCartoonCharacter(
 
   // 1. Torso (Sculpted with Defined Pectorals + Fabric Fold Bump or Armor + #0A0A0A Ink Outline)
   const chestMesh = createStylizedMesh(sharedTorsoGeo!, torsoBaseColor, {
-    roughness: isJoreu || isMidgard ? 0.14 : isBritish || isMagmaKnight || isRobot ? 0.24 : 0.48,
-    metalness: isJoreu ? 0.92 : isMidgard || isRobot ? 0.88 : isBritish && !isVolcanoGuardian ? 0.58 : 0.06,
+    roughness: isJoreu || isMidgard ? 0.14 : isBritish || isMagmaKnight ? 0.24 : 0.48,
+    metalness: isJoreu ? 0.92 : isMidgard ? 0.88 : isBritish && !isVolcanoGuardian ? 0.58 : 0.06,
     bumpMap: isBritish && !isVolcanoGuardian ? metalPBR.bumpMap : fabricBump,
     bumpScale: isBritish ? 0.025 : 0.04,
     outline: true,
@@ -2020,14 +2043,6 @@ export function createCartoonCharacter(
     bowtie.scale.set(1.8, 0.7, 0.5);
     bowtie.position.set(0, 1.62, 0.17);
     bodyGroup.add(bowtie);
-  } else if (resolvedId === 'skin_shop_robo_tx3000') {
-    const core = createStylizedMesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 12), '#EF4444', {
-      emissive: '#DC2626',
-      emissiveIntensity: 1.25,
-    });
-    core.rotation.x = Math.PI / 2;
-    core.position.set(0, 1.40, 0.22);
-    bodyGroup.add(core);
   } else if (resolvedId === 'skin_shop_diva_pop') {
     const skirt = createStylizedMesh(new THREE.CylinderGeometry(0.22, 0.36, 0.38, 16), '#FF2E88', {
       roughness: 0.2,
@@ -2454,18 +2469,18 @@ export function createCartoonCharacter(
       );
       headGroup.add(horn);
     }
-  } else if (isAstro || isRobot) {
+  } else if (isAstro) {
     const dome = createStylizedMesh(new THREE.SphereGeometry(0.205, 16, 14), jacketColor, {
       roughness: 0.14,
-      metalness: isRobot ? 0.92 : 0.45,
+      metalness: 0.45,
       outline: true,
     });
     dome.scale.set(0.98, 1.12, 1.08);
     const visor = createStylizedMesh(
       new THREE.SphereGeometry(0.175, 14, 12, -0.85, 1.7, 0.45, 0.95),
-      isAstro ? '#00D4FF' : '#EF4444',
+      '#00D4FF',
       {
-        emissive: isAstro ? '#0284C7' : '#DC2626',
+        emissive: '#0284C7',
         emissiveIntensity: 1.1,
         roughness: 0.05,
         metalness: 0.8,
@@ -2473,14 +2488,6 @@ export function createCartoonCharacter(
     );
     visor.position.set(0, 0.01, 0.05);
     headGroup.add(dome, visor);
-    if (isRobot) {
-      const antenna = createStylizedMesh(new THREE.CylinderGeometry(0.008, 0.014, 0.18, 6), '#EF4444', {
-        emissive: '#EF4444',
-        emissiveIntensity: 0.8,
-      });
-      antenna.position.set(0.11, 0.25, -0.02);
-      headGroup.add(antenna);
-    }
   } else if (resolvedId === 'skin_shop_pirata_fantasma') {
     addHairByStyle(headGroup, activeHairStyle, hairCol, accentColor, hairLocks);
     const hatBrim = createStylizedMesh(new THREE.CylinderGeometry(0.27, 0.27, 0.03, 3), '#0F172A', {
@@ -3088,20 +3095,46 @@ export function createCartoonCharacter(
     }
   };
 
-  const forbidProceduralFallback = resolvedId === 'skin_shop_robo_tx3000';
-
   if (skin.glbUrl) {
     const cachedGltf = getCachedGlbAsset(skin.glbUrl);
     if (cachedGltf) {
       bodyGroup.visible = false;
-      attachGlbModel(cachedGltf);
-    } else if (forbidProceduralFallback || !hasFailedGlbAsset(skin.glbUrl)) {
+      try {
+        attachGlbModel(cachedGltf);
+      } catch (err) {
+        console.warn('[GLB] Falha ao instanciar modelo em cache:', skin.glbUrl, err);
+        if (options?.onGlbError) {
+          options.onGlbError(err);
+        } else {
+          bodyGroup.visible = true;
+        }
+      }
+    } else if (hasFailedGlbAsset(skin.glbUrl)) {
+      if (options?.onGlbError) {
+        bodyGroup.visible = false;
+        options.onGlbError(new Error(`GLB falhou anteriormente: ${skin.glbUrl}`));
+      }
+    } else {
       bodyGroup.visible = false;
       void loadGlbAsset(skin.glbUrl)
-        .then((gltf) => attachGlbModel(gltf))
+        .then((gltf) => {
+          try {
+            attachGlbModel(gltf);
+          } catch (err) {
+            console.warn('[GLB] Falha ao instanciar modelo carregado:', skin.glbUrl, err);
+            if (options?.onGlbError) {
+              options.onGlbError(err);
+            } else {
+              bodyGroup.visible = true;
+            }
+          }
+        })
         .catch((err) => {
-          console.error('[GLB] Falha ao carregar modelo:', skin.glbUrl, err);
-          if (!forbidProceduralFallback) {
+          if (options?.onGlbError) {
+            console.warn('[GLB] Erro ao carregar modelo da prévia:', skin.glbUrl, err);
+            options.onGlbError(err);
+          } else {
+            console.warn('[GLB] Usando modelo procedural de fallback:', skin.glbUrl, err);
             bodyGroup.visible = true;
           }
         });

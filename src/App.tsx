@@ -219,7 +219,11 @@ export default function App() {
         Boolean(saveData.isDev)
       );
       if (activeTab !== 'battlepass') {
-        lobbyCtrlRef.current.setBattlePassPreview(false);
+        try {
+          lobbyCtrlRef.current.setBattlePassPreview(false);
+        } catch (err) {
+          console.warn('[BattlePassPreview] Erro ao limpar prévia:', err);
+        }
       }
     }
   }, [
@@ -586,16 +590,20 @@ export default function App() {
   const handlePreviewBattlePassItem = useCallback(
     (reward: BattlePassReward, track: 'free' | 'premium') => {
       if (!lobbyCtrlRef.current) return;
-      const item = track === 'free' && reward.freeReward ? reward.freeReward : reward.premiumReward;
-      if (item.kind === 'bcoins') {
-        lobbyCtrlRef.current.setBattlePassPreview(true, { type: 'bcoins' });
-      } else if (item.cosmeticId) {
-        const cos = getCosmetic(item.cosmeticId);
-        lobbyCtrlRef.current.setBattlePassPreview(true, {
-          type: cos.type,
-          id: cos.id,
-          skinId: saveRef.current.equippedSkin,
-        });
+      try {
+        const item = track === 'free' && reward.freeReward ? reward.freeReward : reward.premiumReward;
+        if (item.kind === 'bcoins') {
+          lobbyCtrlRef.current.setBattlePassPreview(true, { type: 'bcoins' });
+        } else if (item.cosmeticId) {
+          const cos = getCosmetic(item.cosmeticId);
+          lobbyCtrlRef.current.setBattlePassPreview(true, {
+            type: cos.type,
+            id: cos.id,
+            skinId: saveRef.current.equippedSkin,
+          });
+        }
+      } catch (err) {
+        console.warn('[BattlePassPreview] Erro ao exibir item do Passe:', err);
       }
     },
     []

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { BCOIN_GLB_URL, resolveLobbyPreviewSkin } from '../data/catalog';
+import { BCOIN_GLB_URL, getCosmetic, resolveLobbyPreviewSkin } from '../data/catalog';
 import { EmoteAnimType, GameSettings, PartyMember } from '../types/game';
 import {
   createMarblePBR,
@@ -19,7 +19,14 @@ import {
   createPickaxeModel,
   createSprayModel,
 } from './characterMesh';
-import { getCachedGlbAsset, instantiateGlbProp, loadGlbAsset } from './glbLoader';
+import {
+  createNoModelCube,
+  disposeObject3D,
+  getCachedGlbAsset,
+  hasFailedGlbAsset,
+  instantiateGlbProp,
+  loadGlbAsset,
+} from './glbLoader';
 
 function createNameplateSprite(name: string, level: number, hasPremium: boolean, isDev = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -93,8 +100,12 @@ export class LobbySceneController {
   private emoteTimeLeft = 0;
   private emoteKind: EmoteAnimType = 'wave';
   private previewMode = false;
+  private previewSeq = 0;
+  private contextLost = false;
+  private reflector: Reflector | null = null;
 
   private onContextLostBound: (e: Event) => void;
+  private onContextRestoredBound: () => void;
   private onResizeBound: () => void;
   private onPointerDownBound: (e: PointerEvent) => void;
   private onPointerMoveBound: (e: PointerEvent) => void;
@@ -153,7 +164,13 @@ export class LobbySceneController {
     this.scene.add(this.partyGroup);
     this.scene.add(this.previewGroup);
 
-    this.onContextLostBound = (e: Event) => e.preventDefault();
+    this.onContextLostBound = (e: Event) => {
+      e.preventDefault();
+      this.contextLost = true;
+    };
+    this.onContextRestoredBound = () => {
+      this.contextLost = false;
+    };
     this.onResizeBound = () => this.handleResize();
     this.onPointerDownBound = (e: PointerEvent) => {
       this.dragging = true;
@@ -171,6 +188,7 @@ export class LobbySceneController {
 
     const dom = this.renderer.domElement;
     dom.addEventListener('webglcontextlost', this.onContextLostBound);
+    dom.addEventListener('webglcontextrestored', this.onContextRestoredBound);
     dom.addEventListener('pointerdown', this.onPointerDownBound);
     window.addEventListener('pointermove', this.onPointerMoveBound);
     window.addEventListener('pointerup', this.onPointerUpBound);
@@ -197,6 +215,7 @@ export class LobbySceneController {
       });
       reflector.rotation.x = -Math.PI / 2;
       reflector.position.y = 0;
+      this.reflector = reflector;
       this.scene.add(reflector);
 
       const marbleTop = new THREE.Mesh(
@@ -308,7 +327,9 @@ export class LobbySceneController {
     isDev = false
   ) {
     while (this.partyGroup.children.length > 0) {
-      this.partyGroup.remove(this.partyGroup.children[0]);
+      const child = this.partyGroup.children[0];
+      this.partyGroup.remove(child);
+      disposeObject3D(child);
     }
     this.rigs = [];
 
@@ -378,12 +399,18 @@ export class LobbySceneController {
       skinId?: string;
     }
   ) {
+    const seq = ++this.previewSeq;
     this.previewMode = active;
     this.partyGroup.visible = !active;
     this.previewGroup.visible = active;
+    if (this.reflector) {
+      this.reflector.visible = !active;
+    }
 
     while (this.previewGroup.children.length > 0) {
-      this.previewGroup.remove(this.previewGroup.children[0]);
+      const child = this.previewGroup.children[0];
+      this.previewGroup.remove(child);
+      disposeObject3D(child);
     }
     this.previewRig = null;
 
@@ -401,91 +428,121 @@ export class LobbySceneController {
     ped.position.set(1.25, 0.1, 0);
     this.previewGroup.add(ped);
 
-    if (cosmetic.type === 'bcoins') {
-      const bcoinGroup = new THREE.Group();
-      bcoinGroup.position.set(1.25, 0.25, 0);
-      this.previewGroup.add(bcoinGroup);
-
-      const fallbackCoins = new THREE.Group();
-      for (let i = 0; i < 3; i++) {
-        const coin = createStylizedMesh(new THREE.CylinderGeometry(0.65, 0.65, 0.16, 20), '#FFE600', {
-          roughness: 0.16,
-          metalness: 0.88,
-          emissive: '#F59E0B',
-          emissiveIntensity: 0.35,
-        });
-        coin.rotation.x = Math.PI / 2;
-        coin.position.set((i - 1) * 0.4, 0.95 + i * 0.22, (i - 1) * 0.18);
-        fallbackCoins.add(coin);
+    const showNoModelFallback = () => {
+      if (this.disposed || seq !== this.previewSeq) return;
+      for (let i = this.previewGroup.children.length - 1; i >= 1; i--) {
+        const child = this.previewGroup.children[i];
+        this.previewGroup.remove(child);
+        disposeObject3D(child);
       }
-      bcoinGroup.add(fallbackCoins);
+      this.previewRig = null;
+      const fallbackCube = createNoModelCube('bottom');
+      fallbackCube.position.set(1.25, 0.2, 0);
+      this.previewGroup.add(fallbackCube);
+    };
 
-      const attachCoinGlb = (gltf: Parameters<typeof instantiateGlbProp>[0]) => {
-        if (this.disposed || bcoinGroup.parent !== this.previewGroup) return;
-        const prop = instantiateGlbProp(gltf, 1.35, 'bottom');
-        prop.position.set(0, 0.2, 0);
-        bcoinGroup.add(prop);
-        fallbackCoins.visible = false;
-      };
-      const cached = getCachedGlbAsset(BCOIN_GLB_URL);
-      if (cached) {
-        attachCoinGlb(cached);
-      } else {
-        void loadGlbAsset(BCOIN_GLB_URL)
-          .then(attachCoinGlb)
-          .catch(() => {});
-      }
-    } else if (cosmetic.type === 'pickaxe' && cosmetic.id) {
-      const pickModel = createPickaxeModel(cosmetic.id);
-      pickModel.scale.setScalar(1.85);
-      pickModel.position.set(1.25, 0.75, 0);
-      pickModel.rotation.z = -0.35;
-      this.previewGroup.add(pickModel);
-    } else if (cosmetic.type === 'glider' && cosmetic.id) {
-      const gliderModel = createGliderModel(cosmetic.id);
-      gliderModel.scale.setScalar(0.85);
-      gliderModel.position.set(1.25, 1.55, 0);
-      gliderModel.rotation.x = 0.28;
-      this.previewGroup.add(gliderModel);
-    } else if (cosmetic.type === 'spray' && cosmetic.id) {
-      const sprayModel = createSprayModel(cosmetic.id);
-      sprayModel.scale.setScalar(1.35);
-      sprayModel.position.set(1.25, 1.45, 0);
-      this.previewGroup.add(sprayModel);
-    } else if (cosmetic.type === 'backbling' && cosmetic.id) {
-      const backModel = createBackBlingModel(cosmetic.id);
-      backModel.scale.setScalar(2.15);
-      backModel.position.set(1.25, 1.45, 0);
-      backModel.rotation.y = Math.PI;
-      this.previewGroup.add(backModel);
-    } else if (cosmetic.type === 'wrap' && cosmetic.id) {
-      const wrapModel = createLootModel(cosmetic.id === 'weapon_ar67_gold' ? 'ar_67' : 'ar_rare', '#FACC15');
-      wrapModel.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh && cosmetic.id === 'weapon_ar67_gold') {
-          const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
-          m.color.set('#FFD400');
-          m.emissive.set('#CA8A04');
-          m.emissiveIntensity = 0.45;
-          m.metalness = 0.94;
+    try {
+      if (cosmetic.type === 'bcoins') {
+        const bcoinGroup = new THREE.Group();
+        bcoinGroup.position.set(1.25, 0.25, 0);
+        this.previewGroup.add(bcoinGroup);
+
+        const fallbackCoins = new THREE.Group();
+        for (let i = 0; i < 3; i++) {
+          const coin = createStylizedMesh(new THREE.CylinderGeometry(0.65, 0.65, 0.16, 20), '#FFE600', {
+            roughness: 0.16,
+            metalness: 0.88,
+            emissive: '#F59E0B',
+            emissiveIntensity: 0.35,
+          });
+          coin.rotation.x = Math.PI / 2;
+          coin.position.set((i - 1) * 0.4, 0.95 + i * 0.22, (i - 1) * 0.18);
+          fallbackCoins.add(coin);
         }
-      });
-      wrapModel.scale.setScalar(1.9);
-      wrapModel.position.set(1.25, 1.15, 0);
-      this.previewGroup.add(wrapModel);
-    } else {
-      const rig = createCartoonCharacter(
-        resolveLobbyPreviewSkin(
+        bcoinGroup.add(fallbackCoins);
+
+        const attachCoinGlb = (gltf: Parameters<typeof instantiateGlbProp>[0]) => {
+          if (this.disposed || seq !== this.previewSeq || bcoinGroup.parent !== this.previewGroup) return;
+          try {
+            const prop = instantiateGlbProp(gltf, 1.35, 'bottom');
+            prop.position.set(0, 0.2, 0);
+            bcoinGroup.add(prop);
+            fallbackCoins.visible = false;
+          } catch (err) {
+            console.warn('[BattlePassPreview] Erro ao instanciar B-Coin GLB:', err);
+          }
+        };
+        const cached = getCachedGlbAsset(BCOIN_GLB_URL);
+        if (cached) {
+          attachCoinGlb(cached);
+        } else {
+          void loadGlbAsset(BCOIN_GLB_URL)
+            .then(attachCoinGlb)
+            .catch(() => {});
+        }
+      } else if (cosmetic.type === 'pickaxe' && cosmetic.id) {
+        const pickModel = createPickaxeModel(cosmetic.id);
+        pickModel.scale.setScalar(1.85);
+        pickModel.position.set(1.25, 0.75, 0);
+        pickModel.rotation.z = -0.35;
+        this.previewGroup.add(pickModel);
+      } else if (cosmetic.type === 'glider' && cosmetic.id) {
+        const gliderModel = createGliderModel(cosmetic.id);
+        gliderModel.scale.setScalar(0.85);
+        gliderModel.position.set(1.25, 1.55, 0);
+        gliderModel.rotation.x = 0.28;
+        this.previewGroup.add(gliderModel);
+      } else if (cosmetic.type === 'spray' && cosmetic.id) {
+        const sprayModel = createSprayModel(cosmetic.id);
+        sprayModel.scale.setScalar(1.35);
+        sprayModel.position.set(1.25, 1.45, 0);
+        this.previewGroup.add(sprayModel);
+      } else if (cosmetic.type === 'backbling' && cosmetic.id) {
+        const backModel = createBackBlingModel(cosmetic.id);
+        backModel.scale.setScalar(2.15);
+        backModel.position.set(1.25, 1.45, 0);
+        backModel.rotation.y = Math.PI;
+        this.previewGroup.add(backModel);
+      } else if (cosmetic.type === 'wrap' && cosmetic.id) {
+        const wrapModel = createLootModel(cosmetic.id === 'weapon_ar67_gold' ? 'ar_67' : 'ar_rare', '#FACC15');
+        wrapModel.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh && cosmetic.id === 'weapon_ar67_gold') {
+            const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
+            m.color.set('#FFD400');
+            m.emissive.set('#CA8A04');
+            m.emissiveIntensity = 0.45;
+            m.metalness = 0.94;
+          }
+        });
+        wrapModel.scale.setScalar(1.9);
+        wrapModel.position.set(1.25, 1.15, 0);
+        this.previewGroup.add(wrapModel);
+      } else {
+        const targetSkinId = resolveLobbyPreviewSkin(
           cosmetic.type === 'skin' && cosmetic.id ? cosmetic.id : cosmetic.skinId ?? 'default_boomer_jonesy'
-        ),
-        'pick_padrao',
-        'glider_padrao'
-      );
-      rig.root.position.set(1.25, 0.2, 0);
-      this.previewGroup.add(rig.root);
-      this.previewRig = rig;
-      if (cosmetic.type === 'emote') {
-        this.triggerEmote('dance');
+        );
+        const skinItem = getCosmetic(targetSkinId);
+        if (cosmetic.type === 'skin' && skinItem.glbUrl && hasFailedGlbAsset(skinItem.glbUrl)) {
+          showNoModelFallback();
+        } else {
+          const rig = createCartoonCharacter(targetSkinId, 'pick_padrao', 'glider_padrao', {
+            onGlbError: cosmetic.type === 'skin' ? () => showNoModelFallback() : undefined,
+          });
+          if (seq !== this.previewSeq) {
+            disposeObject3D(rig.root);
+            return;
+          }
+          rig.root.position.set(1.25, 0.2, 0);
+          this.previewGroup.add(rig.root);
+          this.previewRig = rig;
+          if (cosmetic.type === 'emote') {
+            this.triggerEmote('dance');
+          }
+        }
       }
+    } catch (err) {
+      console.warn('[BattlePassPreview] Falha ao renderizar item do Passe, exibindo SEM MODELO:', err);
+      showNoModelFallback();
     }
 
     this.camera.position.set(0.35, 2.1, 4.9);
@@ -698,7 +755,24 @@ export class LobbySceneController {
       });
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (!this.contextLost) {
+      try {
+        this.renderer.render(this.scene, this.camera);
+      } catch (err) {
+        console.warn('[LobbyScene] Erro de renderização WebGL capturado:', err);
+        if (this.previewMode && this.previewRig) {
+          for (let i = this.previewGroup.children.length - 1; i >= 1; i--) {
+            const child = this.previewGroup.children[i];
+            this.previewGroup.remove(child);
+            disposeObject3D(child);
+          }
+          this.previewRig = null;
+          const fallbackCube = createNoModelCube('bottom');
+          fallbackCube.position.set(1.25, 0.2, 0);
+          this.previewGroup.add(fallbackCube);
+        }
+      }
+    }
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);
     } else {
@@ -712,10 +786,21 @@ export class LobbySceneController {
     clearTimeout(this.frameId);
     const dom = this.renderer.domElement;
     dom.removeEventListener('webglcontextlost', this.onContextLostBound);
+    dom.removeEventListener('webglcontextrestored', this.onContextRestoredBound);
     dom.removeEventListener('pointerdown', this.onPointerDownBound);
     window.removeEventListener('pointermove', this.onPointerMoveBound);
     window.removeEventListener('pointerup', this.onPointerUpBound);
     window.removeEventListener('resize', this.onResizeBound);
+    while (this.partyGroup.children.length > 0) {
+      const child = this.partyGroup.children[0];
+      this.partyGroup.remove(child);
+      disposeObject3D(child);
+    }
+    while (this.previewGroup.children.length > 0) {
+      const child = this.previewGroup.children[0];
+      this.previewGroup.remove(child);
+      disposeObject3D(child);
+    }
     this.renderer.dispose();
   }
 }

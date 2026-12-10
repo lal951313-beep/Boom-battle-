@@ -10,7 +10,14 @@ import {
   createPickaxeModel,
   createSprayModel,
 } from './characterMesh';
-import { getCachedGlbAsset, hasFailedGlbAsset, instantiateGlbProp, onGlbAssetReady } from './glbLoader';
+import {
+  createNoModelCube,
+  disposeObject3D,
+  getCachedGlbAsset,
+  hasFailedGlbAsset,
+  instantiateGlbProp,
+  onGlbAssetReady,
+} from './glbLoader';
 
 const FRAME_COUNT = 12;
 const THUMB_SIZE = 144;
@@ -178,6 +185,16 @@ function buildPreviewSubject(key: string): { group: THREE.Group; camPos: THREE.V
   }
 
   // Skin or Emote posed character
+  if (cos.type === 'skin' && cos.isBattlePassExclusive && cos.glbUrl && hasFailedGlbAsset(cos.glbUrl)) {
+    const noModel = createNoModelCube('center');
+    group.add(noModel);
+    return {
+      group,
+      camPos: new THREE.Vector3(1.55, 1.15, 2.35),
+      lookAt: new THREE.Vector3(0, 0, 0),
+    };
+  }
+
   const skinToUse = cos.type === 'skin' ? resolveLobbyPreviewSkin(cos.id) : 'default_boomer_jonesy';
   const rig = createCartoonCharacter(skinToUse, 'pick_padrao', 'glider_padrao');
   rig.pickaxeGroup.visible = false;
@@ -247,28 +264,49 @@ function renderKeySync(key: string): HTMLCanvasElement[] | null {
     return null;
   }
 
-  const { group, camPos, lookAt } = buildPreviewSubject(key);
-  offScene.add(group);
-  offCamera.position.copy(camPos);
-  offCamera.lookAt(lookAt);
+  let builtGroup: THREE.Group | null = null;
+  const renderFramesForGroup = (group: THREE.Group, camPos: THREE.Vector3, lookAt: THREE.Vector3) => {
+    offScene!.add(group);
+    offCamera!.position.copy(camPos);
+    offCamera!.lookAt(lookAt);
 
-  const frames: HTMLCanvasElement[] = [];
-  for (let i = 0; i < FRAME_COUNT; i++) {
-    group.rotation.y = (i / FRAME_COUNT) * Math.PI * 2;
-    offRenderer.render(offScene, offCamera);
+    const frames: HTMLCanvasElement[] = [];
+    for (let i = 0; i < FRAME_COUNT; i++) {
+      group.rotation.y = (i / FRAME_COUNT) * Math.PI * 2;
+      offRenderer!.render(offScene!, offCamera!);
 
-    const frameCanvas = document.createElement('canvas');
-    frameCanvas.width = THUMB_SIZE;
-    frameCanvas.height = THUMB_SIZE;
-    const fCtx = frameCanvas.getContext('2d');
-    if (fCtx) {
-      fCtx.drawImage(offRenderer.domElement, 0, 0);
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = THUMB_SIZE;
+      frameCanvas.height = THUMB_SIZE;
+      const fCtx = frameCanvas.getContext('2d');
+      if (fCtx) {
+        fCtx.drawImage(offRenderer!.domElement, 0, 0);
+      }
+      frames.push(frameCanvas);
     }
-    frames.push(frameCanvas);
-  }
 
-  offScene.remove(group);
-  return frames;
+    offScene!.remove(group);
+    disposeObject3D(group);
+    return frames;
+  };
+
+  try {
+    const built = buildPreviewSubject(key);
+    builtGroup = built.group;
+    return renderFramesForGroup(built.group, built.camPos, built.lookAt);
+  } catch (err) {
+    console.warn('[Mini3DPreview] Falha ao renderizar prévia 3D, exibindo cubo SEM MODELO:', key, err);
+    if (builtGroup) {
+      offScene.remove(builtGroup);
+      disposeObject3D(builtGroup);
+    }
+    try {
+      const fallback = createNoModelCube('center');
+      return renderFramesForGroup(fallback, new THREE.Vector3(1.55, 1.15, 2.35), new THREE.Vector3(0, 0, 0));
+    } catch {
+      return null;
+    }
+  }
 }
 
 function processQueueStep() {
@@ -327,16 +365,9 @@ export function request3DPreviewFrames(
   };
 
   if (glbUrl && !getCachedGlbAsset(glbUrl)) {
-    const forbidFallback = cos?.id === 'skin_shop_robo_tx3000';
-    if (forbidFallback && hasFailedGlbAsset(glbUrl)) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (forbidFallback || !hasFailedGlbAsset(glbUrl)) {
+    if (!hasFailedGlbAsset(glbUrl)) {
       unsubGlb = onGlbAssetReady(glbUrl, () => {
         if (cancelled) return;
-        if (forbidFallback && !getCachedGlbAsset(glbUrl)) return;
         stripCache.delete(key);
         enqueueRender();
       });

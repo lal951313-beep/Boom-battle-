@@ -122,6 +122,7 @@ export function getInkOutlineMaterial(): THREE.MeshBasicMaterial {
       color: '#0A0A0A',
       side: THREE.BackSide,
     });
+    cachedInkOutlineMat.userData.__sharedResource = true;
   }
   return cachedInkOutlineMat;
 }
@@ -249,6 +250,8 @@ export function createBrickPBR(maxAnisotropy = 4): { map: THREE.CanvasTexture; b
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(3, 5);
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedBrickPBR = { map, bumpMap };
   return cachedBrickPBR;
 }
@@ -318,6 +321,8 @@ export function createWoodPBR(maxAnisotropy = 4): { map: THREE.CanvasTexture; bu
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedWoodPBR = { map, bumpMap };
   return cachedWoodPBR;
 }
@@ -383,6 +388,8 @@ export function createMetalPBR(maxAnisotropy = 4): { map: THREE.CanvasTexture; b
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedMetalPBR = { map, bumpMap };
   return cachedMetalPBR;
 }
@@ -461,6 +468,8 @@ export function createMarblePBR(maxAnisotropy = 4): { map: THREE.CanvasTexture; 
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedMarblePBR = { map, bumpMap };
   return cachedMarblePBR;
 }
@@ -508,6 +517,8 @@ export function createMossyStonePBR(maxAnisotropy = 4): { map: THREE.CanvasTextu
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedMossyStonePBR = { map, bumpMap };
   return cachedMossyStonePBR;
 }
@@ -591,6 +602,8 @@ export function createCrackedStonePBR(maxAnisotropy = 4): { map: THREE.CanvasTex
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(3, 3);
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedCrackedStonePBR = { map, bumpMap };
   return cachedCrackedStonePBR;
 }
@@ -626,6 +639,7 @@ export function createFabricFoldBump(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.userData.__sharedResource = true;
   cachedFabricBump = tex;
   return tex;
 }
@@ -670,6 +684,8 @@ export function createTwoToneGrassPBR(maxAnisotropy = 4): { map: THREE.CanvasTex
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(110, 110);
 
+  map.userData.__sharedResource = true;
+  bumpMap.userData.__sharedResource = true;
   cachedGrassTex = map;
   cachedGrassBump = bumpMap;
   return { map, bumpMap };

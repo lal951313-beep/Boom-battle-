@@ -689,7 +689,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_arqueiro',
     name: 'Arqueira Verde',
-    description: 'Skin Nível 30 do Passe carregada via female_archer.glb: traje tático verde-floresta, armadura branca nos ombros e aljava real.',
+    description: 'Skin Nível 30 do Passe: traje tático verde-floresta, armadura branca nos ombros e aljava real.',
     type: 'skin',
     rarity: 'rare',
     price: 0,
@@ -703,7 +703,6 @@ export const COSMETICS: CosmeticItem[] = [
     hasFreckles: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/female_archer.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA5976_9a749ef6.jpg',
   },
   {
@@ -728,7 +727,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_rainha',
     name: 'Rainha Blindada',
-    description: 'Skin Nível 50 do Passe carregada via armored_queen.glb: traje de batalha marfim, ouro e carmesim com diadema real.',
+    description: 'Skin Nível 50 do Passe: traje de batalha marfim, ouro e carmesim com longa trança negra e diadema real.',
     type: 'skin',
     rarity: 'epic',
     price: 0,
@@ -741,7 +740,6 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#F5CDB4',
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/armored_queen.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA7230_0a0bde2a.jpg',
   },
   {
@@ -803,7 +801,7 @@ export const COSMETICS: CosmeticItem[] = [
   {
     id: 'skin_brit_paladino',
     name: 'Paladino da Coroa',
-    description: 'Skin Nível 80 do Passe carregada via holy_knight.glb: armadura branca cerimonial com ombreiras de leão dourado.',
+    description: 'Skin Nível 80 do Passe: armadura branca cerimonial com ombreiras de leão dourado, cabelo e barba loiros.',
     type: 'skin',
     rarity: 'legendary',
     price: 0,
@@ -817,7 +815,6 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/holy_knight.glb',
     portraitUrl: '/assets/aistudio/IMG-20261209-WA7992_cafd3b4c.jpg',
   },
   {
@@ -950,22 +947,6 @@ export const COSMETICS: CosmeticItem[] = [
     headStyle: 'helmet',
     hairStyle: 'coque',
     isShopExclusive: true,
-  },
-  {
-    id: 'skin_shop_robo_tx3000',
-    name: 'Robô TX 3000',
-    description: 'Exclusiva da Loja carregada via ROBOTX3000.glb: chassi prateado blindado com olho scanner vermelho pulsante.',
-    type: 'skin',
-    rarity: 'epic',
-    price: 1400,
-    primaryColor: '#CBD5E1',
-    secondaryColor: '#334155',
-    accentColor: '#EF4444',
-    headStyle: 'visor',
-    hairStyle: 'careca',
-    skinTone: '#94A3B8',
-    isShopExclusive: true,
-    glbUrl: '/ROBOTX3000.glb',
   },
   {
     id: 'skin_shop_pirata_fantasma',
@@ -1491,7 +1472,6 @@ export const SHOP_EXCLUSIVE_SKINS = [
   'skin_shop_astronauta_neon',
   'skin_shop_palhaco_caos',
   'skin_shop_samurai_dourado',
-  'skin_shop_robo_tx3000',
   'skin_shop_pirata_fantasma',
   'skin_shop_hacker_verde',
   'skin_shop_viking_gelo',

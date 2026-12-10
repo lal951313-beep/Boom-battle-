@@ -86,6 +86,7 @@ export function loadGlbAsset(url: string): Promise<GLTF> {
     loaderSingleton.load(
       url,
       (gltf) => {
+        markGlbResourcesShared(gltf.scene);
         failedGlbCache.delete(url);
         resolvedGltfCache.set(url, gltf);
         const listeners = onLoadedListeners.get(url);
@@ -119,6 +120,151 @@ export function getCachedGlbAsset(url: string): GLTF | null {
 
 export function hasFailedGlbAsset(url: string): boolean {
   return failedGlbCache.has(url);
+}
+
+const TEX_PROP_KEYS = [
+  'map',
+  'bumpMap',
+  'roughnessMap',
+  'metalnessMap',
+  'emissiveMap',
+  'alphaMap',
+  'normalMap',
+  'envMap',
+  'aoMap',
+  'clearcoatMap',
+] as const;
+
+function markGlbResourcesShared(root: THREE.Object3D) {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) {
+      mesh.geometry.userData = mesh.geometry.userData || {};
+      mesh.geometry.userData.__sharedResource = true;
+    }
+    const matOrArr = (mesh as { material?: THREE.Material | THREE.Material[] }).material;
+    if (!matOrArr) return;
+    const mats = Array.isArray(matOrArr) ? matOrArr : [matOrArr];
+    for (const mat of mats) {
+      if (!mat) continue;
+      mat.userData = mat.userData || {};
+      mat.userData.__sharedResource = true;
+      const rec = mat as unknown as Record<string, unknown>;
+      for (const k of TEX_PROP_KEYS) {
+        const tex = rec[k];
+        if (tex && tex instanceof THREE.Texture) {
+          tex.userData = tex.userData || {};
+          tex.userData.__sharedResource = true;
+        }
+      }
+    }
+  });
+}
+
+export function disposeObject3D(root: THREE.Object3D | null | undefined) {
+  if (!root) return;
+  try {
+    root.traverse((obj) => {
+      const anyObj = obj as THREE.Mesh & THREE.Sprite;
+      if (anyObj.geometry && !anyObj.geometry.userData?.__sharedResource) {
+        try {
+          anyObj.geometry.dispose();
+        } catch {
+          // ignore GPU dispose errors during context loss
+        }
+      }
+      const matOrArr = (anyObj as { material?: THREE.Material | THREE.Material[] }).material;
+      if (!matOrArr) return;
+      const mats = Array.isArray(matOrArr) ? matOrArr : [matOrArr];
+      for (const mat of mats) {
+        if (!mat || mat.userData?.__sharedResource) continue;
+        const rec = mat as unknown as Record<string, unknown>;
+        for (const k of TEX_PROP_KEYS) {
+          const tex = rec[k];
+          if (tex && tex instanceof THREE.Texture && !tex.userData?.__sharedResource) {
+            try {
+              tex.dispose();
+            } catch {
+              // ignore texture dispose errors
+            }
+          }
+        }
+        try {
+          mat.dispose();
+        } catch {
+          // ignore material dispose errors
+        }
+      }
+    });
+  } catch {
+    // ignore traversal errors on partially constructed objects
+  }
+}
+
+export function createNoModelCube(align: 'bottom' | 'center' = 'bottom'): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'NoModelFallbackCube';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#64748B';
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(14, 14, 228, 228);
+
+    ctx.strokeStyle = '#0A0A0A';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 236, 236);
+
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, 216, 216);
+
+    ctx.fillStyle = '#0A0A0A';
+    ctx.fillRect(28, 78, 200, 100);
+    ctx.strokeStyle = '#FFE600';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(28, 78, 200, 100);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 34px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SEM', 128, 108);
+    ctx.fillStyle = '#FFE600';
+    ctx.fillText('MODELO', 128, 148);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const size = 1.05;
+  const geo = new THREE.BoxGeometry(size, size, size);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.55,
+    metalness: 0.15,
+  });
+  const cube = new THREE.Mesh(geo, mat);
+  cube.castShadow = true;
+  cube.receiveShadow = true;
+
+  const outlineGeo = new THREE.BoxGeometry(size * 1.05, size * 1.05, size * 1.05);
+  const outlineMat = new THREE.MeshBasicMaterial({
+    color: '#0A0A0A',
+    side: THREE.BackSide,
+  });
+  const outline = new THREE.Mesh(outlineGeo, outlineMat);
+  cube.add(outline);
+
+  cube.position.y = align === 'bottom' ? size * 0.58 : 0;
+  group.add(cube);
+
+  return group;
 }
 
 export function onGlbAssetReady(url: string, cb: () => void): () => void {

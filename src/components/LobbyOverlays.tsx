@@ -99,6 +99,68 @@ interface LobbyOverlaysProps {
   onNavigateTab?: (tab: LobbyTab) => void;
 }
 
+interface BattlePassErrorBoundaryProps {
+  resetKey: string;
+  children: React.ReactNode;
+}
+
+interface BattlePassErrorBoundaryState {
+  hasError: boolean;
+}
+
+class BattlePassErrorBoundary extends React.Component<
+  BattlePassErrorBoundaryProps,
+  BattlePassErrorBoundaryState
+> {
+  constructor(props: BattlePassErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): BattlePassErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn('[BattlePassErrorBoundary] Erro capturado no Passe de Batalha:', error);
+  }
+
+  componentDidUpdate(prevProps: BattlePassErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex items-center justify-center p-4">
+          <div className="pointer-events-auto max-w-md w-full boom-metal-bg comic-plate-lg border-[#FFE600] p-6 text-center space-y-4">
+            <div className="mx-auto w-24 h-24 bg-[#64748B] border-4 border-[#0A0A0A] flex flex-col items-center justify-center shadow-[4px_4px_0_#0A0A0A]">
+              <span className="font-display text-xs font-black text-white leading-tight">SEM</span>
+              <span className="font-display text-sm font-black text-[#FFE600] leading-tight">MODELO</span>
+            </div>
+            <h3 className="font-display text-xl font-black italic text-white comic-text-stroke">
+              PRÉVIA 3D INDISPONÍVEL NESTA SKIN
+            </h3>
+            <p className="text-xs text-slate-200 leading-relaxed">
+              O modelo 3D deste item falhou ao carregar, mas o Passe de Batalha continua funcionando normalmente.
+            </p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false })}
+              className="px-6 py-2.5 min-h-[44px] -skew-x-6 comic-plate boom-btn-cta font-display text-sm font-black cursor-pointer"
+            >
+              <span className="skew-x-6 inline-block">TENTAR NOVAMENTE</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   activeTab,
   saveData,
@@ -180,27 +242,31 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
   useEffect(() => {
     if (activeTab !== 'battlepass') return;
-    if (passPage === 11) {
-      onPreviewBattlePassItem(
-        {
-          tier: 100,
-          page: 10,
-          xpRequired: 0,
-          premiumReward: {
-            kind: 'cosmetic',
-            cosmeticId: 'skin_midgard',
-            label: 'Midgärd — Guerreiro Arco-Íris',
-            rarity: 'mythic',
+    try {
+      if (passPage === 11) {
+        onPreviewBattlePassItem(
+          {
+            tier: 100,
+            page: 10,
+            xpRequired: 0,
+            premiumReward: {
+              kind: 'cosmetic',
+              cosmeticId: 'skin_midgard',
+              label: 'Midgärd — Guerreiro Arco-Íris',
+              rarity: 'mythic',
+            },
           },
-        },
-        'premium'
-      );
-      return;
+          'premium'
+        );
+        return;
+      }
+      const tierObj = BATTLE_PASS_TIERS.find((t) => t.tier === selectedTier) ?? BATTLE_PASS_TIERS[0];
+      const effectiveTrack =
+        selectedTrack === 'free' && !tierObj.freeReward ? 'premium' : selectedTrack;
+      onPreviewBattlePassItem(tierObj, effectiveTrack);
+    } catch (err) {
+      console.warn('[BattlePass] Erro ao atualizar prévia 3D:', err);
     }
-    const tierObj = BATTLE_PASS_TIERS.find((t) => t.tier === selectedTier) ?? BATTLE_PASS_TIERS[0];
-    const effectiveTrack =
-      selectedTrack === 'free' && !tierObj.freeReward ? 'premium' : selectedTrack;
-    onPreviewBattlePassItem(tierObj, effectiveTrack);
   }, [activeTab, passPage, selectedTier, selectedTrack, onPreviewBattlePassItem]);
 
   if (activeTab === 'play') {
@@ -793,6 +859,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
     const midgardReady = midgardChecklist.every((c) => c.done) && !saveData.midgardClaimed;
 
     return (
+      <BattlePassErrorBoundary resetKey={`${passPage}-${selectedTier}-${selectedTrack}`}>
       <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex flex-col lg:flex-row justify-between p-3 sm:p-5 gap-4 overflow-y-auto lg:overflow-hidden">
         <div className="pointer-events-auto w-full lg:w-[54%] boom-metal-bg comic-plate-lg p-3 sm:p-4 flex flex-col justify-between max-h-[62vh] lg:max-h-full overflow-y-auto">
           <div>
@@ -1254,6 +1321,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
         )}
       </div>
+      </BattlePassErrorBoundary>
     );
   }
 
