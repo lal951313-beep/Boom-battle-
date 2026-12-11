@@ -535,14 +535,14 @@ export const DEFAULT_SKIN_IDS = [
 ] as const;
 
 export function resolveMatchSkinId(equippedSkin: string): string {
-  if (equippedSkin === 'default') {
+  if (equippedSkin === 'default' || equippedSkin === 'skin_shop_robo_tx3000') {
     return DEFAULT_SKIN_IDS[Math.floor(Math.random() * DEFAULT_SKIN_IDS.length)];
   }
   return equippedSkin;
 }
 
 export function resolveLobbyPreviewSkin(equippedSkin: string): string {
-  if (equippedSkin === 'default') {
+  if (equippedSkin === 'default' || equippedSkin === 'skin_shop_robo_tx3000') {
     return 'default_boomer_jonesy';
   }
   return equippedSkin;
@@ -878,23 +878,8 @@ export const COSMETICS: CosmeticItem[] = [
   },
 
   // =========================================================================
-  // 10 SKINS EXCLUSIVAS DA LOJA (NUNCA DO PASSE DE BATALHA)
+  // SKINS EXCLUSIVAS DA LOJA (NUNCA DO PASSE DE BATALHA)
   // =========================================================================
-  {
-    id: 'skin_shop_robo_tx3000',
-    name: 'Robô TX 3000',
-    description: 'Exclusiva da Loja carregada via ROBOTX3000.glb: chassi cibernético blindado TX-3000 com núcleo energético e visor tático.',
-    type: 'skin',
-    rarity: 'legendary',
-    price: 1500,
-    primaryColor: '#38BDF8',
-    secondaryColor: '#1E293B',
-    accentColor: '#FACC15',
-    headStyle: 'visor',
-    hairStyle: 'real',
-    isShopExclusive: true,
-    glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/ROBOTX3000.glb',
-  },
   {
     id: 'skin_shop_ninja_roxa',
     name: 'Ninja Sombra Roxa',
@@ -1487,7 +1472,6 @@ export const COSMETICS: CosmeticItem[] = [
 // LOJA EXCLUSIVA BOOM BATTLE — ROTAÇÃO DIÁRIA ÀS 21:00 (NUNCA ITENS DO PASSE!)
 // ============================================================================
 export const SHOP_EXCLUSIVE_SKINS = [
-  'skin_shop_robo_tx3000',
   'skin_shop_ninja_roxa',
   'skin_shop_bombeiro_lava',
   'skin_shop_astronauta_neon',
@@ -1554,11 +1538,8 @@ export function getDailyShopSchedule(nowDate: Date = new Date()): DailyShopSched
 
   const rotatedTodaySkins = pickRotatedIds(SHOP_EXCLUSIVE_SKINS, 4, (cycleDay * 4) % SHOP_EXCLUSIVE_SKINS.length);
   const ensured = [...rotatedTodaySkins];
-  if (!ensured.includes('skin_shop_robo_tx3000')) {
-    ensured[0] = 'skin_shop_robo_tx3000';
-  }
   if (!ensured.includes('skin_shop_pirata_fantasma')) {
-    ensured[1] = 'skin_shop_pirata_fantasma';
+    ensured[0] = 'skin_shop_pirata_fantasma';
   }
   const todaySkinIds = Array.from(new Set(ensured)).slice(0, 4);
   const todayEmoteIds = pickRotatedIds(SHOP_EXCLUSIVE_EMOTES, 2, (cycleDay * 2) % SHOP_EXCLUSIVE_EMOTES.length);
@@ -1753,6 +1734,6 @@ export const DEFAULT_META: CosmeticItem = {
 };
 
 export function getCosmetic(id: string): CosmeticItem {
-  if (id === 'default') return DEFAULT_META;
+  if (id === 'default' || id === 'skin_shop_robo_tx3000') return DEFAULT_META;
   return COSMETICS.find((c) => c.id === id) ?? COSMETICS[0];
 }

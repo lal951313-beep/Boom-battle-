@@ -46,3 +46,12 @@ export function applyDragRotation(currentYaw: number, deltaX: number, sensitivit
   if (!Number.isFinite(deltaX)) return currentYaw;
   return currentYaw + deltaX * sensitivity;
 }
+
+/**
+ * Clamps devicePixelRatio safely so WebGL renderers never exceed max 2x resolution.
+ */
+export function clampPixelRatio(dpr: number | undefined, cap = 2): number {
+  const safeCap = Number.isFinite(cap) && cap > 0 ? Math.min(2, cap) : 2;
+  const safeDpr = Number.isFinite(dpr) && (dpr as number) > 0 ? (dpr as number) : 1;
+  return Math.max(0.5, Math.min(safeDpr, safeCap));
+}

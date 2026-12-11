@@ -16,7 +16,6 @@ import {
   getCachedGlbAsset,
   hasFailedGlbAsset,
   instantiateGlbProp,
-  onGlbAssetReady,
 } from './glbLoader';
 
 const FRAME_COUNT = 12;
@@ -352,10 +351,17 @@ export function request3DPreviewFrames(
 ): () => void {
   const cos = key === 'bcoins' ? null : getCosmetic(resolveLobbyPreviewSkin(key));
   const glbUrl = key === 'bcoins' ? BCOIN_GLB_URL : cos?.glbUrl;
-  let unsubGlb: (() => void) | null = null;
   let cancelled = false;
 
+  // Never eagerly download GLB files for thumbnail icons; keep 2D/portrait until user clicks the skin.
+  if (glbUrl && !getCachedGlbAsset(glbUrl)) {
+    return () => {
+      cancelled = true;
+    };
+  }
+
   const enqueueRender = () => {
+    if (cancelled) return;
     const cachedNow = stripCache.get(key);
     if (cachedNow) {
       onReady(cachedNow);
@@ -373,24 +379,6 @@ export function request3DPreviewFrames(
       window.setTimeout(processQueueStep, 12);
     }
   };
-
-  if (glbUrl && !getCachedGlbAsset(glbUrl)) {
-    if (!hasFailedGlbAsset(glbUrl)) {
-      unsubGlb = onGlbAssetReady(glbUrl, () => {
-        if (cancelled) return;
-        stripCache.delete(key);
-        enqueueRender();
-      });
-      return () => {
-        cancelled = true;
-        unsubGlb?.();
-        const arr = pendingCallbacks.get(key);
-        if (!arr) return;
-        const idx = arr.indexOf(onReady);
-        if (idx !== -1) arr.splice(idx, 1);
-      };
-    }
-  }
 
   enqueueRender();
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyDragRotation, getLobbyCameraFraming } from './lobbyFraming';
+import { applyDragRotation, clampPixelRatio, getLobbyCameraFraming } from './lobbyFraming';
 
 test('desktop lobby framing pulls camera further back than legacy 6.2 to frame full character', () => {
   const desktop = getLobbyCameraFraming(16 / 9, false);
@@ -29,4 +29,12 @@ test('applyDragRotation updates yaw strictly by drag delta and stays fixed when 
   assert.ok(Math.abs(rotated - 1.5) < 1e-9);
   const afterRelease = applyDragRotation(rotated, 0, 0.01);
   assert.equal(afterRelease, rotated);
+});
+
+test('clampPixelRatio caps any high-DPI value to at most 2', () => {
+  assert.equal(clampPixelRatio(3), 2);
+  assert.equal(clampPixelRatio(2.5, 1.75), 1.75);
+  assert.equal(clampPixelRatio(4, 3), 2);
+  assert.equal(clampPixelRatio(1), 1);
+  assert.equal(clampPixelRatio(undefined), 1);
 });

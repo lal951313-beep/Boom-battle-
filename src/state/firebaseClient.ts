@@ -12,21 +12,54 @@ import {
 } from 'firebase/auth';
 import {
   doc,
+  enableNetwork,
   getDoc,
-  getDocFromServer,
+  getDocFromCache,
   getFirestore,
+  initializeFirestore,
+  onSnapshot,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   serverTimestamp,
   setDoc,
+  setLogLevel,
   updateDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { PlayerSaveData } from '../types/game';
 import { mergeProgressWithAccount } from './accountLogic';
+import {
+  FirestoreReconnectMonitor,
+  getReconnectBackoffDelayMs,
+  isTransientFirestoreNetworkError,
+} from './firestoreResilience';
 import { getLevelFromXp } from './storage';
+
+// Suppress verbose @firebase/firestore WebChannelConnection transport warnings on 5G drops;
+// genuine outages > 10s are logged once by FirestoreReconnectMonitor below.
+setLogLevel('silent');
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreClient() {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+        experimentalAutoDetectLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreClient();
 
 export enum OperationType {
   CREATE = 'create',
@@ -80,16 +113,90 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
+const reconnectMonitor = new FirestoreReconnectMonitor({
+  thresholdMs: 10_000,
+});
+
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectAttempt = 0;
+let pendingCloudSave: { uid: string; email: string; saveData: PlayerSaveData } | null = null;
+let activeLobbyListenCount = 0;
+
+export function getActiveLobbyListenCount(): number {
+  return activeLobbyListenCount;
+}
+
+export function isFirestoreNetworkOffline(): boolean {
+  return reconnectMonitor.isOffline();
+}
+
+function clearReconnectTimer() {
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+async function flushPendingCloudSave() {
+  if (!pendingCloudSave) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const queued = pendingCloudSave;
+  if (auth.currentUser?.uid !== queued.uid) {
+    pendingCloudSave = null;
+    return;
+  }
+  pendingCloudSave = null;
+  await saveAccountProgressToFirestore(queued.uid, queued.email, queued.saveData).catch(() => {});
+}
+
+async function attemptBackgroundReconnect() {
+  clearReconnectTimer();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    scheduleBackgroundReconnect();
+    return;
+  }
+
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await enableNetwork(db);
+    reconnectAttempt = 0;
+    reconnectMonitor.reportOnline();
+    await flushPendingCloudSave();
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isTransientFirestoreNetworkError(error)) {
+      reconnectAttempt += 1;
+      scheduleBackgroundReconnect();
     }
   }
 }
-void testConnection();
+
+function scheduleBackgroundReconnect() {
+  if (reconnectTimer !== null) return;
+  const delay = getReconnectBackoffDelayMs(reconnectAttempt);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    void attemptBackgroundReconnect();
+  }, delay);
+}
+
+function enterSilentOfflineRecovery() {
+  reconnectMonitor.reportOffline();
+  scheduleBackgroundReconnect();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    enterSilentOfflineRecovery();
+  });
+
+  window.addEventListener('online', () => {
+    reconnectAttempt = 0;
+    void attemptBackgroundReconnect();
+  });
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    enterSilentOfflineRecovery();
+  }
+}
 
 function buildPrivatePayload(
   uid: string,
@@ -145,11 +252,35 @@ export async function loadAccountProgressFromFirestore(
   uid: string
 ): Promise<Partial<PlayerSaveData> | null> {
   const path = `users/${uid}/private/account`;
+  const privateRef = doc(db, 'users', uid, 'private', 'account');
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    enterSilentOfflineRecovery();
+    try {
+      const cached = await getDocFromCache(privateRef);
+      return cached.exists() ? (cached.data() as Partial<PlayerSaveData>) : null;
+    } catch {
+      return null;
+    }
+  }
+
   try {
-    const snap = await getDoc(doc(db, 'users', uid, 'private', 'account'));
+    const snap = await getDoc(privateRef);
+    if (!snap.metadata.fromCache) {
+      reconnectMonitor.reportOnline();
+    }
     if (!snap.exists()) return null;
     return snap.data() as Partial<PlayerSaveData>;
   } catch (error) {
+    if (isTransientFirestoreNetworkError(error)) {
+      enterSilentOfflineRecovery();
+      try {
+        const cached = await getDocFromCache(privateRef);
+        return cached.exists() ? (cached.data() as Partial<PlayerSaveData>) : null;
+      } catch {
+        return null;
+      }
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -166,6 +297,12 @@ export async function saveAccountProgressToFirestore(
   const lvl = Math.max(0, Math.min(100, Math.floor(getLevelFromXp(saveData.xp).level)));
   const safeName = (saveData.playerName || 'Player123').trim().slice(0, 20) || 'Player123';
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    pendingCloudSave = { uid, email, saveData };
+    enterSilentOfflineRecovery();
+    return;
+  }
+
   try {
     const existingSnap = await getDoc(privateRef);
     if (existingSnap.exists()) {
@@ -173,12 +310,14 @@ export async function saveAccountProgressToFirestore(
     } else {
       await setDoc(privateRef, buildPrivatePayload(uid, email, saveData, true));
     }
+    reconnectMonitor.reportOnline();
   } catch (error) {
-    handleFirestoreError(
-      error,
-      OperationType.WRITE,
-      privatePath
-    );
+    if (isTransientFirestoreNetworkError(error)) {
+      pendingCloudSave = { uid, email, saveData };
+      enterSilentOfflineRecovery();
+      return;
+    }
+    handleFirestoreError(error, OperationType.WRITE, privatePath);
   }
 
   try {
@@ -190,8 +329,61 @@ export async function saveAccountProgressToFirestore(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isTransientFirestoreNetworkError(error)) {
+      pendingCloudSave = { uid, email, saveData };
+      enterSilentOfflineRecovery();
+      return;
+    }
     handleFirestoreError(error, OperationType.WRITE, publicPath);
   }
+}
+
+export function subscribeLobbyAccountListen(
+  uid: string,
+  onRemoteUpdate: (cloudData: Partial<PlayerSaveData>) => void
+): () => void {
+  const privateRef = doc(db, 'users', uid, 'private', 'account');
+  let disposed = false;
+  activeLobbyListenCount += 1;
+
+  const unsubscribeSnapshot = onSnapshot(
+    privateRef,
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (disposed) return;
+      if (snapshot.metadata.fromCache) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          enterSilentOfflineRecovery();
+        }
+      } else {
+        reconnectMonitor.reportOnline();
+      }
+      if (snapshot.exists() && !snapshot.metadata.hasPendingWrites) {
+        onRemoteUpdate(snapshot.data() as Partial<PlayerSaveData>);
+      }
+    },
+    (error) => {
+      if (disposed) return;
+      if (isTransientFirestoreNetworkError(error)) {
+        enterSilentOfflineRecovery();
+        return;
+      }
+      if (auth.currentUser?.uid === uid) {
+        try {
+          handleFirestoreError(error, OperationType.GET, `users/${uid}/private/account`);
+        } catch {
+          // Keep lobby alive without crashing on snapshot error callbacks
+        }
+      }
+    }
+  );
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    activeLobbyListenCount = Math.max(0, activeLobbyListenCount - 1);
+    unsubscribeSnapshot();
+  };
 }
 
 export type AccountSaveResult =

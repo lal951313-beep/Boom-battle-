@@ -55,6 +55,8 @@ import {
   createVehicleMesh,
   VehicleRig,
 } from './characterMesh';
+import { disposeObject3D } from './glbLoader';
+import { clampPixelRatio } from './lobbyFraming';
 import {
   buildOceanWaterMesh,
   findNearestDryLand,
@@ -233,7 +235,7 @@ export class BattleRoyaleEngine {
   private isSoftwareGl: boolean;
   private disposed = false;
   private frameId = 0;
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private hudThrottle = 0;
   private settings: GameSettings;
 
@@ -500,6 +502,7 @@ export class BattleRoyaleEngine {
     this.party = party;
     this.callbacks = callbacks;
 
+    this.timer.connect(document);
     this.isSoftwareGl = detectSoftwareWebGL();
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -508,9 +511,9 @@ export class BattleRoyaleEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : clampPixelRatio(window.devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(container.clientWidth || 1280, container.clientHeight || 720);
 
     container.innerHTML = '';
@@ -805,8 +808,8 @@ export class BattleRoyaleEngine {
         : q === 'medium'
           ? 1
           : q === 'ultra'
-            ? Math.min(window.devicePixelRatio, 2)
-            : Math.min(window.devicePixelRatio, 1.5);
+            ? clampPixelRatio(window.devicePixelRatio, 2)
+            : clampPixelRatio(window.devicePixelRatio, 1.5);
     this.renderer.setPixelRatio(pr);
     const shadows = !this.isSoftwareGl && q !== 'low';
     this.renderer.shadowMap.enabled = shadows;
@@ -1365,7 +1368,7 @@ export class BattleRoyaleEngine {
   public setBotSpeaking(botId: string) {
     const b = this.bots.find((x) => x.id === botId || (x.isAlly && botId === 'any_ally'));
     if (b) {
-      b.speakingUntil = this.clock.elapsedTime + 2.5;
+      b.speakingUntil = this.timer.getElapsed() + 2.5;
     }
   }
 
@@ -3249,7 +3252,7 @@ export class BattleRoyaleEngine {
 
     this.playerRig.root.position.set(this.px, this.py, this.pz);
     this.playerRig.root.rotation.y = this.activeVehicle ? this.activeVehicle.yaw : this.camYaw + Math.PI;
-    const t = this.clock.elapsedTime;
+    const t = this.timer.getElapsed();
     const speedMag = Math.hypot(this.pvx, this.pvz);
     const moving = speedMag > 0.5 && this.phase === 'combat' && !this.activeVehicle;
     const crouching =
@@ -3740,7 +3743,7 @@ export class BattleRoyaleEngine {
           const rMat = rig.allyRing.material as THREE.MeshBasicMaterial;
           rMat.color.set(b.isDowned ? '#EF4444' : '#38BDF8');
         }
-        const t = this.clock.elapsedTime;
+        const t = this.timer.getElapsed();
         if (b.isDowned) {
           rig.bodyGroup.position.y = -0.62;
           rig.bodyGroup.rotation.x = 1.05;
@@ -3804,7 +3807,7 @@ export class BattleRoyaleEngine {
   }
 
   private updateProjectilesAndLoot(dt: number) {
-    const t = this.clock.elapsedTime;
+    const t = this.timer.getElapsed();
     updateWaterTime(t);
 
     // Animate Hinged Doors
@@ -4741,7 +4744,7 @@ export class BattleRoyaleEngine {
     const aliveCount = (this.phase === 'ended' && this.hp <= 0 ? 0 : 1) + this.bots.filter((b) => b.alive).length;
     const activeItem = this.activeSlot >= 0 ? this.inventory[this.activeSlot] : null;
     const activeSpec = activeItem ? WEAPONS[activeItem.specId] : null;
-    const now = this.clock.elapsedTime;
+    const now = this.timer.getElapsed();
     const nowMs = performance.now();
 
     const squadMates = this.bots
@@ -5021,7 +5024,8 @@ export class BattleRoyaleEngine {
 
   private tick = () => {
     if (this.disposed) return;
-    const dt = Math.min(0.05, this.clock.getDelta());
+    this.timer.update();
+    const dt = Math.min(0.05, this.timer.getDelta());
 
     // Automatic 60 FPS dynamic distance & shadow optimizer
     if (!this.isSoftwareGl && this.settings.graphicsQuality !== 'low') {
@@ -5042,9 +5046,9 @@ export class BattleRoyaleEngine {
         if (this.autoPerfTier !== prevTier) {
           const basePr =
             this.settings.graphicsQuality === 'ultra'
-              ? Math.min(window.devicePixelRatio, 1.75)
+              ? clampPixelRatio(window.devicePixelRatio, 1.75)
               : this.settings.graphicsQuality === 'high'
-                ? Math.min(window.devicePixelRatio, 1.4)
+                ? clampPixelRatio(window.devicePixelRatio, 1.4)
                 : 1;
           const targetPr =
             this.autoPerfTier === 2 ? 1.0 : this.autoPerfTier === 1 ? Math.min(basePr, 1.15) : basePr;
@@ -5117,6 +5121,7 @@ export class BattleRoyaleEngine {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
+    this.timer.dispose();
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock?.();
     }
@@ -5130,10 +5135,19 @@ export class BattleRoyaleEngine {
     window.removeEventListener('resize', this.onResizeBound);
     this.renderer.domElement.removeEventListener('contextmenu', this.onContextMenuBound);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLostBound);
+    this.playerRig?.dispose?.();
+    for (const rig of this.rigPool) {
+      rig.dispose?.();
+    }
     if (this.mapRoot) {
       this.scene.remove(this.mapRoot);
       this.mapRoot = null;
     }
+    if (this.scene.environment) {
+      this.scene.environment.dispose();
+      this.scene.environment = null;
+    }
+    disposeObject3D(this.scene);
     this.renderer.dispose();
   }
 }

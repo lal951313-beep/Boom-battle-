@@ -133,6 +133,10 @@ export function getCachedGlbAsset(url: string): GLTF | null {
   return resolvedGltfCache.get(url) ?? null;
 }
 
+export function getLoadedGlbUrls(): string[] {
+  return Array.from(resolvedGltfCache.keys());
+}
+
 export function hasFailedGlbAsset(url: string): boolean {
   return failedGlbCache.has(url);
 }
@@ -176,12 +180,12 @@ function markGlbResourcesShared(root: THREE.Object3D) {
   });
 }
 
-export function disposeObject3D(root: THREE.Object3D | null | undefined) {
+function disposeObject3DInternal(root: THREE.Object3D | null | undefined, includeShared: boolean) {
   if (!root) return;
   try {
     root.traverse((obj) => {
       const anyObj = obj as THREE.Mesh & THREE.Sprite;
-      if (anyObj.geometry && !anyObj.geometry.userData?.__sharedResource) {
+      if (anyObj.geometry && (includeShared || !anyObj.geometry.userData?.__sharedResource)) {
         try {
           anyObj.geometry.dispose();
         } catch {
@@ -192,11 +196,11 @@ export function disposeObject3D(root: THREE.Object3D | null | undefined) {
       if (!matOrArr) return;
       const mats = Array.isArray(matOrArr) ? matOrArr : [matOrArr];
       for (const mat of mats) {
-        if (!mat || mat.userData?.__sharedResource) continue;
+        if (!mat || (!includeShared && mat.userData?.__sharedResource)) continue;
         const rec = mat as unknown as Record<string, unknown>;
         for (const k of TEX_PROP_KEYS) {
           const tex = rec[k];
-          if (tex && tex instanceof THREE.Texture && !tex.userData?.__sharedResource) {
+          if (tex && tex instanceof THREE.Texture && (includeShared || !tex.userData?.__sharedResource)) {
             try {
               tex.dispose();
             } catch {
@@ -214,6 +218,27 @@ export function disposeObject3D(root: THREE.Object3D | null | undefined) {
   } catch {
     // ignore traversal errors on partially constructed objects
   }
+}
+
+export function disposeObject3D(root: THREE.Object3D | null | undefined) {
+  disposeObject3DInternal(root, false);
+}
+
+/**
+ * Unloads and disposes GPU geometries, materials, and textures of cached GLB assets
+ * that are not in `keepUrls` so switching skins never leaks VRAM or hits WebGL Context Lost.
+ */
+export function unloadUnusedGlbAssets(keepUrls: Set<string>): number {
+  let unloaded = 0;
+  for (const [url, gltf] of Array.from(resolvedGltfCache.entries())) {
+    if (keepUrls.has(url)) continue;
+    resolvedGltfCache.delete(url);
+    gltfPromiseCache.delete(url);
+    onLoadedListeners.delete(url);
+    disposeObject3DInternal(gltf.scene, true);
+    unloaded += 1;
+  }
+  return unloaded;
 }
 
 export function createNoModelCube(align: 'bottom' | 'center' = 'bottom'): THREE.Group {

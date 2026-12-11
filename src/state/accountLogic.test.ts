@@ -1,9 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialSave } from './storage';
+import {
+  COSMETICS,
+  SHOP_EXCLUSIVE_SKINS,
+  SHOP_FEATURED_IDS,
+  getCosmetic,
+  getDailyShopSchedule,
+  resolveLobbyPreviewSkin,
+  resolveMatchSkinId,
+} from '../data/catalog';
+import { createInitialSave, loadSaveData } from './storage';
 import {
   getAccountStatusSummary,
   mergeProgressWithAccount,
+  sanitizeEquippedSkinId,
+  sanitizeOwnedCosmetics,
   validateAccountForm,
 } from './accountLogic';
 
@@ -102,4 +113,80 @@ test('getAccountStatusSummary accurately distinguishes unsaved, local-saved, and
   assert.equal(cloudStatus.isSaved, true);
   assert.equal(cloudStatus.isCloudSynced, true);
   assert.equal(cloudStatus.badgeLabel, 'CONTA SALVA NA NUVEM');
+});
+
+test('Robô TX 3000 is completely removed from catalog and shop while Recruta stays intact', () => {
+  assert.equal(COSMETICS.some((c) => c.id === 'skin_shop_robo_tx3000'), false);
+  assert.equal(COSMETICS.some((c) => /ROBOTX3000\.glb/i.test(c.glbUrl ?? '')), false);
+  assert.equal(SHOP_EXCLUSIVE_SKINS.includes('skin_shop_robo_tx3000'), false);
+  assert.equal(SHOP_FEATURED_IDS.includes('skin_shop_robo_tx3000'), false);
+
+  const schedule = getDailyShopSchedule(new Date('2026-12-10T22:00:00Z'));
+  assert.equal(schedule.todaySkinIds.includes('skin_shop_robo_tx3000'), false);
+  assert.equal(schedule.tomorrowSkinIds.includes('skin_shop_robo_tx3000'), false);
+
+  const recruta = COSMETICS.find((c) => c.id === 'skin_brit_recruta');
+  assert.ok(recruta);
+  assert.equal(
+    recruta.glbUrl,
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/recruta.glb'
+  );
+});
+
+test('players who previously owned or equipped Robô TX 3000 fall back automatically to Default skin', () => {
+  assert.equal(sanitizeEquippedSkinId('skin_shop_robo_tx3000'), 'default');
+  assert.equal(sanitizeEquippedSkinId('skin_brit_recruta'), 'skin_brit_recruta');
+  assert.deepEqual(
+    sanitizeOwnedCosmetics(['skin_brit_recruta', 'skin_shop_robo_tx3000']),
+    ['skin_brit_recruta']
+  );
+
+  assert.equal(getCosmetic('skin_shop_robo_tx3000').id, 'default');
+  assert.equal(resolveLobbyPreviewSkin('skin_shop_robo_tx3000'), 'default_boomer_jonesy');
+  assert.ok(resolveMatchSkinId('skin_shop_robo_tx3000').startsWith('default_'));
+
+  const legacySave = {
+    ...createInitialSave(),
+    equippedSkin: 'skin_shop_robo_tx3000',
+    ownedCosmetics: [...createInitialSave().ownedCosmetics, 'skin_shop_robo_tx3000'],
+  };
+  const merged = mergeProgressWithAccount(legacySave, {
+    ownedCosmetics: ['skin_shop_robo_tx3000', 'skin_shop_pirata_fantasma'],
+  }, {
+    playerName: 'Player123',
+    email: 'player@boom.gg',
+    syncMode: 'cloud',
+    uid: 'u_legacy',
+  });
+  assert.equal(merged.equippedSkin, 'default');
+  assert.equal(merged.ownedCosmetics.includes('skin_shop_robo_tx3000'), false);
+  assert.equal(merged.ownedCosmetics.includes('skin_shop_pirata_fantasma'), true);
+
+  // Verify loadSaveData sanitizes localStorage payloads too
+  const fakeStorage = new Map<string, string>();
+  fakeStorage.set(
+    'ilha_royale_save_v1',
+    JSON.stringify({
+      equippedSkin: 'skin_shop_robo_tx3000',
+      ownedCosmetics: ['skin_brit_recruta', 'skin_shop_robo_tx3000'],
+    })
+  );
+  (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    getItem: (k: string) => fakeStorage.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      fakeStorage.set(k, v);
+    },
+    removeItem: (k: string) => {
+      fakeStorage.delete(k);
+    },
+    clear: () => fakeStorage.clear(),
+    key: (i: number) => Array.from(fakeStorage.keys())[i] ?? null,
+    get length() {
+      return fakeStorage.size;
+    },
+  };
+  const loaded = loadSaveData();
+  assert.equal(loaded.equippedSkin, 'default');
+  assert.equal(loaded.ownedCosmetics.includes('skin_shop_robo_tx3000'), false);
+  assert.equal(loaded.ownedCosmetics.includes('skin_brit_recruta'), true);
 });

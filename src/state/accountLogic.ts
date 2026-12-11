@@ -59,6 +59,19 @@ export interface MergeAccountOptions {
   savedAt?: number;
 }
 
+const REMOVED_COSMETIC_IDS = new Set(['skin_shop_robo_tx3000']);
+
+export function sanitizeEquippedSkinId(skinId?: string | null): string {
+  if (!skinId || REMOVED_COSMETIC_IDS.has(skinId)) {
+    return 'default';
+  }
+  return skinId;
+}
+
+export function sanitizeOwnedCosmetics(owned: readonly string[]): string[] {
+  return Array.from(new Set(owned.filter((id) => !REMOVED_COSMETIC_IDS.has(id))));
+}
+
 /**
  * Non-destructively merges current guest progress with optional cloud progress.
  * Guarantees existing B-Coins, XP, cosmetics, Battle Pass tiers, and stats are never erased.
@@ -85,6 +98,8 @@ export function mergeProgressWithAccount(
       ...local,
       isDev,
       playerName: mergedName,
+      equippedSkin: sanitizeEquippedSkinId(local.equippedSkin),
+      ownedCosmetics: sanitizeOwnedCosmetics(local.ownedCosmetics),
       account,
     };
   }
@@ -93,6 +108,7 @@ export function mergeProgressWithAccount(
     ...local,
     isDev,
     playerName: mergedName,
+    equippedSkin: sanitizeEquippedSkinId(local.equippedSkin),
     bcoins: Math.max(local.bcoins, cloud.bcoins ?? 0),
     xp: Math.max(local.xp, cloud.xp ?? 0),
     hasPremiumPass: local.hasPremiumPass || Boolean(cloud.hasPremiumPass),
@@ -100,7 +116,10 @@ export function mergeProgressWithAccount(
     midgardBossKills: Math.max(local.midgardBossKills, cloud.midgardBossKills ?? 0),
     shotgunElims: Math.max(local.shotgunElims, cloud.shotgunElims ?? 0),
     midgardClaimed: local.midgardClaimed || Boolean(cloud.midgardClaimed),
-    ownedCosmetics: Array.from(new Set([...local.ownedCosmetics, ...(cloud.ownedCosmetics ?? [])])),
+    ownedCosmetics: sanitizeOwnedCosmetics([
+      ...local.ownedCosmetics,
+      ...(cloud.ownedCosmetics ?? []),
+    ]),
     claimedFreeTiers: Array.from(new Set([...local.claimedFreeTiers, ...(cloud.claimedFreeTiers ?? [])])),
     claimedPremiumTiers: Array.from(
       new Set([...local.claimedPremiumTiers, ...(cloud.claimedPremiumTiers ?? [])])

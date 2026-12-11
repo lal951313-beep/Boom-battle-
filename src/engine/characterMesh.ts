@@ -43,6 +43,7 @@ export interface CharacterRig {
   setWeaponWrap: (wrapId: string) => void;
   blink: (amt: number) => void;
   update?: (dt: number, state?: GlbAnimState) => void;
+  dispose?: () => void;
   attachRightHandObject?: (obj: THREE.Object3D, pos?: [number, number, number], rotX?: number) => void;
   isGlb?: boolean;
   allyRing?: THREE.Mesh;
@@ -3049,11 +3050,17 @@ export function createCartoonCharacter(
     rainbowMaterials,
   };
 
+  let rigDisposed = false;
   let glbInst: GlbCharacterInstance | null = null;
   const extraRightHandObjs: Array<{ obj: THREE.Object3D; pos: [number, number, number]; rotX: number }> = [];
 
+  rig.dispose = () => {
+    rigDisposed = true;
+    glbInst?.mixer?.stopAllAction();
+  };
+
   const attachGlbModel = (gltf: Parameters<typeof instantiateGlbCharacter>[0]) => {
-    if (glbInst) return;
+    if (glbInst || rigDisposed) return;
     glbInst = instantiateGlbCharacter(gltf, 1.82);
     root.add(glbInst.wrapper);
     bodyGroup.visible = false;
@@ -3099,6 +3106,7 @@ export function createCartoonCharacter(
   if (skin.glbUrl) {
     let noModelFallbackAttached = false;
     const attachNoModelFallback = (err: unknown) => {
+      if (rigDisposed) return;
       bodyGroup.visible = false;
       pickaxeGroup.visible = false;
       weaponGroup.visible = false;
@@ -3129,6 +3137,7 @@ export function createCartoonCharacter(
     } else {
       void loadGlbAsset(skin.glbUrl)
         .then((gltf) => {
+          if (rigDisposed || !root.parent) return;
           try {
             attachGlbModel(gltf);
           } catch (err) {
@@ -3137,6 +3146,7 @@ export function createCartoonCharacter(
           }
         })
         .catch((err) => {
+          if (rigDisposed || !root.parent) return;
           console.warn('[GLB] Erro ao carregar modelo, exibindo cubo SEM MODELO:', skin.glbUrl, err);
           attachNoModelFallback(err);
         });

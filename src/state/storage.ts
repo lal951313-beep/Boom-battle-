@@ -1,5 +1,6 @@
 import { DEFAULT_FRIENDS } from '../data/catalog';
 import { FriendProfile, GameSettings, PlayerSaveData } from '../types/game';
+import { sanitizeEquippedSkinId, sanitizeOwnedCosmetics } from './accountLogic';
 
 const STORAGE_KEY = 'ilha_royale_save_v1';
 
@@ -91,9 +92,10 @@ export function loadSaveData(): PlayerSaveData {
 
     const isDev = Boolean(parsed.isDev);
 
-    const cleanedOwned = Array.from(
-      new Set([...base.ownedCosmetics, ...(parsed.ownedCosmetics ?? [])])
-    );
+    const cleanedOwned = sanitizeOwnedCosmetics([
+      ...base.ownedCosmetics,
+      ...(parsed.ownedCosmetics ?? []),
+    ]);
 
     return {
       ...base,
@@ -115,7 +117,7 @@ export function loadSaveData(): PlayerSaveData {
         : parsed.playerName && parsed.playerName !== 'Paulo_BR'
           ? parsed.playerName
           : base.playerName,
-      equippedSkin: parsed.equippedSkin ?? base.equippedSkin,
+      equippedSkin: sanitizeEquippedSkinId(parsed.equippedSkin ?? base.equippedSkin),
       ownedCosmetics: cleanedOwned,
       goldBoomDrops: parsed.goldBoomDrops ?? [],
       chestsOpened: parsed.chestsOpened ?? 0,

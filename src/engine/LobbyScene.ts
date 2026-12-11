@@ -25,8 +25,9 @@ import {
   hasFailedGlbAsset,
   instantiateGlbProp,
   loadGlbAsset,
+  unloadUnusedGlbAssets,
 } from './glbLoader';
-import { applyDragRotation, getLobbyCameraFraming } from './lobbyFraming';
+import { applyDragRotation, clampPixelRatio, getLobbyCameraFraming } from './lobbyFraming';
 
 function createNameplateSprite(name: string, level: number, hasPremium: boolean, isDev = false): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -88,12 +89,16 @@ export class LobbySceneController {
   private isSoftwareGl: boolean;
   private frameId = 0;
   private disposed = false;
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
 
   private partyGroup = new THREE.Group();
   private previewGroup = new THREE.Group();
   private rigs: Array<{ rig: CharacterRig; isPlayer: boolean }> = [];
   private previewRig: CharacterRig | null = null;
+  private lastPartyVisualKey = '';
+  private lastPreviewVisualKey = '';
+  private activePartyGlbUrls = new Set<string>();
+  private activePreviewGlbUrls = new Set<string>();
   private orbitYaw = 0.15;
   private previewYaw = 0;
   private previewPedestalX = 1.25;
@@ -137,6 +142,7 @@ export class LobbySceneController {
     this.container = container;
     this.isSoftwareGl = detectSoftwareWebGL();
 
+    this.timer.connect(document);
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
@@ -144,9 +150,9 @@ export class LobbySceneController {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : clampPixelRatio(window.devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(container.clientWidth || 1280, container.clientHeight || 720);
 
     container.innerHTML = '';
@@ -290,8 +296,8 @@ export class LobbySceneController {
       // Live Planar Reflector beneath translucent polished marble floor
       const reflector = new Reflector(new THREE.CircleGeometry(42, 48), {
         clipBias: 0.003,
-        textureWidth: 512,
-        textureHeight: 512,
+        textureWidth: 256,
+        textureHeight: 256,
         color: 0x334155,
       });
       reflector.rotation.x = -Math.PI / 2;
@@ -707,11 +713,15 @@ export class LobbySceneController {
         : q === 'medium'
           ? 1
           : q === 'ultra'
-            ? Math.min(window.devicePixelRatio, 2)
-            : Math.min(window.devicePixelRatio, 1.5);
+            ? clampPixelRatio(window.devicePixelRatio, 2)
+            : clampPixelRatio(window.devicePixelRatio, 1.5);
     this.renderer.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && q !== 'low';
     this.handleResize();
+  }
+
+  private collectGlbKeepSet(): Set<string> {
+    return new Set([...this.activePartyGlbUrls, ...this.activePreviewGlbUrls]);
   }
 
   public setParty(
@@ -724,12 +734,47 @@ export class LobbySceneController {
     playerWrapId = 'wrap_padrao',
     isDev = false
   ) {
+    const partyVisualKey = [
+      members
+        .map(
+          (m) =>
+            `${m.id}:${m.name}:${m.isPlayer ? 1 : 0}:${resolveLobbyPreviewSkin(m.skinId)}:${
+              m.isPlayer ? playerPickaxeId : m.pickaxeId
+            }`
+        )
+        .join(','),
+      playerGliderId,
+      playerLevel,
+      hasPremium ? 1 : 0,
+      playerBackBlingId,
+      playerWrapId,
+      isDev ? 1 : 0,
+    ].join('|');
+
+    if (partyVisualKey === this.lastPartyVisualKey && this.partyGroup.children.length > 0) {
+      return;
+    }
+    this.lastPartyVisualKey = partyVisualKey;
+
+    for (const item of this.rigs) {
+      item.rig.dispose?.();
+    }
     while (this.partyGroup.children.length > 0) {
       const child = this.partyGroup.children[0];
       this.partyGroup.remove(child);
       disposeObject3D(child);
     }
     this.rigs = [];
+
+    const nextPartyGlbUrls = new Set<string>();
+    members.forEach((m) => {
+      const skinMeta = getCosmetic(resolveLobbyPreviewSkin(m.skinId));
+      if (skinMeta.glbUrl) nextPartyGlbUrls.add(skinMeta.glbUrl);
+      const pickMeta = getCosmetic(m.isPlayer ? playerPickaxeId : m.pickaxeId);
+      if (pickMeta.glbUrl) nextPartyGlbUrls.add(pickMeta.glbUrl);
+    });
+    this.activePartyGlbUrls = nextPartyGlbUrls;
+    unloadUnusedGlbAssets(this.collectGlbKeepSet());
 
     const offsets =
       members.length === 1
@@ -797,6 +842,15 @@ export class LobbySceneController {
       skinId?: string;
     }
   ) {
+    const previewVisualKey = active && cosmetic ? `${cosmetic.type}:${cosmetic.id ?? ''}:${cosmetic.skinId ?? ''}` : '';
+    if (active && previewVisualKey === this.lastPreviewVisualKey && this.previewGroup.children.length > 0) {
+      return;
+    }
+    if (!active && !this.previewMode && this.previewGroup.children.length === 0) {
+      return;
+    }
+    this.lastPreviewVisualKey = previewVisualKey;
+
     const seq = ++this.previewSeq;
     this.previewMode = active;
     this.previewYaw = 0;
@@ -806,12 +860,36 @@ export class LobbySceneController {
       this.reflector.visible = !active;
     }
 
+    this.previewRig?.dispose?.();
     while (this.previewGroup.children.length > 0) {
       const child = this.previewGroup.children[0];
       this.previewGroup.remove(child);
       disposeObject3D(child);
     }
     this.previewRig = null;
+
+    const nextPreviewGlbUrls = new Set<string>();
+    if (active && cosmetic) {
+      if (cosmetic.type === 'bcoins') {
+        nextPreviewGlbUrls.add(BCOIN_GLB_URL);
+      } else if (cosmetic.type === 'pickaxe' && cosmetic.id) {
+        const pickMeta = getCosmetic(cosmetic.id);
+        if (pickMeta.glbUrl) nextPreviewGlbUrls.add(pickMeta.glbUrl);
+      } else if (
+        cosmetic.type !== 'glider' &&
+        cosmetic.type !== 'spray' &&
+        cosmetic.type !== 'backbling' &&
+        cosmetic.type !== 'wrap'
+      ) {
+        const targetSkinId = resolveLobbyPreviewSkin(
+          cosmetic.type === 'skin' && cosmetic.id ? cosmetic.id : cosmetic.skinId ?? 'default_boomer_jonesy'
+        );
+        const skinMeta = getCosmetic(targetSkinId);
+        if (skinMeta.glbUrl) nextPreviewGlbUrls.add(skinMeta.glbUrl);
+      }
+    }
+    this.activePreviewGlbUrls = nextPreviewGlbUrls;
+    unloadUnusedGlbAssets(this.collectGlbKeepSet());
 
     const w = this.container.clientWidth || window.innerWidth || 1280;
     const h = this.container.clientHeight || window.innerHeight || 720;
@@ -988,8 +1066,9 @@ export class LobbySceneController {
 
   private tick = () => {
     if (this.disposed) return;
-    const dt = Math.min(0.05, this.clock.getDelta());
-    const t = this.clock.elapsedTime;
+    this.timer.update();
+    const dt = Math.min(0.05, this.timer.getDelta());
+    const t = this.timer.getElapsed();
 
     if (this.emoteTimeLeft > 0) {
       this.emoteTimeLeft = Math.max(0, this.emoteTimeLeft - dt);
@@ -1259,6 +1338,7 @@ export class LobbySceneController {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
+    this.timer.dispose();
     const dom = this.renderer.domElement;
     dom.removeEventListener('webglcontextlost', this.onContextLostBound);
     dom.removeEventListener('webglcontextrestored', this.onContextRestoredBound);
@@ -1267,6 +1347,12 @@ export class LobbySceneController {
     window.removeEventListener('pointerup', this.onPointerUpBound);
     window.removeEventListener('pointercancel', this.onPointerUpBound);
     window.removeEventListener('resize', this.onResizeBound);
+    for (const item of this.rigs) {
+      item.rig.dispose?.();
+    }
+    this.rigs = [];
+    this.previewRig?.dispose?.();
+    this.previewRig = null;
     while (this.partyGroup.children.length > 0) {
       const child = this.partyGroup.children[0];
       this.partyGroup.remove(child);
@@ -1277,6 +1363,15 @@ export class LobbySceneController {
       this.previewGroup.remove(child);
       disposeObject3D(child);
     }
+    if (this.reflector) {
+      this.reflector.dispose();
+      this.reflector = null;
+    }
+    if (this.scene.environment) {
+      this.scene.environment.dispose();
+      this.scene.environment = null;
+    }
+    disposeObject3D(this.scene);
     this.renderer.dispose();
   }
 }

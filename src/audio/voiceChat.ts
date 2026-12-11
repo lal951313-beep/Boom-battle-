@@ -9,6 +9,14 @@ export interface VoiceStatus {
   lastCallout: { sender: string; text: string; at: number } | null;
 }
 
+export function shouldRequestMicrophoneCapture(params: {
+  inMatch: boolean;
+  voiceEnabled: boolean;
+  inGroup: boolean;
+}): boolean {
+  return Boolean(params.inMatch && params.voiceEnabled && params.inGroup);
+}
+
 class VoiceChatManager {
   private stream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
@@ -136,13 +144,24 @@ class VoiceChatManager {
     this.emit();
   }
 
-  public configure(opts: { enabled: boolean; pushToTalk: boolean; muted: boolean; loopback: boolean }) {
+  public configure(opts: {
+    enabled: boolean;
+    pushToTalk: boolean;
+    muted: boolean;
+    loopback: boolean;
+    allowMicCapture?: boolean;
+  }) {
     this.pushToTalk = opts.pushToTalk;
     this.muted = opts.muted;
     this.loopback = opts.loopback;
-    if (opts.enabled && !this.enabled) {
-      this.enableMic(opts.loopback);
-    } else if (!opts.enabled && this.enabled) {
+    const shouldCapture = shouldRequestMicrophoneCapture({
+      inMatch: Boolean(opts.allowMicCapture),
+      voiceEnabled: opts.enabled,
+      inGroup: true,
+    });
+    if (shouldCapture && !this.enabled) {
+      void this.enableMic(opts.loopback);
+    } else if (!shouldCapture && this.enabled) {
       this.disableMic();
     } else {
       this.updateLoopback();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Coins, Crown, Lock, Mic, MicOff, Newspaper, Settings, Sparkles, UserCheck } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
-import { voiceChat, VoiceStatus } from './audio/voiceChat';
+import { shouldRequestMicrophoneCapture, voiceChat, VoiceStatus } from './audio/voiceChat';
 import { CosmeticThumbnail } from './components/CosmeticThumbnail';
 import { LobbyOverlays } from './components/LobbyOverlays';
 import { MatchHud } from './components/MatchHud';
@@ -15,7 +15,6 @@ import {
 } from './data/catalog';
 import { BattleRoyaleEngine } from './engine/BattleRoyaleEngine';
 import { LobbySceneController } from './engine/LobbyScene';
-import { loadBattleRoyaleGlbMap } from './engine/terrain';
 import { mergeProgressWithAccount, validateAccountForm } from './state/accountLogic';
 import {
   auth,
@@ -25,7 +24,9 @@ import {
   saveAccountProgressToFirestore,
   signOutFirebaseAccount,
   subscribeAuthState,
+  subscribeLobbyAccountListen,
 } from './state/firebaseClient';
+import { shouldKeepLobbyListenActive } from './state/firestoreResilience';
 import { roomSync } from './state/roomSync';
 import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
 import {
@@ -76,6 +77,10 @@ export default function App() {
   const [accountSaving, setAccountSaving] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
+  const [authUid, setAuthUid] = useState<string | null>(() => auth.currentUser?.uid ?? null);
+  const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
+  );
 
   const logoClickRef = useRef<{ count: number; timer: number | null }>({ count: 0, timer: null });
   const lobbyMountRef = useRef<HTMLDivElement | null>(null);
@@ -88,14 +93,21 @@ export default function App() {
   activeRoomRef.current = activeRoom;
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  const skipNextCloudUploadRef = useRef(false);
 
   useEffect(() => {
     persistSaveData(saveData);
+    const allowMicCapture = shouldRequestMicrophoneCapture({
+      inMatch: screen === 'match',
+      voiceEnabled: saveData.voiceSettings.enabled,
+      inGroup: mode !== 'solo' || Boolean(activeRoom),
+    });
     voiceChat.configure({
       enabled: saveData.voiceSettings.enabled,
       pushToTalk: saveData.voiceSettings.pushToTalk,
       muted: saveData.voiceSettings.muted,
       loopback: saveData.voiceSettings.loopback,
+      allowMicCapture,
     });
     soundEngine.setVolumes({
       sfx: saveData.settings.sfxVolume,
@@ -104,21 +116,28 @@ export default function App() {
     voiceChat.setVoiceVolume(saveData.settings.voiceVolume);
     lobbyCtrlRef.current?.setSettings(saveData.settings);
     engineRef.current?.updateSettings(saveData.settings);
-  }, [saveData]);
+  }, [saveData, screen, mode, activeRoom]);
 
   useEffect(() => {
     return voiceChat.subscribe(setVoiceStatus);
   }, []);
 
   useEffect(() => {
-    void loadBattleRoyaleGlbMap().catch(() => {});
+    if (typeof document === 'undefined') return;
+    const onVisibilityChange = () => {
+      setIsPageVisible(document.visibilityState !== 'hidden');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);
 
   useEffect(() => {
     const unsub = subscribeAuthState((user) => {
+      setAuthUid(user?.uid ?? null);
       if (!user || !user.email) return;
       void loadAccountProgressFromFirestore(user.uid)
         .then((cloud) => {
+          skipNextCloudUploadRef.current = true;
           setSaveData((prev) =>
             mergeProgressWithAccount(prev, cloud, {
               playerName: user.displayName || prev.playerName,
@@ -136,7 +155,38 @@ export default function App() {
     return unsub;
   }, []);
 
+  const lobbyListenActive = shouldKeepLobbyListenActive({
+    screen,
+    hasCloudAccount: Boolean(saveData.account?.saved && saveData.account?.syncMode === 'cloud'),
+    uid: saveData.account?.uid,
+    authUid,
+    isPageVisible,
+  });
+
   useEffect(() => {
+    const uid = saveData.account?.uid;
+    const email = saveData.account?.email;
+    if (!lobbyListenActive || !uid || !email) return;
+    const unsub = subscribeLobbyAccountListen(uid, (cloud) => {
+      skipNextCloudUploadRef.current = true;
+      setSaveData((prev) =>
+        mergeProgressWithAccount(prev, cloud, {
+          playerName: prev.playerName,
+          email,
+          syncMode: 'cloud',
+          uid,
+          savedAt: prev.account?.savedAt ?? Date.now(),
+        })
+      );
+    });
+    return unsub;
+  }, [lobbyListenActive, saveData.account?.uid, saveData.account?.email]);
+
+  useEffect(() => {
+    if (skipNextCloudUploadRef.current) {
+      skipNextCloudUploadRef.current = false;
+      return;
+    }
     const acc = saveData.account;
     if (!acc?.saved || acc.syncMode !== 'cloud' || !acc.uid) return;
     if (auth.currentUser?.uid !== acc.uid) return;
@@ -435,6 +485,20 @@ export default function App() {
   const handleStartMatch = () => {
     soundEngine.unlock();
     soundEngine.playClick();
+    const allowMicCapture = shouldRequestMicrophoneCapture({
+      inMatch: true,
+      voiceEnabled: saveRef.current.voiceSettings.enabled,
+      inGroup: mode !== 'solo' || Boolean(activeRoom),
+    });
+    if (allowMicCapture) {
+      voiceChat.configure({
+        enabled: saveRef.current.voiceSettings.enabled,
+        pushToTalk: saveRef.current.voiceSettings.pushToTalk,
+        muted: saveRef.current.voiceSettings.muted,
+        loopback: saveRef.current.voiceSettings.loopback,
+        allowMicCapture: true,
+      });
+    }
     if (activeRoom) {
       roomSync.broadcastRoomLaunch(activeRoom.code, mode, buildRule);
     }
@@ -819,7 +883,11 @@ export default function App() {
   };
 
   return (
-    <div className="relative w-full h-full bg-[#0B1220] overflow-hidden">
+    <div
+      className="relative w-full h-full bg-[#0B1220] overflow-hidden"
+      data-screen={screen}
+      data-lobby-listen={String(lobbyListenActive)}
+    >
       {screen === 'lobby' ? (
         <>
           <div ref={lobbyMountRef} className="fixed inset-0 z-0" />
