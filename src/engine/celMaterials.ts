@@ -731,21 +731,21 @@ export function createAnimatedWaterMaterial(): THREE.MeshPhysicalMaterial {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         float wavePattern = sin(vWorldWaterPos.x * 0.12 + uTime * 2.4) * cos(vWorldWaterPos.z * 0.13 - uTime * 1.9);
-         float shimmer = pow(max(0.0, sin(vWorldWaterPos.x * 0.28 - uTime * 3.2) * cos(vWorldWaterPos.z * 0.24 + uTime * 2.5)), 4.0);
+         float swellA = sin(vWorldWaterPos.x * 0.022 + vWorldWaterPos.z * 0.018 + uTime * 1.6);
+         float swellB = sin(vWorldWaterPos.x * 0.015 - vWorldWaterPos.z * 0.026 - uTime * 1.2 + swellA * 0.7);
+         float wavePattern = (swellA + swellB) * 0.5;
          float radialDist = length(vWorldWaterPos.xz);
-         vec3 shallowCol = vec3(0.05, 0.78, 0.92);
-         vec3 deepCol = vec3(0.01, 0.35, 0.65);
-         diffuseColor.rgb = mix(shallowCol, deepCol, smoothstep(650.0, 1480.0, radialDist));
-         float foam = smoothstep(0.58, 0.92, wavePattern);
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.98, 1.0), foam * 0.42);
-         diffuseColor.rgb += vec3(1.0, 0.98, 0.88) * shimmer * 0.28;`
+         vec3 shallowCol = vec3(0.02, 0.56, 0.82);
+         vec3 deepCol = vec3(0.01, 0.24, 0.55);
+         diffuseColor.rgb = mix(shallowCol, deepCol, smoothstep(680.0, 1480.0, radialDist));
+         float crest = smoothstep(0.76, 0.99, wavePattern);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.94, 1.0), crest * 0.24);`
       )
       .replace(
         '#include <dithering_fragment>',
         `vec3 viewDirW = normalize(vViewPosition);
-         float waterFresnel = pow(1.0 - clamp(dot(normal, viewDirW), 0.0, 1.0), 3.2);
-         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.68, 0.92, 1.0), waterFresnel * 0.48);
+         float waterFresnel = pow(1.0 - clamp(dot(normal, viewDirW), 0.0, 1.0), 3.6);
+         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.45, 0.84, 0.98), waterFresnel * 0.30);
          #include <dithering_fragment>`
       );
   };

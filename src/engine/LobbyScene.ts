@@ -29,55 +29,73 @@ import {
 } from './glbLoader';
 import { applyDragRotation, clampPixelRatio, getLobbyCameraFraming } from './lobbyFraming';
 
-function createNameplateSprite(name: string, level: number, hasPremium: boolean, isDev = false): THREE.Sprite {
+import { resolveGraphicsConfig } from '../game/rules';
+
+function createNameplateSprite(
+  name: string,
+  level: number,
+  hasPremium: boolean,
+  isDev = false,
+  options?: { isLeader?: boolean; ready?: boolean; isBot?: boolean }
+): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = isDev ? 680 : 512;
-  canvas.height = 144;
+  canvas.width = isDev ? 720 : 580;
+  canvas.height = 156;
   const ctx = canvas.getContext('2d')!;
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const boxW = canvas.width - 48;
+  const isLeader = Boolean(options?.isLeader);
+  const isReady = options?.ready !== false;
+  const isBot = Boolean(options?.isBot);
 
   // Comic ink plate background
   ctx.fillStyle = '#0A0A0A';
   ctx.beginPath();
-  ctx.roundRect(24, 24, boxW, 92, 16);
+  ctx.roundRect(24, 24, boxW, 96, 16);
   ctx.fill();
 
   ctx.fillStyle = isDev ? '#451A03' : hasPremium ? '#1E1B4B' : '#0B162C';
   ctx.beginPath();
-  ctx.roundRect(20, 18, boxW, 92, 16);
+  ctx.roundRect(20, 18, boxW, 96, 16);
   ctx.fill();
 
   ctx.lineWidth = 5;
-  ctx.strokeStyle = isDev || hasPremium ? '#FFD400' : '#00D4FF';
+  ctx.strokeStyle = isDev || isLeader || hasPremium ? '#FFD400' : '#00D4FF';
   ctx.stroke();
 
   // Level badge
-  ctx.fillStyle = isDev || hasPremium ? '#FFD400' : '#00D4FF';
+  ctx.fillStyle = isDev || isLeader || hasPremium ? '#FFD400' : '#00D4FF';
   ctx.beginPath();
-  ctx.roundRect(34, 32, 108, 64, 10);
+  ctx.roundRect(34, 34, 104, 64, 10);
   ctx.fill();
 
   ctx.fillStyle = '#0A0A0A';
-  ctx.font = '900 30px system-ui, sans-serif';
+  ctx.font = '900 28px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`NV ${level}`, 88, 65);
+  ctx.fillText(`NV ${level}`, 86, 67);
 
   // Player Name
   ctx.fillStyle = isDev ? '#FEF08A' : '#FFFFFF';
-  ctx.font = isDev ? '900 33px system-ui, sans-serif' : '900 36px system-ui, sans-serif';
+  ctx.font = isDev ? '900 31px system-ui, sans-serif' : '900 32px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  const safeName = isDev ? `👑 ${name || 'Paulo_BOOM'} [DEV]` : (name || 'Paulo_BR').slice(0, 15);
-  ctx.fillText(safeName, 158, 66);
+  const crownPrefix = isDev || isLeader ? '👑 ' : '';
+  const botSuffix = isBot ? ' [IA]' : isDev ? ' [DEV]' : '';
+  const safeName = `${crownPrefix}${(name || 'Jogador').slice(0, 13)}${botSuffix}`;
+  ctx.fillText(safeName, 152, 56);
+
+  // Ready status subtitle
+  ctx.fillStyle = isReady ? '#4ADE80' : '#FBBF24';
+  ctx.font = '900 21px system-ui, sans-serif';
+  ctx.fillText(isReady ? '● PRONTO' : '● AGUARDANDO', 152, 92);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(isDev ? 2.15 : 1.65, 0.46, 1);
+  sprite.scale.set(isDev ? 2.25 : 1.78, 0.48, 1);
   return sprite;
 }
 
@@ -108,6 +126,10 @@ export class LobbySceneController {
   private emoteKind: EmoteAnimType = 'wave';
   private previewMode = false;
   private previewSeq = 0;
+  private squadCount = 1;
+  private fpsLimit = 60;
+  private frameIntervalMs = 1000 / 60;
+  private lastRenderTimeMs = 0;
   private contextLost = false;
   private reflector: Reflector | null = null;
   private castleBanners: Array<{ mesh: THREE.Mesh; phase: number; baseRotY: number }> = [];
@@ -276,7 +298,7 @@ export class LobbySceneController {
   }
 
   private applyCameraFraming(aspect: number) {
-    const framing = getLobbyCameraFraming(aspect, this.previewMode);
+    const framing = getLobbyCameraFraming(aspect, this.previewMode, this.squadCount);
     this.camera.position.set(...framing.position);
     this.camera.lookAt(...framing.lookAt);
     this.previewPedestalX = framing.pedestalX;
@@ -705,18 +727,14 @@ export class LobbySceneController {
 
   public setSettings(settings: GameSettings) {
     if (this.disposed) return;
-    const q = settings.graphicsQuality;
-    const pr = this.isSoftwareGl
-      ? 1
-      : q === 'low'
-        ? 0.75
-        : q === 'medium'
-          ? 1
-          : q === 'ultra'
-            ? clampPixelRatio(window.devicePixelRatio, 2)
-            : clampPixelRatio(window.devicePixelRatio, 1.5);
-    this.renderer.setPixelRatio(pr);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && q !== 'low';
+    const resolved = resolveGraphicsConfig(settings, window.devicePixelRatio || 1, this.isSoftwareGl);
+    this.fpsLimit = resolved.fpsLimit;
+    this.frameIntervalMs = resolved.frameIntervalMs;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : clampPixelRatio(resolved.pixelRatio, 2));
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && resolved.shadowsEnabled;
+    if (this.sparklePoints) {
+      this.sparklePoints.visible = resolved.particlesEnabled;
+    }
     this.handleResize();
   }
 
@@ -737,8 +755,8 @@ export class LobbySceneController {
     const partyVisualKey = [
       members
         .map(
-          (m) =>
-            `${m.id}:${m.name}:${m.isPlayer ? 1 : 0}:${resolveLobbyPreviewSkin(m.skinId)}:${
+          (m, idx) =>
+            `${m.id}:${m.name}:${m.isPlayer ? 1 : 0}:${m.isLeader || idx === 0 ? 1 : 0}:${m.ready ? 1 : 0}:${m.isBot ? 1 : 0}:${m.level ?? 1}:${resolveLobbyPreviewSkin(m.skinId)}:${
               m.isPlayer ? playerPickaxeId : m.pickaxeId
             }`
         )
@@ -755,6 +773,10 @@ export class LobbySceneController {
       return;
     }
     this.lastPartyVisualKey = partyVisualKey;
+    this.squadCount = Math.max(1, Math.min(4, members.length));
+    const w = this.container.clientWidth || window.innerWidth || 1280;
+    const h = this.container.clientHeight || window.innerHeight || 720;
+    this.applyCameraFraming(w / h);
 
     for (const item of this.rigs) {
       item.rig.dispose?.();
@@ -787,21 +809,21 @@ export class LobbySceneController {
           : members.length === 3
             ? [
                 [0, 0, 0.35],
-                [-1.7, 0, -0.45],
-                [1.7, 0, -0.45],
+                [-1.72, 0, -0.45],
+                [1.72, 0, -0.45],
               ]
             : [
-                [-0.75, 0, 0.4],
+                [-0.78, 0, 0.4],
                 [0.85, 0, 0.2],
-                [-2.25, 0, -0.6],
-                [2.3, 0, -0.6],
+                [-2.28, 0, -0.55],
+                [2.32, 0, -0.55],
               ];
 
     members.forEach((m, idx) => {
       const [ox, oy, oz] = offsets[idx] ?? [idx * 1.4, 0, 0];
       const disc = createStylizedMesh(
         new THREE.CylinderGeometry(0.82, 0.94, 0.16, 20),
-        m.isPlayer ? '#00D4FF' : '#334155',
+        m.isPlayer ? '#00D4FF' : m.ready ? '#22C55E' : '#334155',
         { roughness: 0.25, metalness: 0.65 }
       );
       disc.position.set(ox, 0.08, oz);
@@ -824,11 +846,19 @@ export class LobbySceneController {
       rig.root.rotation.y = m.isPlayer ? 0 : ox > 0 ? -0.22 : 0.22;
       this.partyGroup.add(rig.root);
 
-      if (m.isPlayer) {
-        const nameplate = createNameplateSprite(m.name, playerLevel, hasPremium, isDev);
-        nameplate.position.set(0, 2.25, 0);
-        rig.root.add(nameplate);
-      }
+      const nameplate = createNameplateSprite(
+        m.name,
+        m.isPlayer ? playerLevel : m.level ?? 1,
+        m.isPlayer ? hasPremium : false,
+        m.isPlayer && isDev,
+        {
+          isLeader: Boolean(m.isLeader ?? m.isPlayer),
+          ready: m.ready,
+          isBot: Boolean(m.isBot),
+        }
+      );
+      nameplate.position.set(0, 2.28, 0);
+      rig.root.add(nameplate);
 
       this.rigs.push({ rig, isPlayer: m.isPlayer });
     });
@@ -1066,6 +1096,16 @@ export class LobbySceneController {
 
   private tick = () => {
     if (this.disposed) return;
+    const nowMs = performance.now();
+    if (!this.isSoftwareGl && this.lastRenderTimeMs > 0 && this.fpsLimit < 200) {
+      const elapsedMs = nowMs - this.lastRenderTimeMs;
+      if (elapsedMs + 0.6 < this.frameIntervalMs) {
+        this.frameId = requestAnimationFrame(this.tick);
+        return;
+      }
+    }
+    this.lastRenderTimeMs = nowMs;
+
     this.timer.update();
     const dt = Math.min(0.05, this.timer.getDelta());
     const t = this.timer.getElapsed();

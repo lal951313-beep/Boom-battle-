@@ -10,7 +10,9 @@ import {
   createWoodPBR,
   SkyDomeUniforms,
 } from './celMaterials';
+import { sampleProceduralTerrain } from './proceduralTerrain';
 import { findNearestDryLand, groundHeightAt, terrainSlopeAt } from './terrain';
+import { buildAllBritishLandmarks } from './worldLandmarks';
 
 export interface ColliderBox {
   minX: number;
@@ -117,6 +119,7 @@ export interface WorldBuildResult {
     lampBulbMat: THREE.MeshStandardMaterial;
     dustMotes: THREE.Group | null;
     grassUniforms: { uTime: { value: number } };
+    detailMeshes?: THREE.Object3D[];
   };
 }
 
@@ -582,6 +585,9 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
   const metal = createMetalPBR(4);
   const mossyStone = createMossyStonePBR(4);
 
+  // 0. Build the 6 iconic British Knights POIs & landmarks on the continuous island
+  buildAllBritishLandmarks(scene, res);
+
   // 1. Aerial Sky Beacons & Rotating Crests over all POIs
   POIS.forEach((poi) => {
     const gy = Math.max(0, groundHeightAt(poi.x, poi.z));
@@ -649,11 +655,20 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
   let placedCanopies = 0;
   let placedPines = 0;
 
-  for (let attempt = 0; attempt < 4200 && placedTrunks < totalTrees; attempt++) {
+  for (let attempt = 0; attempt < 5400 && placedTrunks < totalTrees; attempt++) {
     const x = (rand() - 0.5) * 1840;
     const z = (rand() - 0.5) * 1840;
-    const y = groundHeightAt(x, z);
+    const sample = sampleProceduralTerrain(x, z);
+    const y = sample.height;
     if (y < 2.2) continue;
+    if (sample.roadFactor > 0.22 || sample.biome === 'road' || sample.riverFactor > 0.15) continue;
+    // Keep Palácio Real, Castelo Real, Caverna grotto, Volcano caldera, and Ponte Britânica span clear
+    if (Math.hypot(x, z + 20) < 88) continue;
+    if (Math.hypot(x, z + 485) < 88) continue;
+    if (Math.hypot(x + 548, z + 482) < 48) continue;
+    if (Math.hypot(x - 520, z + 480) < 96) continue;
+    if (Math.abs(x - 540) < 28 && z > -75 && z < 155) continue;
+    if (Math.hypot(x + 500, z - 460) < 58) continue;
 
     const { slope } = terrainSlopeAt(x, z);
     if (slope > 0.52) continue;
@@ -662,7 +677,9 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
     if (Math.hypot(x - BOSS_MIDGARD_SPAWN.x, z - BOSS_MIDGARD_SPAWN.z) < 28) continue;
     if (Math.hypot(x - BOSS_KING_SPAWN.x, z - BOSS_KING_SPAWN.z) < 28) continue;
 
-    const isHighland = y > 36 || z < -280;
+    const isSnowZone = sample.biome === 'snow' || Math.hypot(x + 500, z - 460) < 220;
+    const isColorfulZone = Math.hypot(x - 425, z - 470) < 175;
+    const isHighland = y > 32 || isSnowZone;
     if (isHighland && placedPines < pineLimit) {
       const scale = 1.0 + rand() * 0.6;
       dummy.position.set(x, y + 1.8 * scale, z);
@@ -675,7 +692,7 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
       instPines.setMatrixAt(placedPines, dummy.matrix);
-      cTmp.set(y > 68 ? '#E2E8F0' : rand() > 0.45 ? '#15803D' : '#0F766E');
+      cTmp.set(isSnowZone ? (rand() > 0.45 ? '#E2E8F0' : '#0F766E') : rand() > 0.45 ? '#15803D' : '#0F766E');
       instPines.setColorAt(placedPines, cTmp);
       placedPines++;
       addBoxCollider(colliders, x, y + 2.5, z, 1.35 * scale, 5.5, 1.35 * scale);
@@ -703,7 +720,18 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
       dummy.updateMatrix();
       instUpperPuffs.setMatrixAt(placedCanopies, dummy.matrix);
 
-      cTmp.set(isCoastalPalm ? (rand() > 0.5 ? '#10B981' : '#06B6D4') : rand() > 0.5 ? '#16A34A' : '#22C55E');
+      const canopyHex = isColorfulZone
+        ? rand() > 0.5
+          ? '#EC4899'
+          : '#06B6D4'
+        : isCoastalPalm
+          ? rand() > 0.5
+            ? '#10B981'
+            : '#06B6D4'
+          : rand() > 0.5
+            ? '#16A34A'
+            : '#22C55E';
+      cTmp.set(canopyHex);
       instCanopies.setColorAt(placedCanopies, cTmp);
       instUpperPuffs.setColorAt(placedCanopies, cTmp.clone().offsetHSL(0, 0, 0.06));
       placedCanopies++;
@@ -754,11 +782,17 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
   instBushes.castShadow = true;
   instBushes.receiveShadow = true;
   let placedBushes = 0;
-  for (let attempt = 0; attempt < 4800 && placedBushes < bushCount; attempt++) {
+  for (let attempt = 0; attempt < 5600 && placedBushes < bushCount; attempt++) {
     const x = (rand() - 0.5) * 1840;
     const z = (rand() - 0.5) * 1840;
-    const y = groundHeightAt(x, z);
-    if (y < 1.8 || y > 72) continue;
+    const sample = sampleProceduralTerrain(x, z);
+    const y = sample.height;
+    if (y < 1.8 || y > 68) continue;
+    if (sample.roadFactor > 0.25 || sample.biome === 'volcanic' || sample.riverFactor > 0.15) continue;
+    if (Math.hypot(x, z + 20) < 76) continue;
+    if (Math.hypot(x, z + 485) < 76) continue;
+    if (Math.hypot(x + 548, z + 482) < 42) continue;
+    if (Math.abs(x - 540) < 22 && z > -70 && z < 150) continue;
     if (terrainSlopeAt(x, z).slope > 0.52) continue;
     const sc = 0.75 + rand() * 0.7;
     dummy.position.set(x, y + 0.55 * sc, z);
@@ -766,7 +800,17 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
     dummy.scale.set(sc * 1.25, sc * 0.85, sc * 1.25);
     dummy.updateMatrix();
     instBushes.setMatrixAt(placedBushes, dummy.matrix);
-    cTmp.set(rand() > 0.5 ? '#22C55E' : '#15803D');
+    const bCol =
+      sample.biome === 'snow'
+        ? '#CBD5E1'
+        : Math.hypot(x - 425, z - 470) < 165
+          ? rand() > 0.5
+            ? '#34D399'
+            : '#F472B6'
+          : rand() > 0.5
+            ? '#22C55E'
+            : '#15803D';
+    cTmp.set(bCol);
     instBushes.setColorAt(placedBushes, cTmp);
     placedBushes++;
   }
@@ -796,11 +840,18 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
   const grassCount = 3200;
   const instGrass = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
   let placedGrass = 0;
-  for (let attempt = 0; attempt < 7200 && placedGrass < grassCount; attempt++) {
+  for (let attempt = 0; attempt < 8200 && placedGrass < grassCount; attempt++) {
     const x = (rand() - 0.5) * 1820;
     const z = (rand() - 0.5) * 1820;
-    const y = groundHeightAt(x, z);
-    if (y < 1.8 || y > 62) continue;
+    const sample = sampleProceduralTerrain(x, z);
+    const y = sample.height;
+    if (y < 1.8 || y > 58) continue;
+    if (sample.biome === 'volcanic' || sample.biome === 'snow' || sample.roadFactor > 0.3 || sample.riverFactor > 0.15) {
+      continue;
+    }
+  if (Math.hypot(x, z + 20) < 62) continue;
+    if (Math.hypot(x, z + 485) < 62) continue;
+    if (Math.hypot(x + 548, z + 482) < 38) continue;
     if (terrainSlopeAt(x, z).slope > 0.48) continue;
     const sc = 0.8 + rand() * 0.85;
     dummy.position.set(x, y - 0.05, z);
@@ -817,6 +868,36 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
   if (instGrass.instanceColor) instGrass.instanceColor.needsUpdate = true;
   instGrass.computeBoundingSphere();
   scene.add(instGrass);
+
+  // 3B. Colorful Stylized Wildflower Clusters across Meadows & Cachoeira Colorida
+  const flowerCount = 900;
+  const flowerGeo = new THREE.ConeGeometry(0.32, 0.45, 5);
+  flowerGeo.rotateX(Math.PI);
+  const flowerMat = createStylizedMaterial('#FFFFFF', { roughness: 0.6, rimStrength: 0.2 });
+  const instFlowers = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+  const flowerCols = ['#FACC15', '#EC4899', '#38BDF8', '#F97316', '#FFFFFF'];
+  let placedFlowers = 0;
+  for (let attempt = 0; attempt < 3200 && placedFlowers < flowerCount; attempt++) {
+    const x = (rand() - 0.5) * 1700;
+    const z = (rand() - 0.5) * 1700;
+    const s = sampleProceduralTerrain(x, z);
+    if (s.height < 2.2 || s.height > 40 || s.biome !== 'grass' || s.roadFactor > 0.25) continue;
+    if (Math.hypot(x, z + 20) < 65 || Math.hypot(x, z + 485) < 65) continue;
+    dummy.position.set(x, s.height + 0.35, z);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.setScalar(0.8 + rand() * 0.6);
+    dummy.updateMatrix();
+    instFlowers.setMatrixAt(placedFlowers, dummy.matrix);
+    cTmp.set(flowerCols[placedFlowers % flowerCols.length]);
+    instFlowers.setColorAt(placedFlowers, cTmp);
+    placedFlowers++;
+  }
+  instFlowers.count = placedFlowers;
+  instFlowers.instanceMatrix.needsUpdate = true;
+  if (instFlowers.instanceColor) instFlowers.instanceColor.needsUpdate = true;
+  instFlowers.computeBoundingSphere();
+  scene.add(instFlowers);
+  animatedParts.detailMeshes = [instGrass, instFlowers, instBushes];
 
   // 4. Harvestable Rocks & Supply Metal Crates
   let rockCrateIdx = 0;
@@ -888,13 +969,30 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
     rockCrateIdx++;
   }
 
-  // 5. Loot Chests across all 6 POIs + Wild Hillsides (48 chests total)
+  // 5. Loot Chests across all 7 POIs + Wild Hillsides
   POIS.forEach((poi, pIdx) => {
     for (let c = 0; c < 4; c++) {
+      if (poi.id === 'ponte_britanica' && c === 0) {
+        spawnChest(scene, chests, `chest_poi_${poi.id}_${c}`, 540, 40, 13.5, 'legendary');
+        continue;
+      }
+      if (poi.id === 'palacio_real' && c === 0) {
+        spawnChest(scene, chests, `chest_poi_${poi.id}_${c}`, 0, -54, groundHeightAt(0, -54) + 0.1, 'legendary');
+        continue;
+      }
+      if (poi.id === 'castelo_real' && c === 0) {
+        spawnChest(scene, chests, `chest_poi_${poi.id}_${c}`, 0, -509, groundHeightAt(0, -509) + 0.1, 'legendary');
+        continue;
+      }
+      if (poi.id === 'caverna_esquecida' && c === 0) {
+        // Hidden deep inside the walkable crystal grotto!
+        spawnChest(scene, chests, `chest_poi_${poi.id}_${c}`, -562, -508, 19.25, 'legendary');
+        continue;
+      }
       const ang = (c / 4) * Math.PI * 2 + pIdx * 0.6;
-      const dist = c === 0 ? 12 : 34 + c * 18;
+      const dist = poi.id === 'vulcao_ativo' ? 88 + c * 14 : c === 0 ? 18 : 38 + c * 18;
       const spot = findNearestDryLand(poi.x + Math.cos(ang) * dist, poi.z + Math.sin(ang) * dist, 1.8, 0.45);
-      const forced: ChestRarity | undefined = c === 0 && (pIdx === 0 || pIdx === 3) ? 'legendary' : undefined;
+      const forced: ChestRarity | undefined = c === 0 && pIdx === 1 ? 'legendary' : undefined;
       spawnChest(scene, chests, `chest_poi_${poi.id}_${c}`, spot.x, spot.z, spot.y, forced);
     }
   });
@@ -906,10 +1004,10 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
     spawnChest(scene, chests, `chest_wild_${i}`, spot.x, spot.z, spot.y);
   }
 
-  // 6. 3 Distinct Driveable Vehicles snapped onto gentle dry clearings
-  const v1 = findNearestDryLand(-35, 35, 2.0, 0.35);
-  const v2 = findNearestDryLand(120, 390, 2.0, 0.35);
-  const v3 = findNearestDryLand(510, 65, 2.0, 0.35);
+  // 6. 3 Distinct Driveable Vehicles snapped onto road clearings
+  const v1 = findNearestDryLand(-165, 145, 2.0, 0.35);
+  const v2 = findNearestDryLand(260, 295, 2.0, 0.35);
+  const v3 = findNearestDryLand(535, -80, 2.0, 0.35);
   vehicleSpawns.push(
     {
       id: 'veh_sport_red',
@@ -923,7 +1021,7 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
     {
       id: 'veh_jeep_green',
       kind: 'jeep_green',
-      name: 'Jipe do Pântano',
+      name: 'Jipe Real',
       x: v2.x,
       z: v2.z,
       yaw: 0.55,
@@ -935,7 +1033,7 @@ export function populateGlbWorldProps(scene: THREE.Scene, res: WorldBuildResult)
       name: 'Carro de Ouro',
       x: v3.x,
       z: v3.z,
-      yaw: -0.78,
+      yaw: 0.05,
       maxHp: 780,
     }
   );

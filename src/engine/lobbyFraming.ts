@@ -9,7 +9,7 @@ export interface CameraFraming {
  * Ensures the full-body character (head to feet + pedestal/nameplate) fits comfortably inside the viewport
  * across both wide desktop and narrow mobile aspect ratios.
  */
-export function getLobbyCameraFraming(aspect: number, previewMode: boolean): CameraFraming {
+export function getLobbyCameraFraming(aspect: number, previewMode: boolean, squadCount = 1): CameraFraming {
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
 
   if (previewMode) {
@@ -26,10 +26,12 @@ export function getLobbyCameraFraming(aspect: number, previewMode: boolean): Cam
     };
   }
 
-  // Main Lobby: far enough back so head, nameplate, feet, and floor pedestal are never clipped
+  // Main Lobby: far enough back so head, nameplate, feet, and full squad pedestals are never clipped
   const portraitScale = safeAspect < 1.2 ? Math.min(1.72, 1.2 / Math.max(0.55, safeAspect)) : 1;
-  const camZ = Number((8.6 * portraitScale).toFixed(3));
-  const camY = Number((1.85 + (portraitScale - 1) * 0.45).toFixed(3));
+  const clampedSquad = Math.max(1, Math.min(4, Math.round(squadCount)));
+  const squadPull = clampedSquad === 1 ? 0 : clampedSquad === 2 ? 0.9 : clampedSquad === 3 ? 1.65 : 2.35;
+  const camZ = Number(((8.6 + squadPull) * portraitScale).toFixed(3));
+  const camY = Number((1.85 + (portraitScale - 1) * 0.45 + (clampedSquad - 1) * 0.12).toFixed(3));
 
   return {
     position: [0, camY, camZ],

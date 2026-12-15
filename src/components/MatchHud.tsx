@@ -35,9 +35,11 @@ import {
   CosmeticItem,
   DamagePopup,
   EmoteAnimType,
+  GameSettings,
   MatchHudState,
   MatchSummary,
   MaterialType,
+  MobileHudControlKey,
 } from '../types/game';
 import {
   BossSkullSvg,
@@ -88,6 +90,8 @@ interface MatchHudProps {
   unlockedEmotes?: CosmeticItem[];
   onCloseEmoteWheel?: () => void;
   onSelectEmote?: (anim: EmoteAnimType) => void;
+  settings?: GameSettings;
+  connectedPlayersCount?: number;
 }
 
 const CALLOUTS = [
@@ -95,7 +99,7 @@ const CALLOUTS = [
   'Vamos para a Zona Segura!',
   'Preciso de escudo!',
   'Construindo cobertura!',
-  'Pousando no Vale Central!',
+  'Pousando no Palácio Real!',
   'Boa eliminação, esquadrão!',
 ];
 
@@ -155,10 +159,21 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   unlockedEmotes = [],
   onCloseEmoteWheel,
   onSelectEmote,
+  settings,
+  connectedPlayersCount = 1,
 }) => {
   const now = performance.now();
   const showHitmarker = now - hud.hitMarkerAt < 180;
   const showCrit = now - hud.critMarkerAt < 220;
+
+  const getMobilePlacementStyle = (key: MobileHudControlKey): React.CSSProperties | undefined => {
+    const cfg = settings?.mobileHudLayout?.[key];
+    if (!cfg) return undefined;
+    return {
+      transform: `translate(${cfg.offsetX}px, ${cfg.offsetY}px) scale(${cfg.scale})`,
+      opacity: cfg.opacity,
+    };
+  };
 
   // Virtual Joystick state (tracked by pointerId)
   const joyRef = useRef<HTMLDivElement | null>(null);
@@ -412,10 +427,12 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
         {hud.squadMates.length > 0 && (
           <div className="space-y-1.5">
-            {hud.squadMates.map((mate) => (
+            {hud.squadMates.slice(0, 4).map((mate, idx) => (
               <div
                 key={mate.id}
-                className="hud-panel-fn rounded-xl px-3 py-1.5"
+                className={`hud-panel-fn rounded-xl px-2.5 py-1 [@media(min-height:500px)]:px-3 [@media(min-height:500px)]:py-1.5 ${
+                  idx >= 2 ? 'hidden [@media(min-height:460px)]:block' : ''
+                }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1 text-xs">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -469,6 +486,11 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 )}
               </div>
             ))}
+            {hud.squadMates.length > 4 && (
+              <div className="hud-panel-fn rounded-full px-2.5 py-0.5 text-[10px] font-hud font-black text-[#38BDF8] inline-block">
+                +{hud.squadMates.length - 4} aliados no time
+              </div>
+            )}
           </div>
         )}
 
@@ -557,6 +579,42 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           </div>
         )}
 
+        {hud.teamRumble && (
+          <div className="w-[230px] sm:w-[330px] hud-panel-fn rounded-2xl px-3 py-1.5 mt-0.5">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs font-hud font-black">
+              <span className="text-[#38BDF8] font-mono-num">
+                AZUL {hud.teamRumble.blueScore}
+              </span>
+              <span className="text-[#FFE600] font-mono-num">
+                {Math.floor(hud.teamRumble.timeRemaining / 60)}:
+                {String(Math.floor(hud.teamRumble.timeRemaining % 60)).padStart(2, '0')} · META{' '}
+                {hud.teamRumble.scoreLimit}
+              </span>
+              <span className="text-[#FF4D6D] font-mono-num">
+                {hud.teamRumble.redScore} VERM
+              </span>
+            </div>
+            <div className="mt-1 grid grid-cols-2 gap-1 h-2">
+              <div className="rounded-full bg-[#060D1A] overflow-hidden flex justify-end border border-white/15">
+                <div
+                  className="h-full bg-gradient-to-l from-[#38BDF8] to-[#0284C7]"
+                  style={{
+                    width: `${Math.min(100, (hud.teamRumble.blueScore / Math.max(1, hud.teamRumble.scoreLimit)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <div className="rounded-full bg-[#060D1A] overflow-hidden border border-white/15">
+                <div
+                  className="h-full bg-gradient-to-r from-[#FF416C] to-[#E11D48]"
+                  style={{
+                    width: `${Math.min(100, (hud.teamRumble.redScore / Math.max(1, hud.teamRumble.scoreLimit)) * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         {hud.bossHud && (
           <div className="w-[240px] sm:w-[320px] p-0.5 rounded-2xl bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] shadow-[0_6px_18px_rgba(0,0,0,0.65)] mt-0.5">
             <div className="bg-[#091224] rounded-[14px] px-3 py-1.5">
@@ -621,7 +679,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           className="fn-btn relative cursor-pointer"
           title="Abrir Mapa Tático [M]"
         >
-          <div className="w-26 h-26 sm:w-34 sm:h-34">
+          <div className="w-20 h-20 sm:w-28 sm:h-28 md:w-34 md:h-34 [@media(max-height:480px)]:w-20 [@media(max-height:480px)]:h-20">
             <TacticalMap hud={hud} fullscreen={false} />
           </div>
           <span className="absolute -bottom-1.5 -right-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white fn-text-outline border-2 border-white/85 shadow-md text-[11px] font-hud font-black flex items-center gap-0.5">
@@ -630,7 +688,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           </span>
         </button>
 
-        <div className="flex items-center gap-2.5 hud-panel-fn rounded-full px-3.5 py-1 text-xs">
+        <div className="flex items-center gap-2.5 hud-panel-fn rounded-full px-3 py-1 text-[11px] sm:text-xs">
           <div className="flex items-center gap-1 font-mono-num font-black text-white fn-text-outline">
             <Users className="w-3.5 h-3.5 text-[#38BDF8] hud-icon-shadow" />
             {hud.aliveCount}
@@ -651,7 +709,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
 
         <button
           onClick={onCycleTimeOfDay}
-          className="fn-btn px-3 py-1.5 rounded-full hud-panel-fn text-[11px] font-hud font-black tracking-wide text-white flex items-center gap-1.5 cursor-pointer hover:border-[#FFE600]/80"
+          className="fn-btn px-3 py-1 rounded-full hud-panel-fn text-[10px] sm:text-[11px] font-hud font-black tracking-wide text-white flex items-center gap-1.5 cursor-pointer hover:border-[#FFE600]/80 [@media(max-height:460px)]:hidden"
           title="Alternar Hora do Dia [N]"
         >
           {hud.timeOfDay === 'morning' ? (
@@ -673,6 +731,20 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   : 'NOITE [N]'}
           </span>
         </button>
+
+        {(settings?.showFpsCounter ?? true) && (
+          <div className="px-2.5 py-0.5 rounded-full hud-panel-fn text-[10px] font-mono-num font-black text-[#4ADE80] flex items-center gap-1.5">
+            <span>{hud.liveFps ?? 60} FPS</span>
+            <span className="text-slate-300">·</span>
+            <span className="text-[#38BDF8]">{hud.renderScaleLabel ?? 'HD'}</span>
+            {connectedPlayersCount > 1 && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="text-[#FFE600]">{connectedPlayersCount} ON</span>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Center Crosshair */}
@@ -765,54 +837,74 @@ export const MatchHud: React.FC<MatchHudProps> = ({
         </div>
       )}
 
+      {/* Team Rumble Respawn Countdown Banner */}
+      {hud.teamRumble && hud.teamRumble.respawningIn > 0 && (
+        <div className="fixed inset-x-0 top-[34%] z-30 flex justify-center pointer-events-none">
+          <div className="px-6 py-3 rounded-2xl bg-[#091224]/95 border-2 border-[#00E5FF] shadow-2xl text-center">
+            <div className="font-hud text-lg sm:text-2xl font-black text-[#FFE600] fn-text-outline">
+              RENASCENDO EM {Math.ceil(hud.teamRumble.respawningIn)}s...
+            </div>
+            <div className="text-xs text-slate-200">
+              Seu inventário e munição serão preservados!
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* =====================================================================
           MOBILE TOUCH CONTROLS — LEFT THUMB FORTNITE PAD
          ===================================================================== */}
       {hud.phase !== 'ended' && (
-        <div className="fixed bottom-4 left-4 z-30 flex flex-col items-start gap-2.5 pointer-events-auto">
+        <div className="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-30 flex flex-col items-start gap-2 pointer-events-auto">
           {hud.phase === 'combat' && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  setSprintLocked((s) => !s);
-                  onTouchSprint();
-                }}
-                className={`fn-btn px-4 py-2 min-h-[46px] rounded-2xl hud-btn-fn text-sm font-hud font-black tracking-wide flex items-center gap-1.5 cursor-pointer fn-text-outline ${
-                  sprintLocked
-                    ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white'
-                    : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
-                }`}
-              >
-                <Footprints className="w-4 h-4 hud-icon-shadow" />
-                <span>CORRER</span>
-              </button>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div style={getMobilePlacementStyle('sprint')}>
+                <button
+                  onClick={() => {
+                    setSprintLocked((s) => !s);
+                    onTouchSprint();
+                  }}
+                  className={`fn-btn px-2.5 sm:px-4 py-1 sm:py-2 min-h-[34px] sm:min-h-[46px] rounded-2xl hud-btn-fn text-[11px] sm:text-sm font-hud font-black tracking-wide flex items-center gap-1 cursor-pointer fn-text-outline ${
+                    sprintLocked
+                      ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white'
+                      : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
+                  }`}
+                >
+                  <Footprints className="w-3.5 h-3.5 sm:w-4 sm:h-4 hud-icon-shadow" />
+                  <span>CORRER</span>
+                </button>
+              </div>
 
-              <button
-                onClick={onTouchCrouch}
-                className="fn-btn px-4 py-2 min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-sm font-hud font-black tracking-wide text-white cursor-pointer fn-text-outline"
-              >
-                <span>AGACHAR</span>
-              </button>
+              <div style={getMobilePlacementStyle('crouch')}>
+                <button
+                  onClick={onTouchCrouch}
+                  className="fn-btn px-2.5 sm:px-4 py-1 sm:py-2 min-h-[34px] sm:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[11px] sm:text-sm font-hud font-black tracking-wide text-white cursor-pointer fn-text-outline"
+                >
+                  <span>AGACHAR</span>
+                </button>
+              </div>
             </div>
           )}
 
           {/* Virtual Joystick */}
           {hud.phase !== 'bus' && (
-            <div
-              ref={joyRef}
-              onPointerDown={handleJoyDown}
-              onPointerMove={handleJoyMove}
-              onPointerUp={handleJoyUp}
-              onPointerCancel={handleJoyUp}
-              className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#0D1A33]/82 border-2 border-white/25 shadow-[0_8px_22px_rgba(0,0,0,0.65)] flex items-center justify-center relative touch-none"
-            >
-              <div className="absolute inset-2 rounded-full border border-dashed border-[#38BDF8]/50 pointer-events-none" />
+            <div style={getMobilePlacementStyle('joystick')}>
               <div
-                className="w-12 h-12 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9E00] border-2 border-white/80 shadow-[0_4px_12px_rgba(0,0,0,0.65)] pointer-events-none"
-                style={{
-                  transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
-                }}
-              />
+                ref={joyRef}
+                onPointerDown={handleJoyDown}
+                onPointerMove={handleJoyMove}
+                onPointerUp={handleJoyUp}
+                onPointerCancel={handleJoyUp}
+                className="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 [@media(max-height:480px)]:w-20 [@media(max-height:480px)]:h-20 rounded-full bg-[#0D1A33]/82 border-2 border-white/25 shadow-[0_8px_22px_rgba(0,0,0,0.65)] flex items-center justify-center relative touch-none"
+              >
+                <div className="absolute inset-2 rounded-full border border-dashed border-[#38BDF8]/50 pointer-events-none" />
+                <div
+                  className="w-10 h-10 sm:w-12 sm:h-12 [@media(max-height:480px)]:w-8 [@media(max-height:480px)]:h-8 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9E00] border-2 border-white/80 shadow-[0_4px_12px_rgba(0,0,0,0.65)] pointer-events-none"
+                  style={{
+                    transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
+                  }}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -848,7 +940,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       )}
 
       {hud.phase === 'combat' && (
-        <div className="fixed bottom-4 right-4 z-30 flex flex-col items-end gap-2.5 pointer-events-auto">
+        <div className="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-30 flex flex-col items-end gap-2 pointer-events-auto">
           {hud.canReviveAlly && (
             <button
               onPointerDown={(e) => {
@@ -861,7 +953,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               }}
               onPointerCancel={() => onSetReviveHeld(false)}
               onPointerLeave={() => onSetReviveHeld(false)}
-              className="fn-btn px-4 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white fn-text-outline font-hud font-black text-sm tracking-wide flex items-center gap-2 cursor-pointer touch-none"
+              className="fn-btn px-4 py-2.5 min-h-[44px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white fn-text-outline font-hud font-black text-xs sm:text-sm tracking-wide flex items-center gap-2 cursor-pointer touch-none"
             >
               <Heart className="w-4 h-4 hud-icon-shadow" />
               <span>REVIVER {hud.canReviveAlly.toUpperCase()} [E]</span>
@@ -869,13 +961,15 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           )}
 
           {hud.interactPrompt && (
-            <button
-              onClick={onTouchInteract}
-              className="fn-btn px-4 py-2.5 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white fn-text-outline font-hud font-black text-sm tracking-wide flex items-center gap-2 cursor-pointer"
-            >
-              <PackageOpen className="w-4 h-4 hud-icon-shadow" />
-              <span>{hud.interactPrompt.toUpperCase()}</span>
-            </button>
+            <div style={getMobilePlacementStyle('interact')}>
+              <button
+                onClick={onTouchInteract}
+                className="fn-btn px-4 py-2 min-h-[42px] sm:min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white fn-text-outline font-hud font-black text-xs sm:text-sm tracking-wide flex items-center gap-2 cursor-pointer"
+              >
+                <PackageOpen className="w-4 h-4 hud-icon-shadow" />
+                <span>{hud.interactPrompt.toUpperCase()}</span>
+              </button>
+            </div>
           )}
 
           {hud.buildEnabled && hud.buildMode && (
@@ -990,78 +1084,88 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               </button>
             </div>
           ) : (
-            <div className="flex items-end gap-2.5">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
+            <div className="flex items-end gap-1.5 sm:gap-2.5">
+              <div className="flex flex-col gap-1.5 sm:gap-2">
+                <div className="flex items-center gap-1 sm:gap-2">
                   <button
                     onClick={onTouchEmote}
-                    className="fn-btn w-11 h-11 rounded-full hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] flex items-center justify-center cursor-pointer"
+                    className="fn-btn w-9 h-9 sm:w-11 sm:h-11 rounded-full hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] flex items-center justify-center cursor-pointer"
                     title="Roda de Emotes [B]"
                   >
                     <Sparkles className="w-4 h-4 hud-icon-shadow" />
                   </button>
-                  <button
-                    onClick={onTouchReload}
-                    className="fn-btn w-11 h-11 rounded-full hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white flex items-center justify-center cursor-pointer font-hud text-sm font-black fn-text-outline"
-                    title="Recarregar"
-                  >
-                    R
-                  </button>
-                  <button
-                    onClick={onTouchAds}
-                    className={`fn-btn w-12 h-12 rounded-full hud-btn-fn flex items-center justify-center cursor-pointer ${
-                      hud.isADS
-                        ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
-                        : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
-                    }`}
-                    title="Mirar"
-                  >
-                    <Crosshair className="w-5 h-5 hud-icon-shadow" />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 justify-end">
-                  {hud.buildEnabled && (
+                  <div style={getMobilePlacementStyle('reload')}>
                     <button
-                      onClick={onTouchBuildToggle}
-                      className={`fn-btn w-13 h-13 rounded-2xl hud-btn-fn flex flex-col items-center justify-center cursor-pointer ${
-                        hud.buildMode
+                      onClick={onTouchReload}
+                      className="fn-btn w-9 h-9 sm:w-11 sm:h-11 rounded-full hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white flex items-center justify-center cursor-pointer font-hud text-xs sm:text-sm font-black fn-text-outline"
+                      title="Recarregar"
+                    >
+                      R
+                    </button>
+                  </div>
+                  <div style={getMobilePlacementStyle('ads')}>
+                    <button
+                      onClick={onTouchAds}
+                      className={`fn-btn w-10 h-10 sm:w-12 sm:h-12 rounded-full hud-btn-fn flex items-center justify-center cursor-pointer ${
+                        hud.isADS
                           ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
                           : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
                       }`}
-                      title="Construir"
+                      title="Mirar"
                     >
-                      <Hammer className="w-5 h-5 hud-icon-shadow" />
+                      <Crosshair className="w-4 h-4 sm:w-5 sm:h-5 hud-icon-shadow" />
                     </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 sm:gap-2 justify-end">
+                  {hud.buildEnabled && (
+                    <div style={getMobilePlacementStyle('build')}>
+                      <button
+                        onClick={onTouchBuildToggle}
+                        className={`fn-btn w-10 h-10 sm:w-13 sm:h-13 rounded-2xl hud-btn-fn flex flex-col items-center justify-center cursor-pointer ${
+                          hud.buildMode
+                            ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white'
+                            : 'bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-white'
+                        }`}
+                        title="Construir"
+                      >
+                        <Hammer className="w-4 h-4 sm:w-5 sm:h-5 hud-icon-shadow" />
+                      </button>
+                    </div>
                   )}
 
-                  <button
-                    onClick={onTouchJumpOrGlider}
-                    className="fn-btn w-14 h-14 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] flex items-center justify-center cursor-pointer"
-                    title="Pular"
-                  >
-                    <ArrowUp className="w-6 h-6 hud-icon-shadow" />
-                  </button>
+                  <div style={getMobilePlacementStyle('jump')}>
+                    <button
+                      onClick={onTouchJumpOrGlider}
+                      className="fn-btn w-11 h-11 sm:w-14 sm:h-14 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0D1A33] text-[#FFE600] flex items-center justify-center cursor-pointer"
+                      title="Pular"
+                    >
+                      <ArrowUp className="w-5 h-5 sm:w-6 sm:h-6 hud-icon-shadow" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {/* Primary Giant Fortnite Shoot / Build / Swing Button */}
-              <button
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  onTouchFire(true);
-                }}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  onTouchFire(false);
-                }}
-                onPointerCancel={() => onTouchFire(false)}
-                onPointerLeave={() => onTouchFire(false)}
-                className="fn-btn w-20 h-20 rounded-full hud-btn-fn bg-gradient-to-b from-[#FF416C] to-[#FF4B2B] active:from-[#FFE600] active:to-[#FF9E00] text-white font-hud font-black text-sm tracking-wide flex flex-col items-center justify-center cursor-pointer touch-none fn-text-outline"
-              >
-                <Crosshair className="w-7 h-7 mb-0.5 hud-icon-shadow" />
-                {hud.buildMode ? 'CRIAR' : hud.activeSlot === -1 ? 'BATER' : 'ATIRAR'}
-              </button>
+              <div style={getMobilePlacementStyle('fire')}>
+                <button
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onTouchFire(true);
+                  }}
+                  onPointerUp={(e) => {
+                    e.stopPropagation();
+                    onTouchFire(false);
+                  }}
+                  onPointerCancel={() => onTouchFire(false)}
+                  onPointerLeave={() => onTouchFire(false)}
+                  className="fn-btn w-16 h-16 sm:w-20 sm:h-20 [@media(max-height:480px)]:w-14 [@media(max-height:480px)]:h-14 rounded-full hud-btn-fn bg-gradient-to-b from-[#FF416C] to-[#FF4B2B] active:from-[#FFE600] active:to-[#FF9E00] text-white font-hud font-black text-[11px] sm:text-sm tracking-wide flex flex-col items-center justify-center cursor-pointer touch-none fn-text-outline"
+                >
+                  <Crosshair className="w-5 h-5 sm:w-7 sm:h-7 mb-0.5 hud-icon-shadow" />
+                  {hud.buildMode ? 'CRIAR' : hud.activeSlot === -1 ? 'BATER' : 'ATIRAR'}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1071,7 +1175,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           BOTTOM-CENTER: FORTNITE HP/SHIELD + ROUNDED HOTBAR
          ===================================================================== */}
       {hud.phase === 'combat' && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-auto max-w-[92vw]">
+        <div className="fixed bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 sm:gap-1.5 pointer-events-auto max-w-[92vw]">
           {hud.inVehicle && hud.vehicleName && (
             <div className="hud-panel-fn rounded-full px-4 py-1.5 flex items-center gap-3 text-xs">
               <div className="flex items-center gap-1.5 font-hud font-black text-[#FFE600] hud-text-shadow">
@@ -1122,38 +1226,38 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           )}
 
           {/* Rounded HP + Shield + Stamina + Materials Strip */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 hud-panel-fn rounded-2xl px-3.5 py-2">
-            <div className="flex items-center gap-1.5 w-24 sm:w-28">
-              <Shield className="w-4 h-4 text-[#38BDF8] shrink-0 hud-icon-shadow" />
-              <div className="flex-1 h-4 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden relative shadow-inner">
+          <div className="flex flex-wrap items-center justify-center gap-2 [@media(max-height:480px)]:gap-1 [@media(max-height:480px)]:max-w-[330px] hud-panel-fn rounded-2xl px-3.5 py-2 [@media(max-height:480px)]:px-2 [@media(max-height:480px)]:py-1">
+            <div className="flex items-center gap-1 w-24 sm:w-28 [@media(max-height:480px)]:w-16">
+              <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#38BDF8] shrink-0 hud-icon-shadow" />
+              <div className="flex-1 h-4 [@media(max-height:480px)]:h-2.5 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden relative shadow-inner">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#00E5FF] to-[#0072FF] transition-all duration-150"
                   style={{ width: `${hud.shield}%` }}
                 />
                 <div className="absolute inset-x-0 top-0 h-1.5 bg-white/30 rounded-full" />
               </div>
-              <span className="font-mono-num text-xs font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
+              <span className="font-mono-num text-[11px] sm:text-xs font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
                 {hud.shield}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 w-24 sm:w-28">
-              <Heart className="w-4 h-4 text-[#4ADE80] shrink-0 hud-icon-shadow" />
-              <div className="flex-1 h-4 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden relative shadow-inner">
+            <div className="flex items-center gap-1 w-24 sm:w-28 [@media(max-height:480px)]:w-16">
+              <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#4ADE80] shrink-0 hud-icon-shadow" />
+              <div className="flex-1 h-4 [@media(max-height:480px)]:h-2.5 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden relative shadow-inner">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#38EF7D] to-[#16A34A] transition-all duration-150"
                   style={{ width: `${hud.hp}%` }}
                 />
                 <div className="absolute inset-x-0 top-0 h-1.5 bg-white/30 rounded-full" />
               </div>
-              <span className="font-mono-num text-xs font-black text-[#4ADE80] fn-text-outline !text-[#4ADE80]">
+              <span className="font-mono-num text-[11px] sm:text-xs font-black text-[#4ADE80] fn-text-outline !text-[#4ADE80]">
                 {hud.hp}
               </span>
             </div>
 
-            <div className="flex items-center gap-1 w-20 sm:w-24" title="Energia (Sprint)">
-              <Footprints className="w-4 h-4 text-[#FFE600] shrink-0 hud-icon-shadow" />
-              <div className="flex-1 h-3 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden">
+            <div className="flex items-center gap-1 w-20 sm:w-24 [@media(max-height:480px)]:w-12" title="Energia (Sprint)">
+              <Footprints className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FFE600] shrink-0 hud-icon-shadow" />
+              <div className="flex-1 h-3 [@media(max-height:480px)]:h-2 rounded-full bg-[#060D1A] border border-white/25 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#FFE600] to-[#FF8C00] transition-all duration-150"
                   style={{
@@ -1163,8 +1267,8 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 text-[11px]">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#060D1A]/90 border border-[#FFE600]/65 font-mono-num font-black text-[#FFE600]">
+            <div className="flex items-center gap-1 text-[11px] [@media(max-height:480px)]:text-[10px]">
+              <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#060D1A]/90 border border-[#FFE600]/65 font-mono-num font-black text-[#FFE600]">
                 MUN: {hud.ammoReserve}
               </span>
               {hud.buildEnabled &&
@@ -1172,21 +1276,21 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   <button
                     key={mat}
                     onClick={onCycleMaterial}
-                    className={`fn-btn px-2.5 py-0.5 rounded-full flex items-center gap-1 font-mono-num font-black cursor-pointer border fn-text-outline ${
+                    className={`fn-btn px-1.5 sm:px-2 py-0.5 rounded-full flex items-center gap-1 font-mono-num font-black cursor-pointer border fn-text-outline ${
                       hud.selectedMaterial === mat
                         ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9E00] text-white border-white/80'
                         : 'bg-[#060D1A]/80 text-white border-white/20 hover:border-[#38BDF8]'
                     }`}
                   >
-                    <MaterialSvgIcon mat={mat} className="w-3.5 h-3.5 hud-icon-shadow" />
+                    <MaterialSvgIcon mat={mat} className="w-3 h-3 hud-icon-shadow" />
                     {hud.materials[mat]}
                   </button>
                 ))}
             </div>
           </div>
 
-          {/* 5 Large Spaced Rounded Inventory Slots (20px gap) + Pickaxe [F] */}
-          <div className="flex items-end gap-[20px]">
+          {/* 5 Large Spaced Rounded Inventory Slots + Pickaxe [F] */}
+          <div className="flex items-end gap-2 sm:gap-3 md:gap-[20px] [@media(max-height:480px)]:gap-1">
             {hud.inventory.map((slot, idx) => {
               const spec = slot ? WEAPONS[slot.specId] : null;
               const isPickaxeFallback = idx === 4 && !spec;
@@ -1214,7 +1318,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                 >
                   <button
                     onClick={() => onSelectSlot(isPickaxeFallback ? -1 : idx)}
-                    className={`fn-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 px-1.5 py-1.5 flex flex-col justify-between text-left cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.65)] ${
+                    className={`fn-btn w-12 h-12 sm:w-16 sm:h-16 md:w-20 md:h-20 [@media(max-height:480px)]:w-11 [@media(max-height:480px)]:h-11 rounded-2xl border-2 px-1.5 py-1 flex flex-col justify-between text-left cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.65)] ${
                       active
                         ? 'bg-gradient-to-b from-[#FFE600] to-[#FFAA00] text-white border-white'
                         : 'bg-gradient-to-b from-[#162747]/95 to-[#0B1528]/95 text-white border-white/20 hover:border-[#38BDF8]'
@@ -1266,8 +1370,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                       )}
                     </div>
                   </button>
-                  <span
-                    className="max-w-[78px] sm:max-w-[92px] truncate px-2 py-0.5 bg-[#091224]/92 border border-white/15 rounded-full text-[10px] font-hud font-black tracking-wide text-center fn-text-outline"
+                  <span className="max-w-[64px] sm:max-w-[78px] md:max-w-[92px] truncate px-2 py-0.5 bg-[#091224]/92 border border-white/15 rounded-full text-[9px] sm:text-[10px] font-hud font-black tracking-wide text-center fn-text-outline [@media(max-height:480px)]:hidden"
                     style={{ color: r ? r.hex : active ? '#FFE600' : '#E2E8F0' }}
                   >
                     {spec ? spec.name : slotFallbackNames[idx]}
@@ -1284,7 +1387,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               >
                 <button
                   onClick={() => onSelectSlot(-1)}
-                  className={`fn-btn w-14 h-16 sm:w-16 sm:h-20 rounded-2xl border-2 flex items-center justify-center cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.65)] ${
+                  className={`fn-btn w-12 h-12 sm:w-16 sm:h-16 md:w-16 md:h-20 [@media(max-height:480px)]:w-12 [@media(max-height:480px)]:h-12 rounded-2xl border-2 flex items-center justify-center cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.65)] ${
                     !hud.buildMode && hud.activeSlot === -1
                       ? 'bg-gradient-to-b from-[#FFE600] to-[#FFAA00] text-white border-white'
                       : 'bg-gradient-to-b from-[#162747]/95 to-[#0B1528]/95 text-white border-white/20 hover:border-[#38BDF8]'
@@ -1294,10 +1397,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
                   <WeaponSilhouette
                     kind="pickaxe"
                     color={!hud.buildMode && hud.activeSlot === -1 ? '#090D16' : '#38BDF8'}
-                    className="w-9 h-8 hud-icon-shadow"
+                    className="w-8 h-7 sm:w-9 sm:h-8 hud-icon-shadow"
                   />
                 </button>
-                <span className="px-2 py-0.5 bg-[#091224]/92 border border-white/15 rounded-full text-[10px] font-hud font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
+                <span className="px-2 py-0.5 bg-[#091224]/92 border border-white/15 rounded-full text-[10px] font-hud font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8] [@media(max-height:480px)]:hidden">
                   Picareta [F]
                 </span>
               </div>
@@ -1428,12 +1531,22 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               )}
             </div>
             <h2 className="font-hud text-3xl sm:text-5xl font-black uppercase tracking-wide text-white fn-text-outline mb-1">
-              {summary.victory ? 'VITÓRIA ROYALE!' : `ELIMINADO · #${summary.placement} / ${summary.totalPlayers}`}
+              {summary.teamRumbleResult
+                ? summary.teamRumbleResult.winnerTeam === 'blue'
+                  ? 'VITÓRIA DA EQUIPE AZUL!'
+                  : summary.teamRumbleResult.winnerTeam === 'red'
+                    ? 'VITÓRIA DA EQUIPE VERMELHA!'
+                    : 'EMPATE NO TUMULTO!'
+                : summary.victory
+                  ? 'VITÓRIA ROYALE!'
+                  : `ELIMINADO · #${summary.placement} / ${summary.totalPlayers}`}
             </h2>
             <p className="text-sm text-sky-100/90 mb-6">
-              {summary.victory
-                ? 'Você dominou a Ilha Royale contra 99 oponentes!'
-                : 'Boa tentativa! Seus B-Coins e XP foram salvos.'}
+              {summary.teamRumbleResult
+                ? `Placar Final: Azul ${summary.teamRumbleResult.blueScore} × ${summary.teamRumbleResult.redScore} Vermelho`
+                : summary.victory
+                  ? 'Você dominou a Ilha Royale contra 99 oponentes!'
+                  : 'Boa tentativa! Seus B-Coins e XP foram salvos.'}
             </p>
 
             <div className="grid grid-cols-2 gap-3 mb-6 text-left">

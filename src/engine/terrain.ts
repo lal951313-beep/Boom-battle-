@@ -1,31 +1,29 @@
 import * as THREE from 'three';
-import { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MAP_GLB_FALLBACK_URL, MAP_GLB_URL, MAP_HALF, POIS } from '../data/catalog';
+import { MAP_HALF, MAP_SIZE, POIS } from '../data/catalog';
 import { createAnimatedWaterMaterial } from './celMaterials';
-import { loadGlbAsset } from './glbLoader';
+import {
+  MAP_SEED,
+  OCEAN_FLOOR_Y,
+  ROAD_POLYLINES,
+  TerrainBiome,
+  WATER_LEVEL,
+  getProceduralGroundHeight,
+  sampleProceduralTerrain,
+} from './proceduralTerrain';
 
-export const WATER_LEVEL = -0.5;
+export { WATER_LEVEL, MAP_SEED };
 
-// World transform mapping `3D Battle Royale Map.glb` (normalized [-1..+1]) into a playable 2200m island
-export const MAP_GLB_SCALE_XZ = 1000;
-export const MAP_GLB_SCALE_Y = 260;
-export const MAP_GLB_BASE_LOCAL_Y = -0.255;
-export const MAP_GLB_Y_OFFSET = -MAP_GLB_BASE_LOCAL_Y * MAP_GLB_SCALE_Y;
-
+const TERRAIN_SEGMENTS = 224;
 const GRID_RES = 384;
-const BUCKET_RES = 64;
-const MINIMAP_RES = 256;
-const OCEAN_FLOOR_Y = -8.0;
+const MINIMAP_RES = 384;
 
 export interface LoadedGlbMapData {
   mapRoot: THREE.Group;
   minimapUrl: string;
 }
 
-let cachedGlbPromise: Promise<LoadedGlbMapData> | null = null;
+let cachedMapPromise: Promise<LoadedGlbMapData> | null = null;
 let heightGrid: Float32Array | null = null;
-let upTriVerts: Float32Array | null = null; // 9 floats per triangle: ax,ay,az, bx,by,bz, cx,cy,cz
-let triBuckets: number[][] | null = null;
 let cachedMinimapUrl: string | null = null;
 let mapBaked = false;
 
@@ -41,281 +39,435 @@ function clampGridIndex(i: number, res: number): number {
   return i < 0 ? 0 : i >= res ? res - 1 : i;
 }
 
-function extractTexturePixels(tex: THREE.Texture | null | undefined): {
-  data: Uint8ClampedArray;
-  width: number;
-  height: number;
-} | null {
-  if (!tex || !tex.image) return null;
-  try {
-    const img = tex.image as HTMLImageElement | HTMLCanvasElement | ImageBitmap;
-    const w = Math.min(512, (img as { width?: number }).width || 256);
-    const h = Math.min(512, (img as { height?: number }).height || 256);
-    if (w <= 0 || h <= 0) return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(img as CanvasImageSource, 0, 0, w, h);
-    const imgData = ctx.getImageData(0, 0, w, h);
-    return { data: imgData.data, width: w, height: h };
-  } catch {
-    return null;
+function createMicroDetailPBR(
+  kind: 'grass' | 'rock' | 'sand' | 'snow' | 'volcanic' | 'road',
+  maxAnisotropy: number
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+
+  const b = document.createElement('canvas');
+  b.width = size;
+  b.height = size;
+  const bCtx = b.getContext('2d')!;
+
+  let rngState = 1337 + kind.length * 91;
+  const rand = () => {
+    rngState = (rngState + 0x6d2b79f5) | 0;
+    let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  ctx.fillStyle = '#EFEFEF';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  if (kind === 'grass') {
+    for (let i = 0; i < 420; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 3 + rand() * 8;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(18,75,20,0.07)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = rand() > 0.5 ? '#969696' : '#6A6A6A';
+      bCtx.beginPath();
+      bCtx.arc(x, y, r * 0.7, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  } else if (kind === 'rock') {
+    for (let i = 0; i < 260; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = 5 + rand() * 14;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(30,41,59,0.09)';
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = rand() > 0.5 ? '#A2A2A2' : '#5E5E5E';
+      bCtx.beginPath();
+      bCtx.arc(x, y, rad, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  } else if (kind === 'sand') {
+    for (let y = 0; y < size; y += 12) {
+      ctx.strokeStyle = y % 24 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(180,130,60,0.07)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(84, y + 3, 172, y - 3, size, y);
+      ctx.stroke();
+
+      bCtx.strokeStyle = y % 24 === 0 ? '#969696' : '#6A6A6A';
+      bCtx.lineWidth = 2.5;
+      bCtx.beginPath();
+      bCtx.moveTo(0, y);
+      bCtx.bezierCurveTo(84, y + 3, 172, y - 3, size, y);
+      bCtx.stroke();
+    }
+  } else if (kind === 'snow') {
+    for (let i = 0; i < 240; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 3 + rand() * 7;
+      ctx.fillStyle = rand() > 0.35 ? 'rgba(255,255,255,0.16)' : 'rgba(186,230,253,0.12)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = rand() > 0.5 ? '#969696' : '#6C6C6C';
+      bCtx.beginPath();
+      bCtx.arc(x, y, r, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  } else if (kind === 'volcanic') {
+    for (let i = 0; i < 180; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 4 + rand() * 10;
+      ctx.fillStyle = rand() > 0.85 ? 'rgba(255,140,40,0.14)' : 'rgba(15,15,20,0.14)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = rand() > 0.5 ? '#A6A6A6' : '#4A4A4A';
+      bCtx.beginPath();
+      bCtx.arc(x, y, r, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  } else {
+    for (let i = 0; i < 320; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 2.5 + rand() * 5.5;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(105,72,38,0.09)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = rand() > 0.5 ? '#9C9C9C' : '#626262';
+      bCtx.beginPath();
+      bCtx.arc(x, y, r, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(140, 140);
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.anisotropy = maxAnisotropy;
+  map.generateMipmaps = true;
+
+  const bumpMap = new THREE.CanvasTexture(b);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(140, 140);
+  bumpMap.minFilter = THREE.LinearMipmapLinearFilter;
+  bumpMap.magFilter = THREE.LinearFilter;
+  bumpMap.anisotropy = maxAnisotropy;
+  bumpMap.generateMipmaps = true;
+
+  return { map, bumpMap };
+}
+
+function createTerrainMaterials(maxAnisotropy: number): THREE.MeshStandardMaterial[] {
+  const grassTex = createMicroDetailPBR('grass', maxAnisotropy);
+  const rockTex = createMicroDetailPBR('rock', maxAnisotropy);
+  const sandTex = createMicroDetailPBR('sand', maxAnisotropy);
+  const snowTex = createMicroDetailPBR('snow', maxAnisotropy);
+  const volcanicTex = createMicroDetailPBR('volcanic', maxAnisotropy);
+  const roadTex = createMicroDetailPBR('road', maxAnisotropy);
+
+  return [
+    // 0: Grass
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: grassTex.map,
+      bumpMap: grassTex.bumpMap,
+      bumpScale: 0.14,
+      roughness: 0.86,
+      metalness: 0.02,
+      envMapIntensity: 0.78,
+    }),
+    // 1: Rock & Cliff Slate
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: rockTex.map,
+      bumpMap: rockTex.bumpMap,
+      bumpScale: 0.16,
+      roughness: 0.9,
+      metalness: 0.04,
+      envMapIntensity: 0.72,
+    }),
+    // 2: Coastal Sand
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: sandTex.map,
+      bumpMap: sandTex.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: 0.85,
+    }),
+    // 3: Snow & Ice
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: snowTex.map,
+      bumpMap: snowTex.bumpMap,
+      bumpScale: 0.12,
+      roughness: 0.44,
+      metalness: 0.05,
+      envMapIntensity: 1.1,
+    }),
+    // 4: Volcanic Basalt & Obsidian
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: volcanicTex.map,
+      bumpMap: volcanicTex.bumpMap,
+      bumpScale: 0.24,
+      roughness: 0.74,
+      metalness: 0.16,
+      envMapIntensity: 0.9,
+    }),
+    // 5: Roads & Cobblestone Trails
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: roadTex.map,
+      bumpMap: roadTex.bumpMap,
+      bumpScale: 0.16,
+      roughness: 0.8,
+      metalness: 0.03,
+      envMapIntensity: 0.82,
+    }),
+  ];
+}
+
+function biomeToMaterialIndex(biome: TerrainBiome): number {
+  switch (biome) {
+    case 'rock':
+      return 1;
+    case 'sand':
+    case 'ocean':
+      return 2;
+    case 'snow':
+      return 3;
+    case 'volcanic':
+      return 4;
+    case 'road':
+      return 5;
+    case 'grass':
+    default:
+      return 0;
   }
 }
 
-function bakeMapGeometryAndMinimap(mapRoot: THREE.Group): string {
-  mapRoot.updateMatrixWorld(true);
-
+function ensureHeightGridBaked(): Float32Array {
+  if (heightGrid) return heightGrid;
   const grid = new Float32Array(GRID_RES * GRID_RES);
-  grid.fill(OCEAN_FLOOR_Y);
-
-  const minimapDepth = new Float32Array(MINIMAP_RES * MINIMAP_RES);
-  minimapDepth.fill(-9999);
-  const minimapImg = new Uint8ClampedArray(MINIMAP_RES * MINIMAP_RES * 4);
-  for (let i = 0; i < MINIMAP_RES * MINIMAP_RES; i++) {
-    minimapImg[i * 4] = 3;
-    minimapImg[i * 4 + 1] = 105;
-    minimapImg[i * 4 + 2] = 161;
-    minimapImg[i * 4 + 3] = 255;
-  }
-
-  const buckets: number[][] = Array.from({ length: BUCKET_RES * BUCKET_RES }, () => []);
-  const triList: number[] = [];
-
-  const vA = new THREE.Vector3();
-  const vB = new THREE.Vector3();
-  const vC = new THREE.Vector3();
-  const e1 = new THREE.Vector3();
-  const e2 = new THREE.Vector3();
-  const fNorm = new THREE.Vector3();
-
-  mapRoot.traverse((obj) => {
-    if (!(obj as THREE.Mesh).isMesh) return;
-    const mesh = obj as THREE.Mesh;
-    const geo = mesh.geometry;
-    if (!geo) return;
-    const pos = geo.attributes.position;
-    if (!pos) return;
-    const uvAttr = geo.attributes.uv;
-    const idxAttr = geo.index;
-
-    const firstMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const stdMat = firstMat as THREE.MeshStandardMaterial | undefined;
-    const texPixels = extractTexturePixels(stdMat?.map);
-    const flipY = stdMat?.map ? stdMat.map.flipY : true;
-
-    const triCount = idxAttr ? Math.floor(idxAttr.count / 3) : Math.floor(pos.count / 3);
-    const mw = mesh.matrixWorld;
-
-    for (let t = 0; t < triCount; t++) {
-      const i0 = idxAttr ? idxAttr.getX(t * 3) : t * 3;
-      const i1 = idxAttr ? idxAttr.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = idxAttr ? idxAttr.getX(t * 3 + 2) : t * 3 + 2;
-
-      vA.fromBufferAttribute(pos, i0).applyMatrix4(mw);
-      vB.fromBufferAttribute(pos, i1).applyMatrix4(mw);
-      vC.fromBufferAttribute(pos, i2).applyMatrix4(mw);
-
-      e1.subVectors(vB, vA);
-      e2.subVectors(vC, vA);
-      fNorm.crossVectors(e1, e2);
-      const len = fNorm.length();
-      if (len < 1e-6) continue;
-      const ny = fNorm.y / len;
-
-      // Skip underside skirt and inverted underside faces
-      if (ny <= 0.08) continue;
-
-      const triIndex = triList.length / 9;
-      triList.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z, vC.x, vC.y, vC.z);
-
-      const minX = Math.min(vA.x, vB.x, vC.x);
-      const maxX = Math.max(vA.x, vB.x, vC.x);
-      const minZ = Math.min(vA.z, vB.z, vC.z);
-      const maxZ = Math.max(vA.z, vB.z, vC.z);
-
-      // Register triangle in spatial buckets
-      const bx0 = clampGridIndex(Math.floor(worldToGridCoord(minX, BUCKET_RES)), BUCKET_RES);
-      const bx1 = clampGridIndex(Math.ceil(worldToGridCoord(maxX, BUCKET_RES)), BUCKET_RES);
-      const bz0 = clampGridIndex(Math.floor(worldToGridCoord(minZ, BUCKET_RES)), BUCKET_RES);
-      const bz1 = clampGridIndex(Math.ceil(worldToGridCoord(maxZ, BUCKET_RES)), BUCKET_RES);
-      for (let bz = bz0; bz <= bz1; bz++) {
-        for (let bx = bx0; bx <= bx1; bx++) {
-          buckets[bz * BUCKET_RES + bx].push(triIndex);
-        }
-      }
-
-      const denom = (vB.z - vC.z) * (vA.x - vC.x) + (vC.x - vB.x) * (vA.z - vC.z);
-      if (Math.abs(denom) < 1e-8) continue;
-
-      // Rasterize into heightGrid
-      const gx0 = clampGridIndex(Math.floor(worldToGridCoord(minX, GRID_RES)), GRID_RES);
-      const gx1 = clampGridIndex(Math.ceil(worldToGridCoord(maxX, GRID_RES)), GRID_RES);
-      const gz0 = clampGridIndex(Math.floor(worldToGridCoord(minZ, GRID_RES)), GRID_RES);
-      const gz1 = clampGridIndex(Math.ceil(worldToGridCoord(maxZ, GRID_RES)), GRID_RES);
-
-      for (let gz = gz0; gz <= gz1; gz++) {
-        const pz = gridCoordToWorld(gz, GRID_RES);
-        for (let gx = gx0; gx <= gx1; gx++) {
-          const px = gridCoordToWorld(gx, GRID_RES);
-          const w0 = ((vB.z - vC.z) * (px - vC.x) + (vC.x - vB.x) * (pz - vC.z)) / denom;
-          const w1 = ((vC.z - vA.z) * (px - vC.x) + (vA.x - vC.x) * (pz - vC.z)) / denom;
-          const w2 = 1 - w0 - w1;
-          if (w0 >= -0.015 && w1 >= -0.015 && w2 >= -0.015) {
-            const y = w0 * vA.y + w1 * vB.y + w2 * vC.y;
-            const cell = gz * GRID_RES + gx;
-            if (y > grid[cell]) grid[cell] = y;
-          }
-        }
-      }
-
-      // Rasterize into top-down minimap
-      const mx0 = clampGridIndex(Math.floor(worldToGridCoord(minX, MINIMAP_RES)), MINIMAP_RES);
-      const mx1 = clampGridIndex(Math.ceil(worldToGridCoord(maxX, MINIMAP_RES)), MINIMAP_RES);
-      const mz0 = clampGridIndex(Math.floor(worldToGridCoord(minZ, MINIMAP_RES)), MINIMAP_RES);
-      const mz1 = clampGridIndex(Math.ceil(worldToGridCoord(maxZ, MINIMAP_RES)), MINIMAP_RES);
-
-      const u0 = uvAttr ? uvAttr.getX(i0) : 0.5;
-      const v0 = uvAttr ? uvAttr.getY(i0) : 0.5;
-      const u1 = uvAttr ? uvAttr.getX(i1) : 0.5;
-      const v1 = uvAttr ? uvAttr.getY(i1) : 0.5;
-      const u2 = uvAttr ? uvAttr.getX(i2) : 0.5;
-      const v2 = uvAttr ? uvAttr.getY(i2) : 0.5;
-
-      const light = 0.72 + ny * 0.28;
-
-      for (let mz = mz0; mz <= mz1; mz++) {
-        const pz = gridCoordToWorld(mz, MINIMAP_RES);
-        for (let mx = mx0; mx <= mx1; mx++) {
-          const px = gridCoordToWorld(mx, MINIMAP_RES);
-          const w0 = ((vB.z - vC.z) * (px - vC.x) + (vC.x - vB.x) * (pz - vC.z)) / denom;
-          const w1 = ((vC.z - vA.z) * (px - vC.x) + (vA.x - vC.x) * (pz - vC.z)) / denom;
-          const w2 = 1 - w0 - w1;
-          if (w0 < -0.02 || w1 < -0.02 || w2 < -0.02) continue;
-
-          const y = w0 * vA.y + w1 * vB.y + w2 * vC.y;
-          const mCell = mz * MINIMAP_RES + mx;
-          if (y <= minimapDepth[mCell]) continue;
-          minimapDepth[mCell] = y;
-
-          const off = mCell * 4;
-          if (y < WATER_LEVEL - 0.1) {
-            minimapImg[off] = 2;
-            minimapImg[off + 1] = 132;
-            minimapImg[off + 2] = 199;
-            minimapImg[off + 3] = 255;
-            continue;
-          }
-
-          let r = 56;
-          let g = 168;
-          let b = 78;
-          if (texPixels && uvAttr) {
-            const uu = (((w0 * u0 + w1 * u1 + w2 * u2) % 1) + 1) % 1;
-            const vvRaw = (((w0 * v0 + w1 * v1 + w2 * v2) % 1) + 1) % 1;
-            const vv = flipY ? 1 - vvRaw : vvRaw;
-            const tx = Math.min(texPixels.width - 1, Math.max(0, Math.floor(uu * (texPixels.width - 1))));
-            const ty = Math.min(texPixels.height - 1, Math.max(0, Math.floor(vv * (texPixels.height - 1))));
-            const tIdx = (ty * texPixels.width + tx) * 4;
-            r = texPixels.data[tIdx];
-            g = texPixels.data[tIdx + 1];
-            b = texPixels.data[tIdx + 2];
-          } else if (y > 80) {
-            r = 226;
-            g = 232;
-            b = 240;
-          } else if (y > 36) {
-            r = 100;
-            g = 116;
-            b = 139;
-          }
-
-          const elevBoost = THREE.MathUtils.clamp(y / 145, 0, 0.22);
-          if (y < 1.1) {
-            // Subtle warm shoreline rim
-            r = Math.min(255, Math.round(r * 0.65 + 245 * 0.35));
-            g = Math.min(255, Math.round(g * 0.65 + 225 * 0.35));
-            b = Math.min(255, Math.round(b * 0.65 + 150 * 0.35));
-          } else {
-            r = Math.min(255, Math.round(r * (light + elevBoost)));
-            g = Math.min(255, Math.round(g * (light + elevBoost)));
-            b = Math.min(255, Math.round(b * (light + elevBoost)));
-          }
-
-          minimapImg[off] = r;
-          minimapImg[off + 1] = g;
-          minimapImg[off + 2] = b;
-          minimapImg[off + 3] = 255;
-        }
-      }
+  for (let gz = 0; gz < GRID_RES; gz++) {
+    const wz = gridCoordToWorld(gz, GRID_RES);
+    for (let gx = 0; gx < GRID_RES; gx++) {
+      const wx = gridCoordToWorld(gx, GRID_RES);
+      grid[gz * GRID_RES + gx] = getProceduralGroundHeight(wx, wz);
     }
-  });
-
+  }
   heightGrid = grid;
-  upTriVerts = new Float32Array(triList);
-  triBuckets = buckets;
-  mapBaked = true;
+  return grid;
+}
+
+function bakeProceduralMinimapUrl(): string {
+  if (cachedMinimapUrl) return cachedMinimapUrl;
+
+  const img = new Uint8ClampedArray(MINIMAP_RES * MINIMAP_RES * 4);
+  for (let mz = 0; mz < MINIMAP_RES; mz++) {
+    const wz = gridCoordToWorld(mz, MINIMAP_RES);
+    for (let mx = 0; mx < MINIMAP_RES; mx++) {
+      const wx = gridCoordToWorld(mx, MINIMAP_RES);
+      const s = sampleProceduralTerrain(wx, wz);
+      const off = (mz * MINIMAP_RES + mx) * 4;
+
+      if (s.height < WATER_LEVEL - 0.08) {
+        const shallow = THREE.MathUtils.clamp(1 - (WATER_LEVEL - s.height) / 4.2, 0, 1);
+        img[off] = Math.round(3 + shallow * 18);
+        img[off + 1] = Math.round(105 + shallow * 95);
+        img[off + 2] = Math.round(170 + shallow * 65);
+        img[off + 3] = 255;
+        continue;
+      }
+
+      const hL = getProceduralGroundHeight(wx - 6, wz);
+      const hU = getProceduralGroundHeight(wx, wz - 6);
+      const shade = THREE.MathUtils.clamp(0.92 + (s.height - hL) * 0.025 + (s.height - hU) * 0.02, 0.72, 1.2);
+
+      let r = s.r * 255 * shade;
+      let g = s.g * 255 * shade;
+      let b = s.b * 255 * shade;
+
+      if (Math.abs(wx) < 68 && Math.abs(wz + 20) < 68) {
+        if (Math.abs(wx) > 54 || Math.abs(wz + 20) > 54) {
+          r = 215;
+          g = 222;
+          b = 232;
+        }
+      }
+
+      if (Math.abs(wx) < 60 && Math.abs(wz + 485) < 60) {
+        if (Math.abs(wx) > 48 || Math.abs(wz + 485) > 48) {
+          r = 234;
+          g = 179;
+          b = 8;
+        }
+      }
+
+      if (Math.abs(wx - 540) <= 10 && wz >= -42 && wz <= 122) {
+        r = 226;
+        g = 232;
+        b = 240;
+      }
+
+      img[off] = Math.min(255, Math.max(0, Math.round(r)));
+      img[off + 1] = Math.min(255, Math.max(0, Math.round(g)));
+      img[off + 2] = Math.min(255, Math.max(0, Math.round(b)));
+      img[off + 3] = 255;
+    }
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = MINIMAP_RES;
   canvas.height = MINIMAP_RES;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
-  const imageData = new ImageData(minimapImg, MINIMAP_RES, MINIMAP_RES);
-  ctx.putImageData(imageData, 0, 0);
+  ctx.putImageData(new ImageData(img, MINIMAP_RES, MINIMAP_RES), 0, 0);
+
+  ctx.strokeStyle = 'rgba(235, 205, 145, 0.55)';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const line of ROAD_POLYLINES) {
+    ctx.beginPath();
+    line.forEach((pt, idx) => {
+      const px = worldToGridCoord(pt.x, MINIMAP_RES);
+      const pz = worldToGridCoord(pt.z, MINIMAP_RES);
+      if (idx === 0) ctx.moveTo(px, pz);
+      else ctx.lineTo(px, pz);
+    });
+    ctx.stroke();
+  }
+
   const url = canvas.toDataURL('image/png');
   cachedMinimapUrl = url;
   return url;
 }
 
-function prepareMapRootFromGltf(gltf: GLTF): THREE.Group {
+function buildProceduralIslandRoot(maxAnisotropy: number): THREE.Group {
   const root = new THREE.Group();
-  root.name = 'BattleRoyaleGlbMapRoot';
+  root.name = 'ProceduralBritishIslandRoot';
 
-  const model = gltf.scene.clone(true);
-  model.scale.set(MAP_GLB_SCALE_XZ, MAP_GLB_SCALE_Y, MAP_GLB_SCALE_XZ);
-  model.position.set(0, MAP_GLB_Y_OFFSET, 0);
+  const geo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
+  geo.rotateX(-Math.PI / 2);
 
-  model.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      const mesh = obj as THREE.Mesh;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      mats.forEach((m) => {
-        if (m && 'envMapIntensity' in m) {
-          const std = m as THREE.MeshStandardMaterial;
-          std.envMapIntensity = 1.35;
-          if (std.metalness > 0.45) std.metalness = 0.35;
-          if (std.roughness < 0.45) std.roughness = 0.65;
-        }
-      });
+  const posAttr = geo.attributes.position as THREE.BufferAttribute;
+  const vertCount = posAttr.count;
+  const colors = new Float32Array(vertCount * 3);
+  const vertBiomes = new Uint8Array(vertCount);
+  const tmpCol = new THREE.Color();
+
+  for (let i = 0; i < vertCount; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    const s = sampleProceduralTerrain(vx, vz);
+    posAttr.setY(i, s.height);
+    tmpCol.setRGB(s.r, s.g, s.b, THREE.SRGBColorSpace);
+    colors[i * 3] = tmpCol.r;
+    colors[i * 3 + 1] = tmpCol.g;
+    colors[i * 3 + 2] = tmpCol.b;
+    vertBiomes[i] = biomeToMaterialIndex(s.biome);
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const srcIndex = geo.index;
+  if (srcIndex) {
+    const buckets: number[][] = [[], [], [], [], [], []];
+    const triCount = Math.floor(srcIndex.count / 3);
+    for (let t = 0; t < triCount; t++) {
+      const i0 = srcIndex.getX(t * 3);
+      const i1 = srcIndex.getX(t * 3 + 1);
+      const i2 = srcIndex.getX(t * 3 + 2);
+      const b0 = vertBiomes[i0];
+      const b1 = vertBiomes[i1];
+      const b2 = vertBiomes[i2];
+      let matIdx = b0;
+      if (b1 === b2) matIdx = b1;
+      else if (b0 === b2) matIdx = b0;
+      else if (b0 === 5 || b1 === 5 || b2 === 5) matIdx = 5;
+      else if (b0 === 4 || b1 === 4 || b2 === 4) matIdx = 4;
+      buckets[matIdx].push(i0, i1, i2);
     }
-  });
 
-  root.add(model);
+    const sortedIndices = new Uint32Array(triCount * 3);
+    geo.clearGroups();
+    let offset = 0;
+    for (let m = 0; m < buckets.length; m++) {
+      const list = buckets[m];
+      if (list.length === 0) continue;
+      for (let k = 0; k < list.length; k++) {
+        sortedIndices[offset + k] = list[k];
+      }
+      geo.addGroup(offset, list.length, m);
+      offset += list.length;
+    }
+    geo.setIndex(new THREE.BufferAttribute(sortedIndices, 1));
+  }
+
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+
+  const materials = createTerrainMaterials(maxAnisotropy);
+  const terrainMesh = new THREE.Mesh(geo, materials);
+  terrainMesh.receiveShadow = true;
+  terrainMesh.castShadow = false;
+  root.add(terrainMesh);
+
+  const seabed = new THREE.Mesh(
+    new THREE.RingGeometry(MAP_HALF * 0.98, 2800, 48),
+    new THREE.MeshBasicMaterial({ color: '#034B7A' })
+  );
+  seabed.rotation.x = -Math.PI / 2;
+  seabed.position.y = OCEAN_FLOOR_Y - 0.5;
+  root.add(seabed);
+
   return root;
 }
 
-export function loadBattleRoyaleGlbMap(): Promise<LoadedGlbMapData> {
-  if (cachedGlbPromise) return cachedGlbPromise;
+export function loadBattleRoyaleGlbMap(maxAnisotropy = 16): Promise<LoadedGlbMapData> {
+  if (cachedMapPromise) {
+    return cachedMapPromise;
+  }
 
-  cachedGlbPromise = loadGlbAsset(MAP_GLB_URL)
-    .catch(() => loadGlbAsset(MAP_GLB_FALLBACK_URL))
-    .then((gltf) => {
-      const mapRoot = prepareMapRootFromGltf(gltf);
-      const minimapUrl = bakeMapGeometryAndMinimap(mapRoot);
-      return { mapRoot, minimapUrl };
-    })
-    .catch((err) => {
-      cachedGlbPromise = null;
-      throw err;
-    });
+  cachedMapPromise = Promise.resolve().then(() => {
+    ensureHeightGridBaked();
+    const minimapUrl = bakeProceduralMinimapUrl();
+    const mapRoot = buildProceduralIslandRoot(maxAnisotropy);
+    mapBaked = true;
+    return { mapRoot, minimapUrl };
+  });
 
-  return cachedGlbPromise;
+  return cachedMapPromise;
 }
 
 export function isGlbMapReady(): boolean {
@@ -323,13 +475,18 @@ export function isGlbMapReady(): boolean {
 }
 
 export function getGlbMinimapImageUrl(): string | null {
+  if (!cachedMinimapUrl) {
+    return bakeProceduralMinimapUrl();
+  }
   return cachedMinimapUrl;
 }
 
 export function groundHeightAt(x: number, z: number): number {
-  if (!heightGrid) return WATER_LEVEL - 4.5;
   if (x < -MAP_HALF || x > MAP_HALF || z < -MAP_HALF || z > MAP_HALF) {
     return OCEAN_FLOOR_Y;
+  }
+  if (!heightGrid) {
+    return getProceduralGroundHeight(x, z);
   }
   const fx = worldToGridCoord(x, GRID_RES);
   const fz = worldToGridCoord(z, GRID_RES);
@@ -350,52 +507,8 @@ export function groundHeightAt(x: number, z: number): number {
   return hx0 + (hx1 - hx0) * tz;
 }
 
-export function getExactGlbSurfaceY(x: number, z: number, refY: number): number {
-  const gridY = groundHeightAt(x, z);
-  if (!upTriVerts || !triBuckets) return gridY;
-  if (x < -MAP_HALF || x > MAP_HALF || z < -MAP_HALF || z > MAP_HALF) {
-    return OCEAN_FLOOR_Y;
-  }
-
-  const bx = clampGridIndex(Math.floor(worldToGridCoord(x, BUCKET_RES)), BUCKET_RES);
-  const bz = clampGridIndex(Math.floor(worldToGridCoord(z, BUCKET_RES)), BUCKET_RES);
-  const list = triBuckets[bz * BUCKET_RES + bx];
-  if (!list || list.length === 0) return gridY;
-
-  let bestBelow = -Infinity;
-  let bestAny = -Infinity;
-  const maxStepHeight = refY + 2.1;
-
-  for (let k = 0; k < list.length; k++) {
-    const base = list[k] * 9;
-    const ax = upTriVerts[base];
-    const ay = upTriVerts[base + 1];
-    const az = upTriVerts[base + 2];
-    const bxV = upTriVerts[base + 3];
-    const by = upTriVerts[base + 4];
-    const bzV = upTriVerts[base + 5];
-    const cx = upTriVerts[base + 6];
-    const cy = upTriVerts[base + 7];
-    const cz = upTriVerts[base + 8];
-
-    const denom = (bzV - cz) * (ax - cx) + (cx - bxV) * (az - cz);
-    if (Math.abs(denom) < 1e-8) continue;
-
-    const w0 = ((bzV - cz) * (x - cx) + (cx - bxV) * (z - cz)) / denom;
-    const w1 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / denom;
-    const w2 = 1 - w0 - w1;
-    if (w0 < -0.002 || w1 < -0.002 || w2 < -0.002) continue;
-
-    const hitY = w0 * ay + w1 * by + w2 * cy;
-    if (hitY > bestAny) bestAny = hitY;
-    if (hitY <= maxStepHeight && hitY > bestBelow) {
-      bestBelow = hitY;
-    }
-  }
-
-  if (bestBelow > -Infinity) return bestBelow;
-  if (bestAny > -Infinity) return bestAny;
-  return gridY;
+export function getExactGlbSurfaceY(x: number, z: number, _refY: number): number {
+  return groundHeightAt(x, z);
 }
 
 export function terrainSlopeAt(x: number, z: number): {
@@ -446,7 +559,6 @@ export function findNearestDryLand(
       }
     }
   }
-  // Fallback toward island center
   for (let radius = 0; radius <= 350; radius += 25) {
     for (let i = 0; i < 12; i++) {
       const ang = (i / 12) * Math.PI * 2;
@@ -471,9 +583,9 @@ export function getCurrentPOIName(x: number, z: number): string {
   }
   const y = groundHeightAt(x, z);
   if (y < WATER_LEVEL) return 'Oceano da Ilha';
-  if (y > 42) return 'Cordilheira Central';
-  if (y < 2.2) return 'Litoral da Ilha';
-  return 'Ilha Royale 3D';
+  if (y > 42) return 'Cordilheira Real';
+  if (y < 2.4) return 'Praias da Ilha';
+  return 'Ilha Britânica';
 }
 
 export function getCurrentPOIId(x: number, z: number): string | null {
@@ -486,7 +598,7 @@ export function getCurrentPOIId(x: number, z: number): string | null {
 }
 
 export function buildOceanWaterMesh(): THREE.Mesh {
-  const waterGeo = new THREE.PlaneGeometry(5400, 5400, 64, 64);
+  const waterGeo = new THREE.PlaneGeometry(5600, 5600, 64, 64);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMesh = new THREE.Mesh(waterGeo, createAnimatedWaterMaterial());
   waterMesh.position.y = WATER_LEVEL;

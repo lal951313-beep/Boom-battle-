@@ -41,6 +41,8 @@ export interface CharacterRig {
   setHandGrip: (leftGrip: number, rightGrip: number) => void;
   setExpression: (expr: FacialExpression) => void;
   setWeaponWrap: (wrapId: string) => void;
+  setEquippedWeapon?: (specId: string, colorHex?: string) => void;
+  setAllyRingColor?: (colorHex: string) => void;
   blink: (amt: number) => void;
   update?: (dt: number, state?: GlbAnimState) => void;
   dispose?: () => void;
@@ -1463,7 +1465,79 @@ export function createLootModel(specId: string, colorHex = '#00D4FF'): THREE.Gro
     return g;
   }
 
-  // Rifles / AR-67 / SMG / Sniper 3D Weapon Model
+  if (specId.startsWith('launcher')) {
+    const tube = createStylizedMesh(new THREE.CylinderGeometry(0.11, 0.125, 1.05, 14), '#334155', {
+      metalness: 0.65,
+      roughness: 0.32,
+      bumpMap: metal.bumpMap,
+      outline: true,
+    });
+    tube.rotation.x = Math.PI / 2;
+    tube.position.set(0, 0.32, 0.05);
+    const bell = createStylizedMesh(new THREE.CylinderGeometry(0.155, 0.11, 0.22, 14), colorHex, {
+      metalness: 0.72,
+      roughness: 0.24,
+      emissive: colorHex,
+      emissiveIntensity: 0.35,
+      outline: true,
+    });
+    bell.rotation.x = Math.PI / 2;
+    bell.position.set(0, 0.32, -0.52);
+    const collar = createStylizedMesh(new THREE.TorusGeometry(0.125, 0.025, 8, 16), colorHex, {
+      emissive: colorHex,
+      emissiveIntensity: 0.75,
+    });
+    collar.position.set(0, 0.32, 0.45);
+    const warhead = createStylizedMesh(new THREE.ConeGeometry(0.088, 0.26, 10), '#F97316', {
+      emissive: '#EA580C',
+      emissiveIntensity: 0.55,
+      outline: true,
+    });
+    warhead.rotation.x = Math.PI / 2;
+    warhead.position.set(0, 0.32, 0.64);
+    const grip = createStylizedMesh(new THREE.BoxGeometry(0.08, 0.18, 0.11), '#0F172A', {
+      roughness: 0.5,
+    });
+    grip.position.set(0, 0.16, 0.08);
+    g.add(tube, bell, collar, warhead, grip);
+    return g;
+  }
+
+  if (specId.startsWith('smg')) {
+    const body = createStylizedMesh(new THREE.BoxGeometry(0.095, 0.145, 0.44), '#0F172A', {
+      metalness: 0.75,
+      roughness: 0.24,
+      bumpMap: metal.bumpMap,
+      outline: true,
+    });
+    body.position.set(0, 0.28, 0.02);
+    const shroud = createStylizedMesh(new THREE.CylinderGeometry(0.032, 0.036, 0.26, 10), '#94A3B8', {
+      metalness: 0.88,
+      roughness: 0.18,
+    });
+    shroud.rotation.x = Math.PI / 2;
+    shroud.position.set(0, 0.30, 0.31);
+    const foregrip = createStylizedMesh(new THREE.BoxGeometry(0.06, 0.13, 0.07), colorHex, {
+      emissive: colorHex,
+      emissiveIntensity: 0.4,
+    });
+    foregrip.position.set(0, 0.16, 0.18);
+    const extMag = createStylizedMesh(new THREE.BoxGeometry(0.055, 0.24, 0.08), colorHex, {
+      emissive: colorHex,
+      emissiveIntensity: 0.5,
+    });
+    extMag.rotation.x = 0.22;
+    extMag.position.set(0, 0.10, -0.02);
+    const sight = createStylizedMesh(new THREE.BoxGeometry(0.05, 0.05, 0.09), colorHex, {
+      emissive: colorHex,
+      emissiveIntensity: 0.75,
+    });
+    sight.position.set(0, 0.38, 0.02);
+    g.add(body, shroud, foregrip, extMag, sight);
+    return g;
+  }
+
+  // Rifles / AR-67 / Sniper 3D Weapon Model
   const isAR67 = specId === 'ar_67';
   const isSniper = specId.startsWith('sniper');
   const receiver = createStylizedMesh(new THREE.BoxGeometry(0.11, 0.16, isSniper ? 0.86 : 0.64), isAR67 ? '#0F172A' : '#1E293B', {
@@ -1489,7 +1563,7 @@ export function createLootModel(specId: string, colorHex = '#00D4FF'): THREE.Gro
   mag.rotation.x = 0.25;
   mag.position.set(0, 0.12, 0.06);
 
-  const scope = createStylizedMesh(new THREE.CylinderGeometry(0.035, 0.035, isSniper ? 0.34 : 0.20, 10), colorHex, {
+  const scope = createStylizedMesh(new THREE.CylinderGeometry(0.035, 0.035, isSniper ? 0.38 : 0.20, 10), colorHex, {
     emissive: colorHex,
     emissiveIntensity: 0.6,
   });
@@ -1500,6 +1574,17 @@ export function createLootModel(specId: string, colorHex = '#00D4FF'): THREE.Gro
     roughness: 0.45,
   });
   stock.position.set(0, 0.26, isSniper ? -0.46 : -0.36);
+
+  if (isSniper) {
+    for (const bx of [-0.07, 0.07]) {
+      const bipod = createStylizedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6), '#64748B', {
+        metalness: 0.8,
+      });
+      bipod.position.set(bx, 0.16, 0.36);
+      bipod.rotation.z = bx > 0 ? -0.28 : 0.28;
+      g.add(bipod);
+    }
+  }
 
   if (isAR67) {
     const c67 = document.createElement('canvas');
@@ -3012,6 +3097,47 @@ export function createCartoonCharacter(
     leftArmBuilt.forearmPivot.add(micHandle, micHead);
   }
 
+  const dynamicWeaponHolder = new THREE.Group();
+  dynamicWeaponHolder.position.set(0, -0.26, -0.04);
+  dynamicWeaponHolder.scale.setScalar(0.84);
+  dynamicWeaponHolder.visible = false;
+  weaponGroup.add(dynamicWeaponHolder);
+  let lastEquippedSpec = '';
+
+  const setEquippedWeapon = (specId: string, colorHex = '#38BDF8') => {
+    const key = `${specId}|${colorHex}`;
+    if (key === lastEquippedSpec) return;
+    lastEquippedSpec = key;
+    while (dynamicWeaponHolder.children.length > 0) {
+      const ch = dynamicWeaponHolder.children[0];
+      dynamicWeaponHolder.remove(ch);
+    }
+    const useCustomMesh =
+      specId &&
+      (specId.startsWith('pistol') ||
+        specId.startsWith('shotgun') ||
+        specId.startsWith('smg') ||
+        specId.startsWith('sniper') ||
+        specId.startsWith('launcher') ||
+        specId === 'ar_67');
+    receiver.visible = !useCustomMesh;
+    barrel.visible = !useCustomMesh;
+    mag.visible = !useCustomMesh;
+    scope.visible = !useCustomMesh;
+    dynamicWeaponHolder.visible = Boolean(useCustomMesh);
+    if (useCustomMesh) {
+      const model = createLootModel(specId, colorHex);
+      dynamicWeaponHolder.add(model);
+    }
+  };
+
+  const setAllyRingColor = (colorHex: string) => {
+    if (!allyRing) return;
+    const m = allyRing.material as THREE.MeshStandardMaterial;
+    m.color.set(colorHex);
+    if (m.emissive) m.emissive.set(colorHex);
+  };
+
   const rig: CharacterRig = {
     root,
     bodyGroup,
@@ -3037,6 +3163,8 @@ export function createCartoonCharacter(
     },
     setExpression,
     setWeaponWrap,
+    setEquippedWeapon,
+    setAllyRingColor,
     blink: (amt: number) => {
       const clamped = Math.max(0, Math.min(1, amt));
       const rotX = -0.92 + clamped * 0.98;

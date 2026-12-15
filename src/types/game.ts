@@ -1,4 +1,4 @@
-export type GameMode = 'solo' | 'duo' | 'trio' | 'squad';
+export type GameMode = 'solo' | 'duo' | 'trio' | 'squad' | 'team_rumble';
 
 export type BuildRule = 'build' | 'no_build';
 
@@ -10,7 +10,29 @@ export type MaterialType = 'wood' | 'stone' | 'metal';
 
 export type BuildPieceType = 'wall' | 'floor' | 'ramp' | 'roof';
 
-export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
+
+export type FpsLimitOption = 30 | 60 | 90 | 120 | 144 | 165 | 200;
+
+export type LodDistanceOption = 'short' | 'medium' | 'far';
+
+export type MobileHudControlKey =
+  | 'joystick'
+  | 'fire'
+  | 'ads'
+  | 'jump'
+  | 'sprint'
+  | 'crouch'
+  | 'reload'
+  | 'build'
+  | 'interact';
+
+export interface MobileHudControlPlacement {
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+  opacity: number;
+}
 
 export interface GameSettings {
   adsSensitivity: number;
@@ -20,6 +42,17 @@ export interface GameSettings {
   musicVolume: number;
   sfxVolume: number;
   voiceVolume: number;
+  fpsLimit?: FpsLimitOption;
+  resolutionScale?: number;
+  enable4K?: boolean;
+  fov?: number;
+  cameraDistance?: number;
+  shadowsEnabled?: boolean;
+  lodDistance?: LodDistanceOption;
+  particlesEnabled?: boolean;
+  showFpsCounter?: boolean;
+  teamRumbleScoreLimit?: 50 | 75 | 100;
+  mobileHudLayout?: Partial<Record<MobileHudControlKey, MobileHudControlPlacement>>;
 }
 
 export type WeaponCategory =
@@ -182,6 +215,9 @@ export interface PartyMember {
   ready: boolean;
   speaking: boolean;
   muted: boolean;
+  isLeader?: boolean;
+  level?: number;
+  isBot?: boolean;
 }
 
 export interface QuickChatMessage {
@@ -368,6 +404,20 @@ export interface MatchHudState {
   timeOfDay: TimeOfDay;
   isSwimming?: boolean;
   isSliding?: boolean;
+  isCrouching?: boolean;
+  moveSpeedRatio?: number;
+  liveFps?: number;
+  fpsCap?: number;
+  renderScaleLabel?: string;
+  connectedPlayersCount?: number;
+  teamRumble?: {
+    blueScore: number;
+    redScore: number;
+    scoreLimit: number;
+    timeRemaining: number;
+    playerTeam: 'blue' | 'red';
+    respawningIn: number;
+  } | null;
   mapReady?: boolean;
   mapMinimapUrl?: string | null;
 }
@@ -384,6 +434,13 @@ export interface MatchSummary {
   bcoinsEarned: number;
   completedQuests: string[];
   mode: GameMode;
+  teamRumbleResult?: {
+    playerTeam: 'blue' | 'red';
+    blueScore: number;
+    redScore: number;
+    scoreLimit?: number;
+    winnerTeam: 'blue' | 'red' | 'draw';
+  } | null;
 }
 
 export interface PlayerAccountInfo {

@@ -38,3 +38,14 @@ test('clampPixelRatio caps any high-DPI value to at most 2', () => {
   assert.equal(clampPixelRatio(1), 1);
   assert.equal(clampPixelRatio(undefined), 1);
 });
+
+test('squad framing pulls camera further back for 2, 3, and 4 party members', () => {
+  const solo = getLobbyCameraFraming(844 / 390, false, 1);
+  const duo = getLobbyCameraFraming(844 / 390, false, 2);
+  const trio = getLobbyCameraFraming(844 / 390, false, 3);
+  const squad = getLobbyCameraFraming(844 / 390, false, 4);
+  assert.ok(duo.position[2] > solo.position[2]);
+  assert.ok(trio.position[2] > duo.position[2]);
+  assert.ok(squad.position[2] > trio.position[2]);
+  assert.ok(squad.position[1] > solo.position[1]);
+});

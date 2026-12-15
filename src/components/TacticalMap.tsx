@@ -136,10 +136,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       {hud.phase === 'bus' && (
         <>
           <line
-            x1={worldToPct(-980)}
-            y1={worldToPct(-760)}
-            x2={worldToPct(980)}
-            y2={worldToPct(760)}
+            x1={worldToPct(-840)}
+            y1={worldToPct(-660)}
+            x2={worldToPct(840)}
+            y2={worldToPct(660)}
             stroke="#FFE600"
             strokeWidth="0.85"
             strokeDasharray="2 1.5"
@@ -347,6 +347,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#FACC15] inline-block" /> Chefões
             </span>
+            {hud.teamRumble && (
+              <span className="px-2 py-0.5 rounded-full bg-[#FF2E88] text-white font-black text-[10px]">
+                EQUIPE TUMULTO {hud.teamRumble.blueScore}×{hud.teamRumble.redScore}
+              </span>
+            )}
           </div>
 
           {/* Zoom + / - Controls */}

@@ -1,4 +1,5 @@
-import { MaterialType, WeaponCategory } from '../types/game';
+import { MaterialType, Rarity, WeaponCategory } from '../types/game';
+import { getWeaponAudioSignature } from '../game/rules';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -77,12 +78,13 @@ class SoundEngine {
     osc.stop(now + 0.07);
   }
 
-  public playShoot(category: WeaponCategory) {
+  public playShoot(category: WeaponCategory, rarity: Rarity = 'common') {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const sig = getWeaponAudioSignature(category, rarity);
 
-    const bufferSize = ctx.sampleRate * (category === 'shotgun' || category === 'launcher' ? 0.22 : 0.11);
+    const bufferSize = Math.max(256, Math.floor(ctx.sampleRate * sig.noiseDuration));
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -93,32 +95,78 @@ class SoundEngine {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(
-      category === 'sniper' ? 3200 : category === 'shotgun' ? 1400 : category === 'launcher' ? 650 : 2200,
-      now
-    );
+    filter.frequency.setValueAtTime(sig.filterFreq, now);
 
     const gain = ctx.createGain();
-    const vol = category === 'smg' ? 0.14 : category === 'shotgun' ? 0.26 : category === 'sniper' ? 0.28 : 0.18;
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (category === 'sniper' ? 0.22 : 0.12));
+    gain.gain.setValueAtTime(sig.volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.1, sig.noiseDuration));
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOut(ctx));
     noise.start(now);
 
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = category === 'launcher' ? 'sawtooth' : 'sine';
-    osc.frequency.setValueAtTime(category === 'shotgun' ? 140 : category === 'sniper' ? 210 : 180, now);
+    osc.frequency.setValueAtTime(sig.basePitch, now);
     osc.frequency.exponentialRampToValueAtTime(42, now + 0.09);
     oscGain.gain.setValueAtTime(0.18, now);
     oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
     osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
+    oscGain.connect(this.getOut(ctx));
     osc.start(now);
     osc.stop(now + 0.11);
+  }
+
+  public playReloadClick(stage: 'start' | 'finish' = 'start') {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    if (stage === 'start') {
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.05);
+    } else {
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(860, now + 0.06);
+    }
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain);
+    gain.connect(this.getOut(ctx));
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  public playFootstep(surface: 'grass' | 'stone' | 'snow' | 'water' | 'sand' = 'grass', sprinting = false) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = surface === 'water' ? 0.14 : 0.06;
+    const bufferSize = Math.max(128, Math.floor(ctx.sampleRate * dur));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.4));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = surface === 'stone' ? 'bandpass' : 'lowpass';
+    filter.frequency.setValueAtTime(
+      surface === 'snow' ? 1400 : surface === 'stone' ? 980 : surface === 'water' ? 680 : 520,
+      now
+    );
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(sprinting ? 0.075 : 0.048, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOut(ctx));
+    src.start(now);
   }
 
   public playHitmarker(crit: boolean) {

@@ -12,6 +12,17 @@ export const DEFAULT_SETTINGS: GameSettings = {
   musicVolume: 0.7,
   sfxVolume: 0.85,
   voiceVolume: 0.85,
+  fpsLimit: 60,
+  resolutionScale: 1.0,
+  enable4K: false,
+  fov: 75,
+  cameraDistance: 5.4,
+  shadowsEnabled: true,
+  lodDistance: 'far',
+  particlesEnabled: true,
+  showFpsCounter: true,
+  teamRumbleScoreLimit: 50,
+  mobileHudLayout: {},
 };
 
 export function createInitialSave(): PlayerSaveData {

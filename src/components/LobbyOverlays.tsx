@@ -50,15 +50,20 @@ import {
 import { getAccountStatusSummary } from '../state/accountLogic';
 import { QUICK_CHAT_PRESETS } from '../state/roomSync';
 import { getLevelFromXp } from '../state/storage';
+import { evaluatePartyForMode } from '../game/rules';
 import {
   BattlePassReward,
   BuildRule,
   CosmeticItem,
   CosmeticType,
+  FpsLimitOption,
   GameMode,
   GameSettings,
   GraphicsQuality,
   LobbyTab,
+  LodDistanceOption,
+  MobileHudControlKey,
+  MobileHudControlPlacement,
   PartyMember,
   PlayerSaveData,
   QuickChatMessage,
@@ -71,6 +76,28 @@ const MODE_LABELS: Record<GameMode, string> = {
   duo: 'DUPLA',
   trio: 'TRIO',
   squad: 'ESQUADRÃO',
+  team_rumble: 'EQUIPE TUMULTO',
+};
+
+const FPS_OPTIONS: FpsLimitOption[] = [30, 60, 90, 120, 144, 165, 200];
+
+const MOBILE_HUD_LABELS: Record<MobileHudControlKey, string> = {
+  joystick: 'Joystick',
+  fire: 'Atirar',
+  ads: 'Mirar (ADS)',
+  jump: 'Pular',
+  sprint: 'Correr',
+  crouch: 'Agachar',
+  reload: 'Recarregar',
+  build: 'Construir',
+  interact: 'Interagir',
+};
+
+const DEFAULT_MOBILE_PLACEMENT: MobileHudControlPlacement = {
+  offsetX: 0,
+  offsetY: 0,
+  scale: 1,
+  opacity: 0.96,
 };
 
 interface LobbyOverlaysProps {
@@ -83,6 +110,11 @@ interface LobbyOverlaysProps {
   activeRoom: RoomState | null;
   quickChats: QuickChatMessage[];
   passCelebration: boolean;
+  selfReady?: boolean;
+  wsConnected?: boolean;
+  wsOnlineCount?: number;
+  onToggleReady?: () => void;
+  onTrimPartyToMode?: (mode: GameMode) => void;
   onSelectMode: (mode: GameMode) => void;
   onSelectBuildRule: (rule: BuildRule) => void;
   onStartMatch: () => void;
@@ -93,6 +125,7 @@ interface LobbyOverlaysProps {
   onBuyPassBundle50: () => void;
   onClaimPassReward: (tier: number, track: 'free' | 'premium') => void;
   onPreviewBattlePassItem: (reward: BattlePassReward, track: 'free' | 'premium') => void;
+  onPreviewLockerItem?: (item: CosmeticItem) => void;
   onAddFriend: (name: string) => void;
   onInviteFriend: (friendId: string) => void;
   onRemoveFromParty: (memberId: string) => void;
@@ -213,8 +246,15 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   onSaveAccount,
   onGoogleSyncAccount,
   onSignOutAccount,
+  selfReady = true,
+  wsConnected = false,
+  wsOnlineCount = 1,
+  onToggleReady,
+  onTrimPartyToMode,
+  onPreviewLockerItem,
 }) => {
   const [lockerFilter, setLockerFilter] = useState<CosmeticType | 'pass_exclusive'>('skin');
+  const [selectedHudControl, setSelectedHudControl] = useState<MobileHudControlKey>('fire');
   const [friendInput, setFriendInput] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -236,6 +276,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
   const { level, currentXp, nextLevelXp } = getLevelFromXp(saveData.xp);
   const accountStatus = getAccountStatusSummary(saveData);
+  const partyFit = evaluatePartyForMode(mode, party);
 
   useEffect(() => {
     setNameDraft(saveData.playerName);
@@ -302,15 +343,45 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
     }
   }, [activeTab, passPage, selectedTier, selectedTrack, onPreviewBattlePassItem]);
 
+  useEffect(() => {
+    if (activeTab !== 'locker' || !onPreviewLockerItem) return;
+    const activeId =
+      lockerFilter === 'backbling'
+        ? saveData.equippedBackBling
+        : lockerFilter === 'pickaxe'
+          ? saveData.equippedPickaxe
+          : lockerFilter === 'glider'
+            ? saveData.equippedGlider
+            : lockerFilter === 'wrap'
+              ? saveData.equippedWrap
+              : lockerFilter === 'emote'
+                ? saveData.equippedEmote
+                : lockerFilter === 'spray'
+                  ? saveData.equippedSpray
+                  : saveData.equippedSkin;
+    onPreviewLockerItem(getCosmetic(activeId));
+  }, [
+    activeTab,
+    lockerFilter,
+    saveData.equippedSkin,
+    saveData.equippedBackBling,
+    saveData.equippedPickaxe,
+    saveData.equippedGlider,
+    saveData.equippedWrap,
+    saveData.equippedEmote,
+    saveData.equippedSpray,
+    onPreviewLockerItem,
+  ]);
+
   if (activeTab === 'play') {
     return (
-      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between pt-16 pb-2.5 px-2.5 sm:pt-20 sm:pb-6 sm:px-6">
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between pt-12 pb-2 px-2.5 [@media(min-height:540px)]:pt-20 [@media(min-height:540px)]:pb-6 [@media(min-height:540px)]:px-6">
         {/* Top Row: Fortnite Pass Card & Squad Box */}
         <div className="flex items-start justify-between gap-2 sm:gap-4">
-          <div className="pointer-events-auto w-50 sm:w-76 fn-card rounded-2xl p-2.5 sm:p-4">
+          <div className="pointer-events-auto w-52 [@media(min-height:540px)]:w-76 fn-card rounded-2xl p-2 [@media(min-height:540px)]:p-4">
             <div>
               {/* Inline Player Name Editor */}
-              <div className="flex items-center justify-between gap-1.5 mb-2 pb-1.5 border-b border-white/15">
+              <div className="flex items-center justify-between gap-1.5 mb-1.5 [@media(min-height:540px)]:mb-2 pb-1 [@media(min-height:540px)]:pb-1.5 border-b border-white/15">
                 {editingName ? (
                   <form
                     onSubmit={(e) => {
@@ -341,9 +412,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 ) : (
                   <>
                     <div className="min-w-0 flex items-center gap-1.5">
-                      <span className="text-[11px] font-hud font-black text-[#38BDF8] fn-text-outline">JOGADOR:</span>
+                      <span className="text-[10px] [@media(min-height:540px)]:text-[11px] font-hud font-black text-[#38BDF8] fn-text-outline">JOGADOR:</span>
                       <span
-                        className={`font-hud text-xs sm:text-sm font-black truncate fn-text-outline ${
+                        className={`font-hud text-xs [@media(min-height:540px)]:text-sm font-black truncate fn-text-outline ${
                           saveData.isDev ? '!text-[#FFE600]' : 'text-white'
                         }`}
                       >
@@ -356,32 +427,32 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                           setNameDraft(saveData.playerName);
                           setEditingName(true);
                         }}
-                        className="fn-btn px-2.5 py-1 rounded-xl bg-gradient-to-b from-[#1A3360] to-[#0D1E3D] hover:from-[#FFE600] hover:to-[#FF9500] text-white border border-white/25 cursor-pointer shrink-0 flex items-center gap-1 font-hud text-[11px] font-black fn-text-outline shadow-md"
+                        className="fn-btn px-2 [@media(min-height:540px)]:px-2.5 py-0.5 [@media(min-height:540px)]:py-1 rounded-xl bg-gradient-to-b from-[#1A3360] to-[#0D1E3D] hover:from-[#FFE600] hover:to-[#FF9500] text-white border border-white/25 cursor-pointer shrink-0 flex items-center gap-1 font-hud text-[10px] [@media(min-height:540px)]:text-[11px] font-black fn-text-outline shadow-md"
                         title="Editar nome"
                       >
                         <Pencil className="w-3 h-3 hud-icon-shadow" />
-                        <span className="hidden sm:inline">EDITAR NOME</span>
+                        <span className="hidden [@media(min-height:540px)]:inline">EDITAR NOME</span>
                       </button>
                     )}
                   </>
                 )}
               </div>
 
-              <div className="flex items-center justify-between mb-1.5">
-                <h2 className="font-hud text-xs sm:text-sm font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600]">
+              <div className="flex items-center justify-between mb-1 [@media(min-height:540px)]:mb-1.5">
+                <h2 className="font-hud text-[11px] [@media(min-height:540px)]:text-sm font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600]">
                   PASSE · NV {level}/100
                 </h2>
-                <span className="font-mono-num text-[11px] font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
+                <span className="font-mono-num text-[10px] [@media(min-height:540px)]:text-[11px] font-black text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
                   {currentXp}/{nextLevelXp} XP
                 </span>
               </div>
-              <div className="w-full h-3 rounded-full bg-[#060D1A] border border-white/20 overflow-hidden mb-2.5">
+              <div className="w-full h-2 [@media(min-height:540px)]:h-3 rounded-full bg-[#060D1A] border border-white/20 overflow-hidden mb-1.5 [@media(min-height:540px)]:mb-2.5">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#FFE600] via-[#FFC400] to-[#FF9500]"
                   style={{ width: `${Math.min(100, (currentXp / nextLevelXp) * 100)}%` }}
                 />
               </div>
-              <div className="space-y-1.5 hidden sm:block">
+              <div className="space-y-1.5 hidden [@media(min-height:540px)]:block">
                 {QUESTS.slice(0, 3).map((q) => {
                   const prog = saveData.questProgress[q.id] ?? 0;
                   const done = saveData.completedQuests.includes(q.id);
@@ -397,7 +468,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   );
                 })}
               </div>
-              <div className="sm:mt-2 sm:pt-2 sm:border-t sm:border-white/15 flex items-center justify-between text-[11px] text-slate-200">
+              <div className="hidden [@media(min-height:540px)]:flex mt-2 pt-2 border-t border-white/15 items-center justify-between text-[11px] text-slate-200">
                 <span>Vitórias: <strong className="text-white font-mono-num">{saveData.stats.wins}</strong></span>
                 <span>·</span>
                 <span>Elims: <strong className="text-white font-mono-num">{saveData.stats.eliminations}</strong></span>
@@ -405,7 +476,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab?.('account')}
-                className={`fn-btn mt-2 w-full px-3 py-1.5 rounded-xl border-2 flex items-center justify-between gap-1.5 text-[11px] font-hud font-black uppercase tracking-wide cursor-pointer shadow-md fn-text-outline ${
+                className={`fn-btn mt-1 [@media(min-height:540px)]:mt-2 w-full px-2.5 [@media(min-height:540px)]:px-3 py-1 [@media(min-height:540px)]:py-1.5 rounded-xl border-2 flex items-center justify-between gap-1.5 text-[10px] [@media(min-height:540px)]:text-[11px] font-hud font-black uppercase tracking-wide cursor-pointer shadow-md fn-text-outline ${
                   accountStatus.isSaved
                     ? 'bg-gradient-to-r from-[#16A34A]/85 to-[#22C55E]/85 border-white/50 text-white'
                     : 'bg-gradient-to-r from-[#E11D48]/90 to-[#FF416C]/90 border-white/60 text-white'
@@ -413,9 +484,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               >
                 <span className="flex items-center gap-1 truncate">
                   {accountStatus.isSaved ? (
-                    <Cloud className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
+                    <Cloud className="w-3 h-3 [@media(min-height:540px)]:w-3.5 [@media(min-height:540px)]:h-3.5 shrink-0 hud-icon-shadow" />
                   ) : (
-                    <CloudOff className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
+                    <CloudOff className="w-3 h-3 [@media(min-height:540px)]:w-3.5 [@media(min-height:540px)]:h-3.5 shrink-0 hud-icon-shadow" />
                   )}
                   <span className="truncate">{accountStatus.badgeLabel}</span>
                 </span>
@@ -427,46 +498,61 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
 
           {/* Squad & Voice Panel */}
-          <div className="pointer-events-auto w-42 sm:w-72 fn-card rounded-2xl p-2.5 sm:p-4">
+          <div className="pointer-events-auto w-52 [@media(min-height:540px)]:w-80 fn-card rounded-2xl p-2 [@media(min-height:540px)]:p-4">
             <div>
-              <div className="flex items-center justify-between gap-1 mb-2">
-                <h2 className="font-hud text-xs sm:text-sm font-black uppercase text-white fn-text-outline truncate">
-                  GRUPO & VOZ
+              <div className="flex items-center justify-between gap-1 mb-1.5 [@media(min-height:540px)]:mb-2">
+                <h2 className="font-hud text-[11px] [@media(min-height:540px)]:text-sm font-black uppercase text-white fn-text-outline truncate">
+                  GRUPO & VOZ ({party.length}/{partyFit.maxMembers})
                 </h2>
-                <button
-                  onClick={() =>
-                    onUpdateVoiceSettings({ enabled: !saveData.voiceSettings.enabled })
-                  }
-                  className={`fn-btn px-2.5 py-1 rounded-xl text-[11px] font-hud font-black flex items-center gap-1 cursor-pointer min-h-[32px] hud-btn-fn fn-text-outline ${
-                    saveData.voiceSettings.enabled
-                      ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
-                      : 'bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-slate-200'
-                  }`}
-                >
-                  {saveData.voiceSettings.enabled ? <Mic className="w-3 h-3 hud-icon-shadow" /> : <MicOff className="w-3 h-3 hud-icon-shadow" />}
-                  <span>{saveData.voiceSettings.enabled ? 'VOZ' : 'OFF'}</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  {onToggleReady && (
+                    <button
+                      type="button"
+                      onClick={onToggleReady}
+                      className={`fn-btn px-2 py-0.5 [@media(min-height:540px)]:py-1 rounded-xl text-[10px] font-hud font-black cursor-pointer min-h-[26px] [@media(min-height:540px)]:min-h-[30px] hud-btn-fn fn-text-outline ${
+                        selfReady
+                          ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
+                          : 'bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white'
+                      }`}
+                    >
+                      {selfReady ? 'PRONTO' : 'PAUSA'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() =>
+                      onUpdateVoiceSettings({ enabled: !saveData.voiceSettings.enabled })
+                    }
+                    className={`fn-btn px-2 py-0.5 [@media(min-height:540px)]:py-1 rounded-xl text-[10px] font-hud font-black flex items-center gap-1 cursor-pointer min-h-[26px] [@media(min-height:540px)]:min-h-[30px] hud-btn-fn fn-text-outline ${
+                      saveData.voiceSettings.enabled
+                        ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
+                        : 'bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-slate-200'
+                    }`}
+                  >
+                    {saveData.voiceSettings.enabled ? <Mic className="w-3 h-3 hud-icon-shadow" /> : <MicOff className="w-3 h-3 hud-icon-shadow" />}
+                    <span>{saveData.voiceSettings.enabled ? 'VOZ' : 'OFF'}</span>
+                  </button>
+                </div>
               </div>
 
               {activeRoom && (
-                <div className="mb-2 px-2.5 py-1 rounded-xl bg-[#081226] border border-[#FFD400] flex items-center justify-between gap-1 text-[10px]">
-                  <span className="font-mono-num font-black text-[#FFE600]">
-                    SALA: {activeRoom.code}
+                <div className="mb-1.5 px-2.5 py-1 rounded-xl bg-[#081226] border border-[#FFD400] flex items-center justify-between gap-1 text-[10px]">
+                  <span className="font-mono-num font-black text-[#FFE600] truncate">
+                    SALA: {activeRoom.code} · {wsConnected ? `WS (${wsOnlineCount})` : 'ABA'}
                   </span>
                   <button
                     onClick={onLeaveRoom}
-                    className="text-slate-300 hover:text-[#FF3366] font-bold cursor-pointer"
+                    className="text-slate-300 hover:text-[#FF3366] font-bold cursor-pointer shrink-0"
                   >
                     Sair
                   </button>
                 </div>
               )}
 
-              <div className="space-y-1.5 max-h-28 overflow-y-auto">
+              <div className="space-y-1 [@media(min-height:540px)]:space-y-1.5 max-h-20 [@media(min-height:540px)]:max-h-28 overflow-y-auto">
                 {party.map((m) => (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between px-2.5 py-1 rounded-xl bg-[#081226]/90 border border-white/15 text-[11px]"
+                    className="flex items-center justify-between px-2 [@media(min-height:540px)]:px-2.5 py-0.5 [@media(min-height:540px)]:py-1 rounded-xl bg-[#081226]/90 border border-white/15 text-[10px] [@media(min-height:540px)]:text-[11px] gap-1"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Volume2
@@ -474,16 +560,33 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                           m.isPlayer && voiceStatus.speaking ? 'text-[#2EE56B]' : 'text-[#38BDF8]'
                         }`}
                       />
+                      {(m.isLeader || m.isPlayer) && (
+                        <Crown className="w-3 h-3 shrink-0 text-[#FFE600]" />
+                      )}
                       <span className="truncate font-bold text-white fn-text-outline">{m.name}</span>
+                      {m.isBot && (
+                        <span className="px-1 py-0.5 rounded bg-slate-700 text-[9px] font-mono-num font-bold text-slate-200 shrink-0">
+                          IA
+                        </span>
+                      )}
                     </div>
-                    {!m.isPlayer && (
-                      <button
-                        onClick={() => onRemoveFromParty(m.id)}
-                        className="text-slate-400 hover:text-[#FF3366] cursor-pointer p-0.5"
-                      >
-                        <UserMinus className="w-3 h-3" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          m.ready ? 'bg-[#2EE56B]' : 'bg-[#FBBF24]'
+                        }`}
+                        title={m.ready ? 'Pronto' : 'Aguardando'}
+                      />
+                      {!m.isPlayer && (
+                        <button
+                          onClick={() => onRemoveFromParty(m.id)}
+                          className="text-slate-400 hover:text-[#FF3366] cursor-pointer p-0.5"
+                          title="Remover do grupo"
+                        >
+                          <UserMinus className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -492,28 +595,28 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
         </div>
 
         {/* Bottom Row: Current Skin Card + GOLD BOOM Banner + Island Banner + Mode & Giant Fortnite Play CTA */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2 sm:gap-2.5">
-          <div className="flex flex-col gap-1.5 sm:gap-2 max-w-md">
+        <div className="flex flex-row items-end justify-between gap-2 sm:gap-2.5">
+          <div className="flex flex-col gap-1.5 sm:gap-2 max-w-[235px] sm:max-w-md">
             {/* CURRENT SKIN CARD + TROCAR SKIN BUTTON */}
-            <div className="pointer-events-auto fn-card rounded-2xl border-[#00D4FF]/80 p-1.5 sm:p-2.5">
-              <div className="flex items-center justify-between gap-2.5">
+            <div className="pointer-events-auto fn-card rounded-2xl border-[#00D4FF]/80 p-1.5 [@media(min-height:540px)]:p-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <CosmeticThumbnail
                     previewKey={saveData.equippedSkin}
                     rarity={getCosmetic(saveData.equippedSkin).rarity}
                     size={52}
-                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-white/40 shrink-0"
+                    className="w-8 h-8 [@media(min-height:540px)]:w-10 [@media(min-height:540px)]:h-10 rounded-xl border-2 border-white/40 shrink-0"
                   />
                   <div className="min-w-0">
-                    <div className="text-[10px] font-hud font-black text-[#38BDF8] flex items-center gap-1 fn-text-outline !text-[#38BDF8]">
+                    <div className="text-[9px] [@media(min-height:540px)]:text-[10px] font-hud font-black text-[#38BDF8] flex items-center gap-1 fn-text-outline !text-[#38BDF8]">
                       <Shirt className="w-3 h-3 shrink-0 hud-icon-shadow" />
                       SKIN ATUAL
                     </div>
-                    <div className="font-hud text-xs sm:text-sm font-black text-white truncate fn-text-outline">
+                    <div className="font-hud text-xs [@media(min-height:540px)]:text-sm font-black text-white truncate fn-text-outline">
                       {getCosmetic(saveData.equippedSkin).name}
                     </div>
                     {saveData.equippedSkin === 'default' && (
-                      <div className="hidden sm:inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] text-[10px] font-bold text-[#38BDF8]">
+                      <div className="hidden [@media(min-height:540px)]:inline-block mt-0.5 px-2 py-0.5 rounded-full bg-[#00D4FF]/20 border border-[#00D4FF] text-[10px] font-bold text-[#38BDF8]">
                         Você está usando Skin Default
                       </div>
                     )}
@@ -521,7 +624,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 </div>
                 <button
                   onClick={() => onNavigateTab?.('locker')}
-                  className="fn-btn px-3 sm:px-4 py-1.5 min-h-[34px] sm:min-h-[38px] rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white hud-btn-fn fn-text-outline font-hud text-xs font-black uppercase whitespace-nowrap cursor-pointer shrink-0"
+                  className="fn-btn px-2.5 [@media(min-height:540px)]:px-4 py-1 [@media(min-height:540px)]:py-1.5 min-h-[30px] [@media(min-height:540px)]:min-h-[38px] rounded-xl bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white hud-btn-fn fn-text-outline font-hud text-[11px] [@media(min-height:540px)]:text-xs font-black uppercase whitespace-nowrap cursor-pointer shrink-0"
                 >
                   Trocar Skin
                 </button>
@@ -529,37 +632,37 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             </div>
 
             {/* GOLD BOOM EVENT BANNER */}
-            <div className="pointer-events-auto rounded-2xl bg-gradient-to-r from-[#451A03]/95 via-[#78350F]/95 to-[#451A03]/95 border-2 border-[#FFD400] shadow-[0_8px_22px_rgba(0,0,0,0.5)] p-1.5 sm:p-2.5">
+            <div className="hidden [@media(min-height:460px)]:block pointer-events-auto rounded-2xl bg-gradient-to-r from-[#451A03]/95 via-[#78350F]/95 to-[#451A03]/95 border-2 border-[#FFD400] shadow-[0_8px_22px_rgba(0,0,0,0.5)] p-1.5 [@media(min-height:540px)]:p-2.5">
               <div className="flex items-center gap-2">
                 <div className="flex -space-x-2 shrink-0">
                   <CosmeticThumbnail
                     previewKey="pick_bisteca_dourada"
                     rarity="legendary"
                     size={54}
-                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
+                    className="w-8 h-8 [@media(min-height:540px)]:w-10 [@media(min-height:540px)]:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                   <CosmeticThumbnail
                     previewKey="skin_joreu_dourado"
                     rarity="legendary"
                     size={54}
-                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
+                    className="w-8 h-8 [@media(min-height:540px)]:w-10 [@media(min-height:540px)]:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                   <CosmeticThumbnail
                     previewKey="weapon_ar67_gold"
                     rarity="legendary"
                     size={54}
-                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
+                    className="w-8 h-8 [@media(min-height:540px)]:w-10 [@media(min-height:540px)]:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                   <CosmeticThumbnail
                     previewKey="back_raio_red_lock"
                     rarity="legendary"
                     size={54}
-                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-[#FFD400]"
+                    className="w-8 h-8 [@media(min-height:540px)]:w-10 [@media(min-height:540px)]:h-10 rounded-xl border-2 border-[#FFD400]"
                   />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-hud text-xs sm:text-sm font-black uppercase text-[#FFE600] flex items-center gap-1 fn-text-outline !text-[#FFE600]">
+                    <span className="font-hud text-xs [@media(min-height:540px)]:text-sm font-black uppercase text-[#FFE600] flex items-center gap-1 fn-text-outline !text-[#FFE600]">
                       <Sparkles className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
                       GOLD BOOM - SÓ NOS BAÚS
                     </span>
@@ -567,41 +670,41 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       Baús: {saveData.chestsOpened}
                     </span>
                   </div>
-                  <div className="hidden sm:block text-[10px] text-amber-100 leading-tight mt-0.5">
+                  <div className="hidden [@media(min-height:580px)]:block text-[10px] text-amber-100 leading-tight mt-0.5">
                     Picareta Dourada de Bisteca (0,000322%) · Joréu Dourado (0,000000232%) · AR-67 Dourada (0,230%) · Mochila Raio Red Lock (0,000456%)
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto hidden md:block fn-card rounded-2xl px-4 py-2 text-xs text-slate-200">
+              <div className="hidden [@media(min-height:620px)]:block pointer-events-auto fn-card rounded-2xl px-4 py-2 text-xs text-slate-200">
               <div>
                 <span className="font-hud text-sm font-black text-[#FFE600] fn-text-outline !text-[#FFE600]">
-                  ILHA 2200m · MAPA 3D ROYALE · 2 CHEFÕES
+                  ILHA 2200m · 7 POIs + CASTELO REAL · 2 CHEFÕES
                 </span>
                 <div className="text-[11px] text-slate-300">
-                  Pico do Norte · Vale Central · Costa Oeste · Bastião Nordeste · Colina do Sul · Planalto Leste
+                  Caverna Esquecida · Vulcão Ativo · Fazenda Fria · Palácio Real · Castelo Real · Cachoeira Colorida · Ponte Britânica
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pointer-events-auto flex flex-col items-stretch sm:items-end gap-2">
-            <div className="flex items-center justify-between sm:justify-end gap-2">
+          <div className="pointer-events-auto flex flex-col items-end gap-1.5 [@media(min-height:540px)]:gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 [@media(min-height:540px)]:gap-2">
               <button
                 onClick={onTriggerEmote}
-                className="fn-btn px-4 py-2 min-h-[42px] sm:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0E1E3B] text-xs sm:text-sm font-hud font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-1.5 cursor-pointer"
+                className="fn-btn px-3 [@media(min-height:540px)]:px-4 py-1.5 [@media(min-height:540px)]:py-2 min-h-[34px] [@media(min-height:540px)]:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#1D3560] to-[#0E1E3B] text-[11px] [@media(min-height:540px)]:text-sm font-hud font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-4 h-4 hud-icon-shadow" />
+                <Sparkles className="w-3.5 h-3.5 [@media(min-height:540px)]:w-4 [@media(min-height:540px)]:h-4 hud-icon-shadow" />
                 <span>EMOTE</span>
               </button>
 
               <button
                 onClick={() => setModeModalOpen(true)}
-                className="fn-btn px-4 py-2 min-h-[42px] sm:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#0E254B] to-[#08152E] border-[#00E5FF] text-xs sm:text-sm font-hud font-black uppercase text-white fn-text-outline flex items-center gap-2 cursor-pointer"
+                className="fn-btn px-3 [@media(min-height:540px)]:px-4 py-1.5 [@media(min-height:540px)]:py-2 min-h-[34px] [@media(min-height:540px)]:min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#0E254B] to-[#08152E] border-[#00E5FF] text-[11px] [@media(min-height:540px)]:text-sm font-hud font-black uppercase text-white fn-text-outline flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="text-[#38BDF8]">MODO:</span>
-                <span className="text-[#FFE600]">
+                <span className="text-[#FFE600] max-w-[165px] sm:max-w-none truncate">
                   {MODE_LABELS[mode]} · {buildRule === 'build' ? 'COM CONSTRUÇÃO' : 'SEM CONSTRUÇÃO'}
                 </span>
               </button>
@@ -609,9 +712,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
             <button
               onClick={onStartMatch}
-              className="fn-btn w-full sm:w-auto px-8 sm:px-11 py-3 sm:py-4 min-h-[52px] sm:min-h-[60px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF9500] border-2 border-white/85 shadow-[0_10px_28px_rgba(255,170,0,0.48)] font-hud text-xl sm:text-2xl font-black uppercase tracking-wide flex items-center justify-center gap-2.5 cursor-pointer fn-text-outline"
+              className="fn-btn w-auto px-5 [@media(min-height:540px)]:px-11 py-2 [@media(min-height:540px)]:py-4 min-h-[44px] [@media(min-height:540px)]:min-h-[60px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF9500] border-2 border-white/85 shadow-[0_10px_28px_rgba(255,170,0,0.48)] font-hud text-base [@media(min-height:540px)]:text-2xl font-black uppercase tracking-wide flex items-center justify-center gap-2 cursor-pointer fn-text-outline whitespace-nowrap"
             >
-              <Play className="w-6 h-6 fill-white hud-icon-shadow" />
+              <Play className="w-5 h-5 [@media(min-height:540px)]:w-6 [@media(min-height:540px)]:h-6 fill-white hud-icon-shadow" />
               <span>
                 JOGAR ({MODE_LABELS[mode]} · {buildRule === 'build' ? 'CONSTRUÇÃO' : 'SEM CONSTRUÇÃO'})
               </span>
@@ -619,10 +722,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
           </div>
         </div>
 
-        {/* MODAL SELEÇÃO DE MODO (4 TIMES × COM/SEM CONSTRUÇÃO) */}
+        {/* MODAL SELEÇÃO DE MODO (5 MODOS INCLUINDO EQUIPE TUMULTO 20v20 × COM/SEM CONSTRUÇÃO) */}
         {modeModalOpen && (
-          <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4">
-            <div className="fn-card rounded-3xl max-w-3xl w-full p-5 sm:p-6">
+          <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-3 sm:p-4 overflow-y-auto">
+            <div className="fn-card rounded-3xl max-w-3xl w-full p-4 sm:p-6 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b-2 border-[#FFD400]/40">
                 <div>
                   <div className="text-xs font-hud font-black uppercase text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
@@ -640,11 +743,26 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 </button>
               </div>
 
+              {!partyFit.allowed && partyFit.reason && (
+                <div className="mb-4 p-3 rounded-2xl bg-[#FF3366]/15 border-2 border-[#FF3366] flex flex-wrap items-center justify-between gap-2 text-xs text-white">
+                  <span className="font-bold">{partyFit.reason}</span>
+                  {onTrimPartyToMode && (
+                    <button
+                      type="button"
+                      onClick={() => onTrimPartyToMode(mode)}
+                      className="fn-btn px-3 py-1.5 rounded-xl bg-[#FFE600] text-[#090D16] font-hud font-black uppercase cursor-pointer"
+                    >
+                      Ajustar grupo para {partyFit.maxMembers}
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
-                {/* Coluna 1: Tamanho do Time */}
+                {/* Coluna 1: Modos de Jogo */}
                 <div className="bg-[#081226]/90 rounded-2xl border border-white/15 p-3.5 space-y-2">
                   <div className="text-xs font-hud font-black uppercase text-[#FFE600] mb-2 fn-text-outline !text-[#FFE600]">
-                    1. TAMANHO DO TIME
+                    1. MODO & TAMANHO DO TIME
                   </div>
                   {(
                     [
@@ -652,6 +770,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       ['duo', 'DUPLA', '2 jogadores por equipe · Com sistema de reviver'],
                       ['trio', 'TRIO', '3 jogadores por equipe · Ação tática coordenada'],
                       ['squad', 'ESQUADRÃO', '4 jogadores por equipe · Guerra total na ilha'],
+                      ['team_rumble', 'EQUIPE TUMULTO (20v20)', '20 vs 20 com respawn instantâneo e meta de abates!'],
                     ] as Array<[GameMode, string, string]>
                   ).map(([mId, label, desc]) => (
                     <button
@@ -659,7 +778,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       onClick={() => onSelectMode(mId)}
                       className={`fn-btn w-full text-left p-3 rounded-xl border-2 cursor-pointer ${
                         mode === mId
-                          ? 'bg-gradient-to-r from-[#00E5FF] to-[#0284C7] text-white border-white/80 shadow-lg'
+                          ? mId === 'team_rumble'
+                            ? 'bg-gradient-to-r from-[#FF2E88] to-[#7C3AED] text-white border-white/85 shadow-lg'
+                            : 'bg-gradient-to-r from-[#00E5FF] to-[#0284C7] text-white border-white/80 shadow-lg'
                           : 'bg-[#122447] text-white border-white/10 hover:border-[#38BDF8]'
                       }`}
                     >
@@ -671,7 +792,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   ))}
                 </div>
 
-                {/* Coluna 2: Construção */}
+                {/* Coluna 2: Construção & Meta Equipe Tumulto */}
                 <div className="bg-[#081226]/90 rounded-2xl border border-white/15 p-3.5 space-y-2 flex flex-col justify-between">
                   <div className="space-y-2">
                     <div className="text-xs font-hud font-black uppercase text-[#FFE600] mb-2 fn-text-outline !text-[#FFE600]">
@@ -698,6 +819,33 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         </div>
                       </button>
                     ))}
+
+                    {mode === 'team_rumble' && (
+                      <div className="p-3 rounded-xl bg-[#122447] border border-[#FF2E88]/70 space-y-2 mt-2">
+                        <div className="text-[11px] font-hud font-black uppercase text-[#FFE600]">
+                          META DE ABATES (EQUIPE TUMULTO)
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([50, 75, 100] as const).map((limit) => {
+                            const active = (saveData.settings.teamRumbleScoreLimit ?? 50) === limit;
+                            return (
+                              <button
+                                key={limit}
+                                type="button"
+                                onClick={() => onUpdateSettings({ teamRumbleScoreLimit: limit })}
+                                className={`fn-btn py-2 rounded-lg font-mono-num text-xs font-black border cursor-pointer ${
+                                  active
+                                    ? 'bg-[#FF2E88] text-white border-white'
+                                    : 'bg-[#081226] text-slate-300 border-white/15'
+                                }`}
+                              >
+                                {limit} ABATES
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-3 rounded-xl bg-[#122447] border-2 border-[#00E5FF] mt-3">
@@ -718,6 +866,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 </button>
                 <button
                   onClick={() => {
+                    if (!partyFit.allowed && onTrimPartyToMode) {
+                      onTrimPartyToMode(mode);
+                    }
                     setModeModalOpen(false);
                     onStartMatch();
                   }}
@@ -827,7 +978,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               <div className="text-xs font-display font-black text-[#00E5FF] mb-1">NOVO MAPA OFICIAL</div>
               <h4 className="font-display text-lg font-black text-white mb-1.5">Ilha 3D Battle Royale</h4>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Explore o Pico do Norte, o Vale Central, a Costa Oeste com o Chefão Midgärd, o Bastião Nordeste com o Rei Britânico, a Colina do Sul e o Planalto Leste!
+                Explore a Caverna Esquecida (NO), o Vulcão Ativo (NE), a Fazenda Fria (SO), o Palácio Real no Centro, a Cachoeira Colorida (SE) e a Ponte Britânica no Leste!
               </p>
             </div>
 
@@ -897,7 +1048,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
         progress: `${Math.min(level, 100)}/100`,
       },
       {
-        label: 'Derrotar Chefão Midgärd 1x na Costa Oeste',
+        label: 'Derrotar Chefão Midgärd 1x na Caverna Esquecida',
         done: saveData.midgardBossKills >= 1,
         progress: `${Math.min(saveData.midgardBossKills, 1)}/1`,
       },
@@ -1428,7 +1579,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#081226] border border-white/15 mb-5 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-[#081226] border border-white/15 mb-4">
             {(
               [
                 ['skin', 'Trajes'],
@@ -1444,7 +1595,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               <button
                 key={k}
                 onClick={() => setLockerFilter(k)}
-                className={`fn-btn flex-1 px-3 py-2 rounded-xl min-h-[40px] text-xs font-hud font-black uppercase cursor-pointer whitespace-nowrap fn-text-outline ${
+                className={`fn-btn px-2.5 py-1.5 rounded-xl min-h-[36px] text-[11px] font-hud font-black uppercase cursor-pointer whitespace-nowrap fn-text-outline ${
                   lockerFilter === k
                     ? k === 'pass_exclusive'
                       ? 'bg-gradient-to-b from-[#FF2E88] to-[#DB2777] text-white'
@@ -1470,7 +1621,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 return (
                   <button
                     key={item.id}
-                    onClick={() => onEquipCosmetic(item)}
+                    onClick={() => {
+                      onEquipCosmetic(item);
+                      onPreviewLockerItem?.(item);
+                    }}
                     className={`fn-btn text-left p-3 rounded-2xl border-2 cursor-pointer flex items-center justify-between gap-3 min-h-[70px] shadow-md ${
                       eq
                         ? 'bg-gradient-to-r from-[#FFE600] to-[#FF9500] border-white text-white'
@@ -1521,6 +1675,18 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               })}
             </div>
           )}
+        </div>
+
+        {/* Right 3D Live Preview Stage Hint */}
+        <div className="hidden lg:flex flex-1 items-end justify-center pb-8 pointer-events-none">
+          <div className="fn-card rounded-2xl px-4 py-2 border-[#00E5FF] text-center">
+            <div className="font-hud text-sm font-black text-[#FFE600] uppercase fn-text-outline !text-[#FFE600]">
+              PALCO 3D AO VIVO · ARRASTE PARA GIRAR 360°
+            </div>
+            <div className="text-[11px] text-slate-200">
+              Inspecione trajes, mochilas, picaretas, planadores, envelopamentos, emotes e sprays
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -1951,11 +2117,27 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
       { id: 'medium', label: 'Média', desc: 'Equilíbrio ideal para qualquer tela' },
       { id: 'high', label: 'Alta', desc: 'Sombras nítidas e alta resolução' },
       { id: 'ultra', label: 'Ultra', desc: 'Máxima fidelidade 3D e sombras 2048px' },
+      { id: 'custom', label: 'Personalizada', desc: 'Ajuste FPS, 4K, sombras, FOV e LOD' },
     ];
+    const activeHudPlacement: MobileHudControlPlacement = {
+      ...DEFAULT_MOBILE_PLACEMENT,
+      ...(s.mobileHudLayout?.[selectedHudControl] ?? {}),
+    };
+    const updateControlPlacement = (patch: Partial<MobileHudControlPlacement>) => {
+      onUpdateSettings({
+        mobileHudLayout: {
+          ...(s.mobileHudLayout ?? {}),
+          [selectedHudControl]: {
+            ...activeHudPlacement,
+            ...patch,
+          },
+        },
+      });
+    };
 
     return (
       <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 boom-metal-bg overflow-y-auto p-4 sm:p-6">
-        <div className="max-w-5xl mx-auto space-y-5">
+        <div className="max-w-6xl mx-auto space-y-5 pb-10">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-[#FFE600]/40">
             <h2 className="font-display text-2xl sm:text-3xl font-black italic text-white comic-text-stroke flex items-center gap-2.5">
               <Sliders className="w-7 h-7 text-[#FFE600]" />
@@ -2036,7 +2218,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   }}
                   onMouseDown={() => setTesterAds(true)}
                   onMouseUp={() => setTesterAds(false)}
-                  className="relative h-40 bg-[#090D16] border-2 border-[#00E5FF] overflow-hidden cursor-crosshair select-none"
+                  className="relative h-36 bg-[#090D16] border-2 border-[#00E5FF] overflow-hidden cursor-crosshair select-none"
                 >
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <div className="w-16 h-16 rounded-full border border-dashed border-white/25 flex items-center justify-center">
@@ -2062,16 +2244,55 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Câmera & HUD Mobile */}
+              <div className="pt-3 border-t border-white/15 space-y-3">
+                <h4 className="font-hud text-base font-black uppercase text-[#FFE600]">
+                  CÂMERA & VISÃO
+                </h4>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-display font-black">
+                    <span className="text-white">Campo de Visão (FOV)</span>
+                    <span className="font-mono-num text-[#38BDF8]">{s.fov ?? 75}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={65}
+                    max={105}
+                    step={1}
+                    value={s.fov ?? 75}
+                    onChange={(e) => onUpdateSettings({ fov: Number(e.target.value) })}
+                    className="w-full accent-[#00E5FF] cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-display font-black">
+                    <span className="text-white">Distância da Câmera</span>
+                    <span className="font-mono-num text-[#38BDF8]">{(s.cameraDistance ?? 5.4).toFixed(1)}m</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={4.0}
+                    max={7.2}
+                    step={0.2}
+                    value={s.cameraDistance ?? 5.4}
+                    onChange={(e) =>
+                      onUpdateSettings({ cameraDistance: Number(parseFloat(e.target.value).toFixed(1)) })
+                    }
+                    className="w-full accent-[#00E5FF] cursor-pointer"
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Gráficos + Áudio */}
+            {/* Gráficos Avançados + FPS + Áudio */}
             <div className="space-y-5">
-              <div className="fn-card rounded-3xl p-5 space-y-3">
+              <div className="fn-card rounded-3xl p-5 space-y-4">
                 <h3 className="font-hud text-xl font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] flex items-center gap-2">
                   <Monitor className="w-5 h-5 hud-icon-shadow" />
-                  QUALIDADE GRÁFICA
+                  GRÁFICOS, 4K & FPS (ATÉ 200 FPS)
                 </h3>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {qualities.map((q) => {
                     const active = s.graphicsQuality === q.id;
                     return (
@@ -2079,19 +2300,174 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         key={q.id}
                         type="button"
                         onClick={() => onUpdateSettings({ graphicsQuality: q.id })}
-                        className={`fn-btn p-3 rounded-xl border-2 text-left cursor-pointer ${
+                        className={`fn-btn p-2.5 rounded-xl border-2 text-left cursor-pointer ${
                           active
                             ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white border-white shadow-md'
                             : 'bg-[#081226] text-white border-white/15 hover:border-[#38BDF8]'
                         }`}
                       >
-                        <div className="font-hud text-base font-black fn-text-outline">{q.label}</div>
-                        <div className={`text-[11px] ${active ? 'text-amber-50 font-bold' : 'text-slate-400'}`}>
+                        <div className="font-hud text-sm font-black fn-text-outline">{q.label}</div>
+                        <div className={`text-[10px] ${active ? 'text-amber-50 font-bold' : 'text-slate-400'}`}>
                           {q.desc}
                         </div>
                       </button>
                     );
                   })}
+                </div>
+
+                {/* FPS Limit Selector */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-hud font-black">
+                    <span className="text-white">LIMITE DE FPS</span>
+                    <span className="font-mono-num text-[#2EE56B]">{s.fpsLimit ?? 60} FPS</span>
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                    {FPS_OPTIONS.map((fps) => {
+                      const active = (s.fpsLimit ?? 60) === fps;
+                      return (
+                        <button
+                          key={fps}
+                          type="button"
+                          onClick={() => onUpdateSettings({ fpsLimit: fps })}
+                          className={`fn-btn py-1.5 rounded-lg border font-mono-num text-xs font-black cursor-pointer ${
+                            active
+                              ? 'bg-[#2EE56B] text-[#090D16] border-white'
+                              : 'bg-[#081226] text-slate-200 border-white/15 hover:border-[#2EE56B]'
+                          }`}
+                        >
+                          {fps}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    O navegador limita a taxa real máxima à frequência (Hz) da sua tela.
+                  </p>
+                </div>
+
+                {/* 4K Ultra + Resolution Scale */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        enable4K: !s.enable4K,
+                        graphicsQuality: 'custom',
+                      })
+                    }
+                    className={`fn-btn p-3 rounded-xl border-2 text-left cursor-pointer ${
+                      s.enable4K
+                        ? 'bg-gradient-to-r from-[#00E5FF] to-[#0284C7] text-white border-white'
+                        : 'bg-[#081226] text-slate-200 border-white/15'
+                    }`}
+                  >
+                    <div className="font-hud text-sm font-black">MODO 4K ULTRA</div>
+                    <div className="text-[10px] opacity-90">
+                      {s.enable4K ? 'ATIVO · Máxima nitidez 4K' : 'DESATIVADO · Padrão adaptativo'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ showFpsCounter: !(s.showFpsCounter ?? true) })}
+                    className={`fn-btn p-3 rounded-xl border-2 text-left cursor-pointer ${
+                      s.showFpsCounter ?? true
+                        ? 'bg-gradient-to-r from-[#38EF7D] to-[#16A34A] text-white border-white'
+                        : 'bg-[#081226] text-slate-200 border-white/15'
+                    }`}
+                  >
+                    <div className="font-hud text-sm font-black">CONTADOR DE FPS NA HUD</div>
+                    <div className="text-[10px] opacity-90">
+                      {s.showFpsCounter ?? true ? 'VISÍVEL NA PARTIDA' : 'OCULTO'}
+                    </div>
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs font-display font-black">
+                    <span className="text-white">Escala de Resolução</span>
+                    <span className="font-mono-num text-[#FFE600]">
+                      {Math.round((s.resolutionScale ?? 1.0) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.65}
+                    max={2.0}
+                    step={0.05}
+                    value={s.resolutionScale ?? 1.0}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        resolutionScale: Number(parseFloat(e.target.value).toFixed(2)),
+                        graphicsQuality: 'custom',
+                      })
+                    }
+                    className="w-full accent-[#FFE600] cursor-pointer"
+                  />
+                </div>
+
+                {/* Shadows, Particles & LOD */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        shadowsEnabled: !(s.shadowsEnabled ?? true),
+                        graphicsQuality: 'custom',
+                      })
+                    }
+                    className={`fn-btn py-2 px-3 rounded-xl border font-hud text-xs font-black cursor-pointer ${
+                      s.shadowsEnabled ?? true
+                        ? 'bg-[#FFE600] text-[#090D16] border-white'
+                        : 'bg-[#081226] text-slate-300 border-white/15'
+                    }`}
+                  >
+                    SOMBRAS: {s.shadowsEnabled ?? true ? 'LIGADAS' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({
+                        particlesEnabled: !(s.particlesEnabled ?? true),
+                        graphicsQuality: 'custom',
+                      })
+                    }
+                    className={`fn-btn py-2 px-3 rounded-xl border font-hud text-xs font-black cursor-pointer ${
+                      s.particlesEnabled ?? true
+                        ? 'bg-[#00E5FF] text-[#090D16] border-white'
+                        : 'bg-[#081226] text-slate-300 border-white/15'
+                    }`}
+                  >
+                    PARTÍCULAS: {s.particlesEnabled ?? true ? 'LIGADAS' : 'OFF'}
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="text-xs font-hud font-black text-white">DISTÂNCIA DE DETALHES (LOD)</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        ['short', 'Curta'],
+                        ['medium', 'Média'],
+                        ['far', 'Longa'],
+                      ] as Array<[LodDistanceOption, string]>
+                    ).map(([lodId, label]) => (
+                      <button
+                        key={lodId}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSettings({ lodDistance: lodId, graphicsQuality: 'custom' })
+                        }
+                        className={`fn-btn py-1.5 rounded-lg border font-hud text-xs font-black cursor-pointer ${
+                          (s.lodDistance ?? 'far') === lodId
+                            ? 'bg-[#FFE600] text-[#090D16] border-white'
+                            : 'bg-[#081226] text-slate-300 border-white/15'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -2126,6 +2502,113 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     />
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile HUD Touch Layout Customizer */}
+          <div className="fn-card rounded-3xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-hud text-xl font-black uppercase text-[#38BDF8] fn-text-outline !text-[#38BDF8]">
+                  PERSONALIZAR HUD MOBILE (ANDROID PAISAGEM)
+                </h3>
+                <p className="text-xs text-slate-300">
+                  Ajuste posição, tamanho e opacidade de cada botão tátil da partida
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ mobileHudLayout: {} })}
+                className="fn-btn px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#FF416C] to-[#E11D48] text-white font-hud text-xs font-black uppercase cursor-pointer"
+              >
+                Resetar HUD Padrão
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(MOBILE_HUD_LABELS) as MobileHudControlKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSelectedHudControl(key)}
+                  className={`fn-btn px-3 py-1.5 rounded-xl border text-xs font-hud font-black uppercase cursor-pointer ${
+                    selectedHudControl === key
+                      ? 'bg-[#FFE600] text-[#090D16] border-white'
+                      : 'bg-[#081226] text-slate-200 border-white/15'
+                  }`}
+                >
+                  {MOBILE_HUD_LABELS[key]}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs font-bold">
+                  <span>Posição X</span>
+                  <span className="font-mono-num text-[#FFE600]">{activeHudPlacement.offsetX}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={-80}
+                  max={80}
+                  step={2}
+                  value={activeHudPlacement.offsetX}
+                  onChange={(e) => updateControlPlacement({ offsetX: Number(e.target.value) })}
+                  className="w-full accent-[#FFE600] cursor-pointer"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs font-bold">
+                  <span>Posição Y</span>
+                  <span className="font-mono-num text-[#FFE600]">{activeHudPlacement.offsetY}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={-80}
+                  max={80}
+                  step={2}
+                  value={activeHudPlacement.offsetY}
+                  onChange={(e) => updateControlPlacement({ offsetY: Number(e.target.value) })}
+                  className="w-full accent-[#FFE600] cursor-pointer"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs font-bold">
+                  <span>Tamanho</span>
+                  <span className="font-mono-num text-[#38BDF8]">{activeHudPlacement.scale.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.75}
+                  max={1.45}
+                  step={0.05}
+                  value={activeHudPlacement.scale}
+                  onChange={(e) =>
+                    updateControlPlacement({ scale: Number(parseFloat(e.target.value).toFixed(2)) })
+                  }
+                  className="w-full accent-[#00E5FF] cursor-pointer"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs font-bold">
+                  <span>Opacidade</span>
+                  <span className="font-mono-num text-[#2EE56B]">
+                    {Math.round(activeHudPlacement.opacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={1.0}
+                  step={0.05}
+                  value={activeHudPlacement.opacity}
+                  onChange={(e) =>
+                    updateControlPlacement({ opacity: Number(parseFloat(e.target.value).toFixed(2)) })
+                  }
+                  className="w-full accent-[#2EE56B] cursor-pointer"
+                />
               </div>
             </div>
           </div>
@@ -2223,11 +2706,20 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
           {/* Salas & Código */}
           <div className="fn-card rounded-3xl p-5">
-            <h3 className="font-hud text-xl font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600] mb-1">
-              SALAS COM CÓDIGO (MULTIPLAYER LOCAL/ABA)
-            </h3>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <h3 className="font-hud text-xl font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600]">
+                SALAS COM CÓDIGO (MULTIPLAYER ONLINE)
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono-num font-black whitespace-nowrap shrink-0 ${
+                  wsConnected ? 'bg-[#2EE56B] text-[#090D16]' : 'bg-slate-700 text-slate-200'
+                }`}
+              >
+                {wsConnected ? `ONLINE · ${wsOnlineCount} CONECTADO(S)` : 'MODO ABA/LOCAL'}
+              </span>
+            </div>
             <p className="text-xs text-slate-300 mb-3">
-              Crie uma sala e compartilhe o código <strong className="text-white">BOOM-XXXX</strong> ou entre em uma sala existente
+              Crie uma sala em tempo real via WebSocket e compartilhe o código <strong className="text-white">BOOM-XXXX</strong> com outros jogadores
             </p>
 
             <div className="flex flex-wrap gap-2 mb-3">

@@ -56,7 +56,7 @@ import {
   VehicleRig,
 } from './characterMesh';
 import { disposeObject3D } from './glbLoader';
-import { clampPixelRatio } from './lobbyFraming';
+import { applyFullQualityMapRendering, resolveMapRendererPixelRatio } from './mapRenderQuality';
 import {
   buildOceanWaterMesh,
   findNearestDryLand,
@@ -72,6 +72,14 @@ import {
   WATER_LEVEL,
 } from './terrain';
 import {
+  applyTeamRumbleKill,
+  createTeamRumbleState,
+  resolveGraphicsConfig,
+  rollChestLootTable,
+  TeamRumbleState,
+  tickTeamRumbleTimer,
+} from '../game/rules';
+import {
   buildWorldAtmosphere,
   ChestNode,
   ChestRarity,
@@ -84,6 +92,21 @@ import {
   WalkableSurface,
   WorldBuildResult,
 } from './worldBuilder';
+
+export interface RemotePlayerSnapshot {
+  id: string;
+  name: string;
+  skinId: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  shield: number;
+  weaponId: string;
+  isAlly: boolean;
+  phase: string;
+}
 
 const BUILD_GRID = 4.0;
 const BUILD_HEIGHT = 3.4;
@@ -189,6 +212,7 @@ interface BotActor {
   roamX: number;
   roamZ: number;
   speakingUntil: number;
+  respawnTimer?: number;
 }
 
 interface StormPhaseSpec {
@@ -253,6 +277,7 @@ export class BattleRoyaleEngine {
   private animatedParts!: WorldBuildResult['animatedParts'];
   private stormMesh!: THREE.Mesh;
   private busMesh!: THREE.Group;
+  private ambientLight!: THREE.AmbientLight;
   private hemiLight!: THREE.HemisphereLight;
 
   // Building system
@@ -278,14 +303,15 @@ export class BattleRoyaleEngine {
   // Player state
   private playerRig!: CharacterRig;
   private phase: 'bus' | 'skydive' | 'combat' | 'ended' = 'bus';
-  private px = -980;
-  private py = 225;
-  private pz = -760;
+  private initialPhase: 'bus' | 'combat' = 'bus';
+  private px = -840;
+  private py = 205;
+  private pz = -660;
   private pvx = 0;
   private pvy = 0;
   private pvz = 0;
-  private camYaw = Math.PI * 0.25;
-  private camPitch = 0.22;
+  private camYaw = -Math.PI * 0.72;
+  private camPitch = 0.14;
   private currentFov = 75;
   private jumpBob = 0;
   private hp = 100;
@@ -322,6 +348,15 @@ export class BattleRoyaleEngine {
   private activeEmoteAnim: EmoteAnimType = 'dance';
   private fpsAccumTime = 0;
   private fpsAccumFrames = 0;
+  private liveFps = 60;
+  private lastRenderTimeMs = 0;
+  private stridePhase = 0;
+  private prevStepCycle = 0;
+  private landSquashTimer = 0;
+  private resolvedGraphics = resolveGraphicsConfig({}, 1, false);
+  private teamRumbleState: TeamRumbleState | null = null;
+  private playerRespawnTimer = 0;
+  private remotePlayers = new Map<string, { snap: RemotePlayerSnapshot; rig: CharacterRig }>();
   private autoPerfTier: 0 | 1 | 2 = 0;
   private shadowFrameTick = 0;
   private eliminations = 0;
@@ -402,10 +437,10 @@ export class BattleRoyaleEngine {
   }> = [];
 
   // Bus state
-  private busStart = new THREE.Vector3(-980, 225, -760);
-  private busEnd = new THREE.Vector3(980, 225, 760);
+  private busStart = new THREE.Vector3(-840, 205, -660);
+  private busEnd = new THREE.Vector3(840, 205, 660);
   private busProgress = 0;
-  private busDuration = 38;
+  private busDuration = 32;
   private busSmokeCooldown = 0;
   private busMotorCooldown = 0;
 
@@ -483,12 +518,18 @@ export class BattleRoyaleEngine {
     saveData: PlayerSaveData,
     party: PartyMember[],
     callbacks: EngineCallbacks,
-    options?: { buildEnabled?: boolean; roomCode?: string | null; settings?: GameSettings }
+    options?: {
+      buildEnabled?: boolean;
+      roomCode?: string | null;
+      settings?: GameSettings;
+      initialPhase?: 'bus' | 'combat';
+    }
   ) {
     this.container = container;
     this.mode = mode;
     this.buildEnabled = options?.buildEnabled ?? true;
     this.roomCode = options?.roomCode ?? null;
+    this.initialPhase = options?.initialPhase ?? 'bus';
     this.saveData = saveData;
     this.settings = options?.settings ?? saveData.settings ?? {
       adsSensitivity: 1.0,
@@ -504,15 +545,31 @@ export class BattleRoyaleEngine {
 
     this.timer.connect(document);
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.resolvedGraphics = resolveGraphicsConfig(
+      this.settings,
+      window.devicePixelRatio || 1,
+      this.isSoftwareGl
+    );
+    if (this.mode === 'team_rumble') {
+      this.teamRumbleState = createTeamRumbleState(
+        this.settings.teamRumbleScoreLimit ?? 50,
+        480,
+        'blue'
+      );
+      this.stormCenter = { x: 0, z: -220 };
+      this.nextStormCenter = { x: 0, z: -220 };
+      this.stormRadius = 560;
+      this.nextStormRadius = 320;
+    }
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : clampPixelRatio(window.devicePixelRatio, 1.75));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && this.resolvedGraphics.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(container.clientWidth || 1280, container.clientHeight || 720);
 
@@ -520,8 +577,8 @@ export class BattleRoyaleEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#60A5FA');
-    this.scene.fog = new THREE.FogExp2('#93C5FD', 0.00052);
+    this.scene.background = new THREE.Color('#38BDF8');
+    this.scene.fog = new THREE.FogExp2('#93C5FD', 0.0002);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -531,23 +588,27 @@ export class BattleRoyaleEngine {
     const h = container.clientHeight || 720;
     this.camera = new THREE.PerspectiveCamera(75, w / h, 0.2, 4800);
 
-    const hemi = new THREE.HemisphereLight('#BAE6FD', '#15803D', 0.92);
+    this.ambientLight = new THREE.AmbientLight('#F8FAFC', 0.34);
+    this.scene.add(this.ambientLight);
+
+    const hemi = new THREE.HemisphereLight('#BAE6FD', '#15803D', 0.85);
     this.hemiLight = hemi;
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight('#FFFBEB', 1.55);
+    this.keyLight = new THREE.DirectionalLight('#FFFBEB', 1.65);
     this.keyLight.position.set(120, 220, 90);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
-    const d = 95;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    const d = 115;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
     this.keyLight.shadow.camera.near = 10;
-    this.keyLight.shadow.camera.far = 420;
-    this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.normalBias = 0.02;
+    this.keyLight.shadow.camera.far = 450;
+    this.keyLight.shadow.bias = -0.00035;
+    this.keyLight.shadow.normalBias = 0.03;
+    this.keyLight.shadow.radius = 2.5;
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
@@ -694,16 +755,21 @@ export class BattleRoyaleEngine {
     this.tick();
   }
 
+  private getTargetPixelRatio(): number {
+    return this.resolvedGraphics?.pixelRatio ?? resolveMapRendererPixelRatio(window.devicePixelRatio, this.isSoftwareGl);
+  }
+
   private initGlbMap() {
-    loadBattleRoyaleGlbMap()
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    loadBattleRoyaleGlbMap(maxAniso)
       .then((loaded) => {
         if (this.disposed) return;
         this.attachGlbMap(loaded.mapRoot);
       })
       .catch((err) => {
-        console.error('[MapGLB] Falha ao carregar 3D Battle Royale Map.glb:', err);
+        console.error('[Terrain] Falha ao gerar o mapa procedural:', err);
         if (this.disposed) return;
-        this.statusBanner = 'Erro ao carregar o mapa 3D Battle Royale Map.glb.';
+        this.statusBanner = 'Erro ao carregar o mapa procedural da Ilha.';
         this.statusBannerTimer = 15;
         this.emitHud();
       });
@@ -711,6 +777,7 @@ export class BattleRoyaleEngine {
 
   private attachGlbMap(mapRoot: THREE.Group) {
     if (this.disposed || this.mapReady) return;
+    applyFullQualityMapRendering(mapRoot, this.renderer.capabilities.getMaxAnisotropy());
     this.mapRoot = mapRoot;
     this.scene.add(mapRoot);
 
@@ -771,13 +838,30 @@ export class BattleRoyaleEngine {
     this.spawnExtraGroundLoot();
     this.mapReady = true;
 
-    if (this.saveData.equippedSkin === 'default') {
+    if (this.initialPhase === 'combat') {
+      const startSpot = findNearestDryLand(0, -180, 0);
+      this.phase = 'combat';
+      this.px = startSpot.x;
+      this.py = startSpot.y;
+      this.pz = startSpot.z;
+      this.pvx = 0;
+      this.pvy = 0;
+      this.pvz = 0;
+      this.camYaw = 0;
+      this.camPitch = 0.16;
+      this.playerRig.root.visible = true;
+      this.playerRig.root.position.set(this.px, this.py, this.pz);
+      this.busMesh.visible = false;
+      this.statusBanner = null;
+      this.statusBannerTimer = 0;
+    } else if (this.saveData.equippedSkin === 'default') {
       const skinMeta = getCosmetic(resolveMatchSkinId(this.saveData.equippedSkin));
       this.statusBanner = `Skin Default Sorteada: ${skinMeta.name}! Pule do ônibus!`;
+      this.statusBannerTimer = 5.5;
     } else {
       this.statusBanner = 'Toque em PULAR DO ÔNIBUS ou pressione ESPAÇO!';
+      this.statusBannerTimer = 5.5;
     }
-    this.statusBannerTimer = 5.5;
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -801,34 +885,50 @@ export class BattleRoyaleEngine {
   private applyGraphicsQuality(q: GraphicsQuality) {
     if (this.disposed) return;
     this.autoPerfTier = 0;
-    const pr = this.isSoftwareGl
-      ? 1
-      : q === 'low'
-        ? 0.75
-        : q === 'medium'
-          ? 1
-          : q === 'ultra'
-            ? clampPixelRatio(window.devicePixelRatio, 2)
-            : clampPixelRatio(window.devicePixelRatio, 1.5);
-    this.renderer.setPixelRatio(pr);
-    const shadows = !this.isSoftwareGl && q !== 'low';
+    this.resolvedGraphics = resolveGraphicsConfig(
+      { ...this.settings, graphicsQuality: q },
+      window.devicePixelRatio || 1,
+      this.isSoftwareGl
+    );
+    this.renderer.setPixelRatio(this.resolvedGraphics.pixelRatio);
+    const shadows = !this.isSoftwareGl && this.resolvedGraphics.shadowsEnabled;
     this.renderer.shadowMap.enabled = shadows;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     if (this.keyLight) {
       this.keyLight.castShadow = shadows;
-      const shadowDist = q === 'ultra' ? 115 : q === 'high' ? 90 : 65;
+      const sz = this.resolvedGraphics.shadowMapSize;
+      if (this.keyLight.shadow.mapSize.x !== sz) {
+        this.keyLight.shadow.mapSize.set(sz, sz);
+        this.keyLight.shadow.map?.dispose();
+        this.keyLight.shadow.map = null;
+      }
+      const shadowDist = q === 'ultra' || q === 'high' || this.settings.enable4K ? 115 : 85;
       this.keyLight.shadow.camera.left = -shadowDist;
       this.keyLight.shadow.camera.right = shadowDist;
       this.keyLight.shadow.camera.top = shadowDist;
       this.keyLight.shadow.camera.bottom = -shadowDist;
       this.keyLight.shadow.camera.updateProjectionMatrix();
     }
-    if (this.dustPoints) this.dustPoints.visible = q === 'high' || q === 'ultra';
-    if (this.animatedParts?.dustMotes) {
-      this.animatedParts.dustMotes.visible = q !== 'low';
+    if (this.dustPoints) {
+      this.dustPoints.visible = this.resolvedGraphics.particlesEnabled;
     }
-    this.camera.far = q === 'low' ? 2400 : q === 'medium' ? 3400 : 4800;
+    if (this.animatedParts?.dustMotes) {
+      this.animatedParts.dustMotes.visible = this.resolvedGraphics.particlesEnabled;
+    }
+    if (this.animatedParts?.detailMeshes) {
+      const lodOpt = this.settings.lodDistance ?? (q === 'low' ? 'short' : q === 'medium' ? 'medium' : 'far');
+      const factor = lodOpt === 'short' ? 0.42 : lodOpt === 'medium' ? 0.72 : 1.0;
+      for (const obj of this.animatedParts.detailMeshes) {
+        if (obj instanceof THREE.InstancedMesh) {
+          if (typeof obj.userData.fullCount !== 'number') {
+            obj.userData.fullCount = obj.count;
+          }
+          obj.count = Math.max(1, Math.round(obj.userData.fullCount * factor));
+        }
+      }
+    }
+    this.camera.far = 4800;
     this.camera.updateProjectionMatrix();
     this.handleResize();
   }
@@ -950,12 +1050,14 @@ export class BattleRoyaleEngine {
 
     if (tod === 'morning') {
       this.scene.background = new THREE.Color('#FDBA74');
-      this.scene.fog = new THREE.FogExp2('#FED7AA', 0.00058);
+      this.scene.fog = new THREE.FogExp2('#FED7AA', 0.00042);
+      this.ambientLight.color.set('#FFFBEB');
+      this.ambientLight.intensity = 0.36;
       this.hemiLight.color.set('#FEF3C7');
       this.hemiLight.groundColor.set('#3F6212');
-      this.hemiLight.intensity = 0.85;
+      this.hemiLight.intensity = 0.78;
       this.keyLight.color.set('#FDE68A');
-      this.keyLight.intensity = 1.45;
+      this.keyLight.intensity = 1.55;
       if (skyU) {
         skyU.uTopColor.value.set('#0284C7');
         skyU.uMidColor.value.set('#38BDF8');
@@ -968,12 +1070,14 @@ export class BattleRoyaleEngine {
       if (showBanner) this.statusBanner = 'Horário: Manhã Dourada';
     } else if (tod === 'noon') {
       this.scene.background = new THREE.Color('#38BDF8');
-      this.scene.fog = new THREE.FogExp2('#BAE6FD', 0.00046);
-      this.hemiLight.color.set('#E0F7FA');
-      this.hemiLight.groundColor.set('#279B00');
-      this.hemiLight.intensity = 0.96;
-      this.keyLight.color.set('#FFFFFF');
-      this.keyLight.intensity = 1.72;
+      this.scene.fog = new THREE.FogExp2('#93C5FD', 0.0002);
+      this.ambientLight.color.set('#F8FAFC');
+      this.ambientLight.intensity = 0.30;
+      this.hemiLight.color.set('#BAE6FD');
+      this.hemiLight.groundColor.set('#166534');
+      this.hemiLight.intensity = 0.72;
+      this.keyLight.color.set('#FFFBEB');
+      this.keyLight.intensity = 1.52;
       if (skyU) {
         skyU.uTopColor.value.set('#0284C7');
         skyU.uMidColor.value.set('#00D4FF');
@@ -986,12 +1090,14 @@ export class BattleRoyaleEngine {
       if (showBanner) this.statusBanner = 'Horário: Meio-Dia Branco Forte';
     } else if (tod === 'afternoon') {
       this.scene.background = new THREE.Color('#FB923C');
-      this.scene.fog = new THREE.FogExp2('#FDBA74', 0.00062);
+      this.scene.fog = new THREE.FogExp2('#FDBA74', 0.00045);
+      this.ambientLight.color.set('#FFEDD5');
+      this.ambientLight.intensity = 0.34;
       this.hemiLight.color.set('#FED7AA');
       this.hemiLight.groundColor.set('#7C2D12');
-      this.hemiLight.intensity = 0.78;
+      this.hemiLight.intensity = 0.72;
       this.keyLight.color.set('#FB923C');
-      this.keyLight.intensity = 1.38;
+      this.keyLight.intensity = 1.48;
       if (skyU) {
         skyU.uTopColor.value.set('#1E3A8A');
         skyU.uMidColor.value.set('#F97316');
@@ -1004,12 +1110,14 @@ export class BattleRoyaleEngine {
       if (showBanner) this.statusBanner = 'Horário: Tarde Laranja';
     } else {
       this.scene.background = new THREE.Color('#071024');
-      this.scene.fog = new THREE.FogExp2('#0F172A', 0.00105);
+      this.scene.fog = new THREE.FogExp2('#0F172A', 0.00082);
+      this.ambientLight.color.set('#60A5FA');
+      this.ambientLight.intensity = 0.24;
       this.hemiLight.color.set('#38BDF8');
       this.hemiLight.groundColor.set('#0A0A0A');
-      this.hemiLight.intensity = 0.45;
+      this.hemiLight.intensity = 0.42;
       this.keyLight.color.set('#93C5FD');
-      this.keyLight.intensity = 0.52;
+      this.keyLight.intensity = 0.62;
       if (skyU) {
         skyU.uTopColor.value.set('#020617');
         skyU.uMidColor.value.set('#0F172A');
@@ -1072,8 +1180,16 @@ export class BattleRoyaleEngine {
   // =========================================================================
 
   private initCombatants() {
-    const teamSize =
-      this.mode === 'solo' ? 1 : this.mode === 'duo' ? 2 : this.mode === 'trio' ? 3 : 4;
+    const isRumble = this.mode === 'team_rumble';
+    const teamSize = isRumble
+      ? 20
+      : this.mode === 'solo'
+        ? 1
+        : this.mode === 'duo'
+          ? 2
+          : this.mode === 'trio'
+            ? 3
+            : 4;
     const alliesNeeded = teamSize - 1;
     const partyAllies = this.party.filter((m) => !m.isPlayer).slice(0, alliesNeeded);
 
@@ -1088,50 +1204,71 @@ export class BattleRoyaleEngine {
         ready: true,
         speaking: false,
         muted: false,
+        isBot: true,
       });
     }
 
-    const totalBots = 99;
+    const totalBots = isRumble ? 39 : 99;
     const enemyBotCount = totalBots - partyAllies.length;
     const skins = COSMETICS.filter((c) => c.type === 'skin');
-    const weaponPool = ['ar_common', 'ar_67', 'ar_rare', 'shotgun_uncommon', 'smg_uncommon', 'sniper_rare'];
+    const weaponPool = [
+      'ar_common',
+      'ar_uncommon',
+      'ar_rare',
+      'ar_67',
+      'shotgun_uncommon',
+      'shotgun_rare',
+      'smg_uncommon',
+      'smg_rare',
+      'sniper_rare',
+      'pistol_rare',
+    ];
 
     partyAllies.forEach((ally, idx) => {
       const ang = (idx / Math.max(1, partyAllies.length)) * Math.PI * 2;
+      const spawnDist = isRumble ? 35 + (idx % 4) * 28 : 18;
+      const ax = isRumble ? -140 + Math.cos(ang) * spawnDist : -35 + Math.cos(ang) * spawnDist;
+      const az = isRumble ? -180 + Math.sin(ang) * spawnDist : -25 + Math.sin(ang) * spawnDist;
       this.bots.push({
         id: ally.id,
         name: ally.name,
         teamId: 0,
         isAlly: true,
         skinId: ally.skinId,
-        x: -35 + Math.cos(ang) * 18,
-        y: 120,
-        z: -25 + Math.sin(ang) * 18,
+        x: ax,
+        y: isRumble ? Math.max(4, groundHeightAt(ax, az)) : 120,
+        z: az,
         vy: 0,
         yaw: 0,
         hp: 100,
-        shield: 25,
+        shield: 50,
         alive: true,
         isDowned: false,
         reviveProgress: 0,
-        dropped: false,
-        dropDelay: 1.5 + idx * 0.6,
-        weaponId: idx % 2 === 0 ? 'ar_67' : 'smg_uncommon',
+        dropped: isRumble,
+        dropDelay: isRumble ? 0 : 1.5 + idx * 0.6,
+        weaponId: weaponPool[idx % weaponPool.length],
         fireCooldown: 0,
         buildCooldown: 0,
-        roamX: 0,
-        roamZ: 0,
+        roamX: isRumble ? Math.cos(ang) * 90 : 0,
+        roamZ: isRumble ? -200 + Math.sin(ang) * 90 : 0,
         speakingUntil: 0,
       });
     });
 
     for (let i = 0; i < enemyBotCount; i++) {
-      const teamId = 1 + Math.floor(i / teamSize);
+      const teamId = isRumble ? 1 : 1 + Math.floor(i / teamSize);
       const poi = POIS[i % POIS.length];
       const spreadAngle = (i * 2.39996) % (Math.PI * 2);
-      const spreadDist = i < 45 ? 30 + (i % 7) * 24 : 130 + (i % 14) * 42;
-      const rx = THREE.MathUtils.clamp(poi.x + Math.cos(spreadAngle) * spreadDist, -900, 900);
-      const rz = THREE.MathUtils.clamp(poi.z + Math.sin(spreadAngle) * spreadDist, -900, 900);
+      const spreadDist = isRumble
+        ? 45 + (i % 5) * 30
+        : i < 45
+          ? 30 + (i % 7) * 24
+          : 130 + (i % 14) * 42;
+      const anchorX = isRumble ? 140 : poi.x;
+      const anchorZ = isRumble ? -220 : poi.z;
+      const rx = THREE.MathUtils.clamp(anchorX + Math.cos(spreadAngle) * spreadDist, -900, 900);
+      const rz = THREE.MathUtils.clamp(anchorZ + Math.sin(spreadAngle) * spreadDist, -900, 900);
       const baseY = Math.max(2, groundHeightAt(rx, rz));
       const baseName = BOT_NAMES[i % BOT_NAMES.length];
       const suffix = i >= BOT_NAMES.length ? `_${Math.floor(i / BOT_NAMES.length) + 1}` : '';
@@ -1148,7 +1285,7 @@ export class BattleRoyaleEngine {
         vy: 0,
         yaw: spreadAngle,
         hp: 100,
-        shield: i % 3 === 0 ? 50 : 0,
+        shield: i % 3 === 0 || isRumble ? 50 : 0,
         alive: true,
         isDowned: false,
         reviveProgress: 0,
@@ -1157,8 +1294,8 @@ export class BattleRoyaleEngine {
         weaponId: weaponPool[i % weaponPool.length],
         fireCooldown: 0.4 + Math.random() * 1.2,
         buildCooldown: 0,
-        roamX: THREE.MathUtils.clamp(rx + (Math.random() - 0.5) * 120, -900, 900),
-        roamZ: THREE.MathUtils.clamp(rz + (Math.random() - 0.5) * 120, -900, 900),
+        roamX: THREE.MathUtils.clamp((isRumble ? 0 : rx) + (Math.random() - 0.5) * 140, -900, 900),
+        roamZ: THREE.MathUtils.clamp((isRumble ? -210 : rz) + (Math.random() - 0.5) * 140, -900, 900),
         speakingUntil: 0,
       });
     }
@@ -1192,13 +1329,23 @@ export class BattleRoyaleEngine {
   private spawnExtraGroundLoot() {
     const lootIds = [
       'ar_common',
-      'ar_67',
+      'ar_uncommon',
       'ar_rare',
+      'ar_67',
+      'pistol_common',
+      'pistol_uncommon',
       'pistol_rare',
+      'pistol_epic',
+      'shotgun_common',
       'shotgun_uncommon',
+      'shotgun_rare',
       'shotgun_epic',
+      'smg_common',
       'smg_uncommon',
+      'smg_rare',
       'sniper_rare',
+      'sniper_epic',
+      'launcher_rare',
       'launcher_epic',
       'mini_shield',
       'big_shield',
@@ -1210,9 +1357,9 @@ export class BattleRoyaleEngine {
       'mat_metal',
     ];
     POIS.forEach((poi, pi) => {
-      for (let i = 0; i < 12; i++) {
-        const ang = (i / 12) * Math.PI * 2 + pi;
-        const dist = 24 + (i % 4) * 26;
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2 + pi;
+        const dist = 22 + (i % 4) * 26;
         const lx = poi.x + Math.cos(ang) * dist;
         const lz = poi.z + Math.sin(ang) * dist;
         this.spawnLootPickup(lootIds[(pi * 7 + i) % lootIds.length], lx, lz);
@@ -1382,6 +1529,9 @@ export class BattleRoyaleEngine {
       this.playerRig.swordGroup.visible = !this.buildMode && !isPick && isMelee;
     }
     this.playerRig.weaponGroup.visible = !this.buildMode && !isPick && !!item && !isMelee;
+    if (item && spec && !isMelee) {
+      this.playerRig.setEquippedWeapon?.(item.specId, RARITY_COLORS[spec.rarity].hex);
+    }
     this.ghostMesh.visible = this.buildMode && this.phase === 'combat';
   }
 
@@ -1559,7 +1709,7 @@ export class BattleRoyaleEngine {
   }
 
   private startReload() {
-    if (this.activeSlot < 0) return;
+    if (this.activeSlot < 0 || this.isReloading) return;
     const item = this.inventory[this.activeSlot];
     if (!item) return;
     const spec = WEAPONS[item.specId];
@@ -1573,6 +1723,7 @@ export class BattleRoyaleEngine {
     }
     this.isReloading = true;
     this.reloadElapsed = 0;
+    soundEngine.playReloadClick('start');
   }
 
   private tryInteract() {
@@ -1691,36 +1842,8 @@ export class BattleRoyaleEngine {
   }
 
   private getChestLootForRarity(rarity: ChestRarity): [string, string, string] {
-    if (rarity === 'legendary') {
-      const prim = ['ar_legendary', 'sniper_legendary', 'ar_67', 'shotgun_epic'];
-      const heal = ['medkit', 'big_shield'];
-      return [prim[Math.floor(Math.random() * prim.length)], heal[Math.floor(Math.random() * heal.length)], 'ammo_heavy'];
-    }
-    if (rarity === 'epic') {
-      const prim = ['ar_67', 'shotgun_epic', 'smg_epic', 'launcher_epic'];
-      const heal = ['big_shield', 'medkit'];
-      return [
-        prim[Math.floor(Math.random() * prim.length)],
-        heal[Math.floor(Math.random() * heal.length)],
-        Math.random() > 0.35 ? 'ammo_heavy' : 'mat_metal',
-      ];
-    }
-    if (rarity === 'rare') {
-      const prim = ['ar_rare', 'pistol_rare', 'sniper_rare', 'shotgun_uncommon'];
-      const heal = ['mini_shield', 'big_shield'];
-      return [
-        prim[Math.floor(Math.random() * prim.length)],
-        heal[Math.floor(Math.random() * heal.length)],
-        Math.random() > 0.5 ? 'ammo_heavy' : 'ammo_light',
-      ];
-    }
-    const prim = ['ar_common', 'shotgun_uncommon', 'smg_uncommon', 'pistol_rare'];
-    const heal = ['bandage', 'mini_shield'];
-    return [
-      prim[Math.floor(Math.random() * prim.length)],
-      heal[Math.floor(Math.random() * heal.length)],
-      Math.random() > 0.3 ? 'ammo_light' : 'mat_wood',
-    ];
+    const roll = rollChestLootTable(rarity);
+    return [roll.weaponId, roll.healId, roll.bonusId];
   }
 
   private openChest(chest: ChestNode, viaPickaxe: boolean) {
@@ -2165,7 +2288,7 @@ export class BattleRoyaleEngine {
     item.ammoInMag -= 1;
     this.fireCooldown = 1 / spec.fireRate;
     this.recoilKick = 1.0;
-    soundEngine.playShoot(spec.category);
+    soundEngine.playShoot(spec.category, spec.rarity);
 
     const camPos = this.camera.position;
     const camDir = _vec3A.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
@@ -2362,7 +2485,7 @@ export class BattleRoyaleEngine {
     }
 
     if (bot.hp <= 0) {
-      if (bot.isAlly && !bot.isDowned && this.phase === 'combat') {
+      if (bot.isAlly && !bot.isDowned && this.phase === 'combat' && this.mode !== 'team_rumble') {
         bot.isDowned = true;
         bot.hp = 35;
         bot.shield = 0;
@@ -2390,12 +2513,23 @@ export class BattleRoyaleEngine {
       }
 
       this.pushKillFeed(attackerName, bot.name, weaponName, attackerId === 'player');
+
+      if (this.mode === 'team_rumble' && this.teamRumbleState) {
+        bot.respawnTimer = 4.2;
+        const killerSide = bot.isAlly ? 'red' : 'blue';
+        this.teamRumbleState = applyTeamRumbleKill(this.teamRumbleState, killerSide);
+        if (this.teamRumbleState.winnerTeam) {
+          this.finishMatch(this.teamRumbleState.winnerTeam === 'blue');
+        }
+        return;
+      }
+
       this.checkMatchVictory();
     }
   }
 
   private applyDamageToPlayer(amount: number, attackerName: string, weaponName: string) {
-    if (this.phase === 'ended') return;
+    if (this.phase === 'ended' || this.playerRespawnTimer > 0) return;
     let rem = amount;
     if (this.shield > 0) {
       const absorb = Math.min(this.shield, rem);
@@ -2405,6 +2539,19 @@ export class BattleRoyaleEngine {
     this.hp = Math.max(0, this.hp - rem);
     if (this.hp <= 0) {
       this.pushKillFeed(attackerName, this.saveData.playerName, weaponName, true);
+      if (this.mode === 'team_rumble' && this.teamRumbleState) {
+        this.teamRumbleState = applyTeamRumbleKill(this.teamRumbleState, 'red');
+        if (this.teamRumbleState.winnerTeam) {
+          this.finishMatch(this.teamRumbleState.winnerTeam === 'blue');
+          return;
+        }
+        this.playerRespawnTimer = 3.0;
+        this.playerRig.root.visible = false;
+        this.statusBanner = 'Eliminado! Renascendo com seu inventário em 3s...';
+        this.statusBannerTimer = 3.0;
+        this.emitHud();
+        return;
+      }
       this.finishMatch(false);
     }
   }
@@ -2422,7 +2569,7 @@ export class BattleRoyaleEngine {
   }
 
   private checkMatchVictory() {
-    if (this.phase === 'ended') return;
+    if (this.phase === 'ended' || this.mode === 'team_rumble') return;
     const enemyAlive = this.bots.some((b) => b.alive && !b.isAlly);
     if (!enemyAlive) {
       this.finishMatch(true);
@@ -2438,19 +2585,20 @@ export class BattleRoyaleEngine {
     if (victory) {
       soundEngine.playVictory();
     }
+    const isRumble = this.mode === 'team_rumble' && this.teamRumbleState !== null;
     const aliveCount = 1 + this.bots.filter((b) => b.alive).length;
-    const placement = victory ? 1 : aliveCount;
+    const placement = victory ? 1 : isRumble ? 2 : aliveCount;
     const xpEarned =
-      (victory ? 550 : Math.max(120, (101 - placement) * 5)) +
+      (victory ? 550 : Math.max(140, (101 - placement) * 5)) +
       this.eliminations * 110 +
       Math.round(this.matchElapsed * 1.4);
-    const bcoinsEarned = (victory ? 300 : placement <= 10 ? 120 : 45) + this.eliminations * 25;
+    const bcoinsEarned = (victory ? 300 : placement <= 10 ? 140 : 60) + this.eliminations * 25;
 
     this.emitHud();
     this.callbacks.onMatchEnd({
       victory,
       placement,
-      totalPlayers: 100,
+      totalPlayers: isRumble ? 40 : 100,
       eliminations: this.eliminations,
       damageDealt: this.damageDealt,
       structuresBuilt: this.structuresBuilt,
@@ -2459,6 +2607,15 @@ export class BattleRoyaleEngine {
       bcoinsEarned,
       completedQuests: [],
       mode: this.mode,
+      teamRumbleResult: isRumble && this.teamRumbleState
+        ? {
+            playerTeam: this.teamRumbleState.playerTeam,
+            blueScore: this.teamRumbleState.blueScore,
+            redScore: this.teamRumbleState.redScore,
+            scoreLimit: this.teamRumbleState.scoreLimit,
+            winnerTeam: this.teamRumbleState.winnerTeam ?? (victory ? 'blue' : 'red'),
+          }
+        : undefined,
     });
   }
 
@@ -2764,7 +2921,11 @@ export class BattleRoyaleEngine {
     }
 
     if (this.phase === 'skydive') {
-      const groundY = Math.max(-0.4, groundHeightAt(this.px, this.pz));
+      const groundY = Math.max(
+        -0.4,
+        groundHeightAt(this.px, this.pz),
+        this.getWalkableFloorHeight(this.px, this.pz, this.py)
+      );
       const alt = this.py - groundY;
       if (alt < 22 && !this.gliderOpen) {
         this.gliderOpen = true;
@@ -2853,7 +3014,11 @@ export class BattleRoyaleEngine {
 
       veh.x = resolved.x;
       veh.z = resolved.z;
-      veh.y = Math.max(-0.2, groundHeightAt(veh.x, veh.z));
+      veh.y = Math.max(
+        -0.2,
+        groundHeightAt(veh.x, veh.z),
+        this.getWalkableFloorHeight(veh.x, veh.z, veh.y)
+      );
       veh.rig.root.position.set(veh.x, veh.y, veh.z);
       veh.rig.root.rotation.y = veh.yaw + (isDrift ? steerAmt * 0.28 : 0);
       veh.rig.frontLeftPivot.rotation.y = veh.steer;
@@ -3065,12 +3230,31 @@ export class BattleRoyaleEngine {
         this.pvy -= 9.8 * dt;
       }
 
+      const prevPx = this.px;
+      const prevPz = this.pz;
       const nextX = this.px + this.pvx * dt;
       const nextZ = this.pz + this.pvz * dt;
       const resolved = this.resolveHorizontalCollisions(nextX, this.py, nextZ, 0.48, this.px, this.pz);
       this.px = resolved.x;
       this.pz = resolved.z;
       this.py += this.pvy * dt;
+
+      const actualStepDist = Math.hypot(this.px - prevPx, this.pz - prevPz);
+      if (grounded && !this.isSwimming && actualStepDist > 0.008) {
+        this.stridePhase += actualStepDist * (crouching ? 2.1 : 1.55);
+        const stepIdx = Math.floor(this.stridePhase / Math.PI);
+        if (stepIdx !== this.prevStepCycle) {
+          this.prevStepCycle = stepIdx;
+          const surface = isInWaterAt(this.px, this.pz)
+            ? 'water'
+            : this.px < -300 && this.pz > 300
+              ? 'snow'
+              : floorY > terrainY + 0.35 || (Math.abs(this.px) < 155 && Math.abs(this.pz + 485) < 155)
+                ? 'stone'
+                : 'grass';
+          soundEngine.playFootstep(surface, sprinting);
+        }
+      }
 
       const newTerrainY = Math.max(-0.55, this.getTerrainSurfaceY(this.px, this.pz, this.py));
       const newFloorY = Math.max(
@@ -3093,13 +3277,16 @@ export class BattleRoyaleEngine {
             soundEngine.playLanding(true);
             this.spawnImpactSpark(this.px, newFloorY + 0.15, this.pz, '#CBD5E1');
             this.jumpBob = -0.34;
+            this.landSquashTimer = 0.26;
           } else if (dropHeight > 2.4) {
             soundEngine.playLanding(false);
             this.spawnImpactSpark(this.px, newFloorY + 0.12, this.pz, '#E2E8F0');
             this.jumpBob = -0.22;
+            this.landSquashTimer = 0.22;
           }
         } else if (this.pvy < -5) {
           this.jumpBob = -0.22;
+          this.landSquashTimer = 0.18;
         }
         this.py = newFloorY;
         this.pvy = 0;
@@ -3200,6 +3387,7 @@ export class BattleRoyaleEngine {
             this.ammoReserve -= take;
             this.isReloading = false;
             this.reloadElapsed = 0;
+            soundEngine.playReloadClick('finish');
           }
         } else {
           this.isReloading = false;
@@ -3266,6 +3454,7 @@ export class BattleRoyaleEngine {
     this.chestOpenAnimTimer = Math.max(0, this.chestOpenAnimTimer - dt);
     this.pickupAnimTimer = Math.max(0, this.pickupAnimTimer - dt);
     this.smileTimer = Math.max(0, this.smileTimer - dt);
+    this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
     this.jumpBob = THREE.MathUtils.damp(this.jumpBob, 0, 10, dt);
     this.playerRig.weaponGroup.position.z =
       (this.playerRig.isGlb ? 0.22 : 0.24) - this.recoilKick * 0.08;
@@ -3336,8 +3525,9 @@ export class BattleRoyaleEngine {
       this.playerRig.leftCalfPivot.rotation.x = 0.2;
       this.playerRig.rightCalfPivot.rotation.x = 0.2;
     } else {
-      const targetBodyY = crouching ? -0.24 : moving ? Math.abs(Math.sin(t * 11)) * 0.05 : Math.sin(t * 2.2) * 0.02;
-      const targetBodyScaleY = crouching ? 0.74 : 0.88;
+      const landDip = this.landSquashTimer > 0 ? Math.sin((this.landSquashTimer / 0.26) * Math.PI) * 0.14 : 0;
+      const targetBodyY = (crouching ? -0.24 : moving ? Math.abs(Math.sin(this.stridePhase)) * 0.055 : Math.sin(t * 2.2) * 0.02) - landDip;
+      const targetBodyScaleY = (crouching ? 0.74 : 0.88) - landDip * 0.45;
       this.playerRig.bodyGroup.position.y = THREE.MathUtils.damp(this.playerRig.bodyGroup.position.y, targetBodyY, 14, dt);
       this.playerRig.bodyGroup.scale.y = THREE.MathUtils.damp(this.playerRig.bodyGroup.scale.y, targetBodyScaleY, 14, dt);
       this.playerRig.bodyGroup.rotation.x = THREE.MathUtils.damp(
@@ -3433,24 +3623,28 @@ export class BattleRoyaleEngine {
         const holdingGun = this.activeSlot >= 0 && !this.buildMode;
         this.playerRig.setHandGrip(isAds ? 0.9 : 0.2, holdingGun || this.activeSlot === -1 ? 0.95 : 0.2);
 
-        const runFreq = speedMag > 11 ? 14 : 11;
-        const runAmp = speedMag > 11 ? 0.72 : 0.55;
-        this.playerRig.leftLeg.rotation.x = airborne ? -0.42 : moving ? Math.sin(t * runFreq) * runAmp : 0;
-        this.playerRig.rightLeg.rotation.x = airborne ? 0.22 : moving ? -Math.sin(t * runFreq) * runAmp : 0;
-        this.playerRig.leftCalfPivot.rotation.x = airborne ? 0.85 : crouching ? 0.65 : moving ? Math.max(0, -Math.cos(t * runFreq) * 0.65) : 0.04;
-        this.playerRig.rightCalfPivot.rotation.x = airborne ? 0.72 : crouching ? 0.65 : moving ? Math.max(0, Math.cos(t * runFreq) * 0.65) : 0.04;
+        const strideAmp = speedMag > 11 ? 0.74 : crouching ? 0.36 : 0.56;
+        const swingSin = Math.sin(this.stridePhase);
+        const swingCos = Math.cos(this.stridePhase);
+        this.playerRig.leftLeg.rotation.x = airborne ? -0.42 : moving ? swingSin * strideAmp : 0;
+        this.playerRig.rightLeg.rotation.x = airborne ? 0.22 : moving ? -swingSin * strideAmp : 0;
+        this.playerRig.leftCalfPivot.rotation.x = airborne ? 0.85 : crouching ? 0.65 : moving ? Math.max(0, -swingCos * 0.68) : 0.04;
+        this.playerRig.rightCalfPivot.rotation.x = airborne ? 0.72 : crouching ? 0.65 : moving ? Math.max(0, swingCos * 0.68) : 0.04;
 
-        const aimArmX = -1.38 - this.recoilKick * 0.18;
-        this.playerRig.rightArm.rotation.x = holdingGun ? aimArmX : moving ? Math.sin(t * runFreq) * 0.48 : 0;
+        const reloadTilt = this.isReloading ? -0.35 + Math.sin(t * 14) * 0.22 : 0;
+        const aimArmX = -1.38 - this.recoilKick * 0.18 + reloadTilt;
+        this.playerRig.rightArm.rotation.x = holdingGun ? aimArmX : moving ? swingSin * 0.48 : 0;
         this.playerRig.leftArm.rotation.x = this.isUsingHeal
           ? -1.32 + Math.sin(t * 9) * 0.12
-          : isAds
-            ? -1.1
-            : moving
-              ? -Math.sin(t * runFreq) * 0.48
-              : 0;
-        this.playerRig.rightForearmPivot.rotation.x = holdingGun ? -0.32 : moving ? -0.4 : -0.14;
-        this.playerRig.leftForearmPivot.rotation.x = this.isUsingHeal ? -0.65 : isAds ? -0.55 : moving ? -0.4 : -0.14;
+          : this.isReloading
+            ? -1.18 - Math.sin(t * 14) * 0.22
+            : isAds
+              ? -1.1
+              : moving
+                ? -swingSin * 0.48
+                : 0;
+        this.playerRig.rightForearmPivot.rotation.x = holdingGun ? -0.32 + reloadTilt * 0.5 : moving ? -0.4 : -0.14;
+        this.playerRig.leftForearmPivot.rotation.x = this.isUsingHeal ? -0.65 : this.isReloading ? -0.78 : isAds ? -0.55 : moving ? -0.4 : -0.14;
         this.playerRig.rightArm.rotation.z = -0.1;
         this.playerRig.leftArm.rotation.z = 0.1;
       }
@@ -3488,12 +3682,16 @@ export class BattleRoyaleEngine {
   private updateCamera(dt: number) {
     if (this.phase === 'bus') {
       const targetCam = _vec3A.set(
-        this.px + Math.sin(this.camYaw) * 26,
-        this.py + 10 + Math.sin(this.camPitch) * 14,
-        this.pz + Math.cos(this.camYaw) * 26
+        this.px + Math.sin(this.camYaw) * 30,
+        this.py + 5 + Math.sin(this.camPitch) * 10,
+        this.pz + Math.cos(this.camYaw) * 30
       );
       this.camera.position.lerp(targetCam, 1 - Math.exp(-10 * dt));
-      this.camera.lookAt(this.px, this.py + 2, this.pz);
+      this.camera.lookAt(
+        this.px - Math.sin(this.camYaw) * 26,
+        this.py - 5,
+        this.pz - Math.cos(this.camYaw) * 26
+      );
       return;
     }
 
@@ -3502,17 +3700,18 @@ export class BattleRoyaleEngine {
     const isSniper = item && WEAPONS[item.specId]?.category === 'sniper';
     const speedMag = Math.hypot(this.pvx, this.pvz);
     const isSprinting = (speedMag > 11.2 || this.slidingTimer > 0) && !ads && !this.activeVehicle;
+    const baseFov = this.resolvedGraphics.fov;
     const targetFov = ads
       ? isSniper
         ? 24
-        : 46
+        : Math.max(38, baseFov - 28)
       : this.phase === 'skydive'
-        ? 84
+        ? Math.min(110, baseFov + 9)
         : this.activeVehicle
-          ? 76 + Math.min(10, Math.abs(this.activeVehicle.speed) * 0.25)
+          ? Math.min(110, baseFov + 2 + Math.min(10, Math.abs(this.activeVehicle.speed) * 0.25))
           : isSprinting
-            ? 85
-            : 75;
+            ? Math.min(110, baseFov + 10)
+            : baseFov;
 
     this.currentFov = THREE.MathUtils.damp(this.currentFov, targetFov, 10, dt);
     if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
@@ -3520,7 +3719,8 @@ export class BattleRoyaleEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    const camDist = this.phase === 'skydive' ? 8.5 : this.activeVehicle ? 8.8 : ads ? 2.6 : 5.4;
+    const baseCamDist = this.resolvedGraphics.cameraDistance;
+    const camDist = this.phase === 'skydive' ? baseCamDist + 3.1 : this.activeVehicle ? baseCamDist + 3.4 : ads ? Math.max(2.2, baseCamDist * 0.48) : baseCamDist;
     const shoulder = this.activeVehicle ? 0 : ads ? 1.15 : 1.05;
     const horizDist = camDist * Math.cos(this.camPitch);
     const vertDist = camDist * Math.sin(this.camPitch);
@@ -3529,9 +3729,24 @@ export class BattleRoyaleEngine {
     const shakeX = this.recoilKick > 0 ? (Math.random() - 0.5) * 0.2 * this.recoilKick : 0;
     const shakeY = this.recoilKick > 0 ? 0.2 * this.recoilKick : 0;
 
-    const desiredX = this.px + Math.sin(this.camYaw) * horizDist + Math.cos(this.camYaw) * shoulder + shakeX;
-    const desiredZ = this.pz + Math.cos(this.camYaw) * horizDist - Math.sin(this.camYaw) * shoulder;
-    const desiredY = Math.max(groundHeightAt(desiredX, desiredZ) + 0.6, this.py + (this.activeVehicle ? 2.8 : 2.1) + vertDist + shakeY + this.jumpBob);
+    let desiredX = this.px + Math.sin(this.camYaw) * horizDist + Math.cos(this.camYaw) * shoulder + shakeX;
+    let desiredZ = this.pz + Math.cos(this.camYaw) * horizDist - Math.sin(this.camYaw) * shoulder;
+    let desiredY = Math.max(groundHeightAt(desiredX, desiredZ) + 0.6, this.py + (this.activeVehicle ? 2.8 : 2.1) + vertDist + shakeY + this.jumpBob);
+
+    if (this.phase === 'combat') {
+      const pivotY = this.py + (this.activeVehicle ? 2.2 : 1.75);
+      const wallHit = this.segmentHitsStaticCollider(this.px, pivotY, this.pz, desiredX, desiredY, desiredZ);
+      if (wallHit) {
+        const dx = wallHit.x - this.px;
+        const dy = wallHit.y - pivotY;
+        const dz = wallHit.z - this.pz;
+        const len = Math.max(0.01, Math.hypot(dx, dy, dz));
+        const pull = Math.max(0.45, len - 0.55);
+        desiredX = this.px + (dx / len) * pull;
+        desiredY = pivotY + (dy / len) * pull;
+        desiredZ = this.pz + (dz / len) * pull;
+      }
+    }
 
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredX, 18, dt);
     this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, desiredY, 18, dt);
@@ -3551,6 +3766,19 @@ export class BattleRoyaleEngine {
 
   private updateStorm(dt: number) {
     if (this.phase === 'bus' || this.phase === 'ended') return;
+
+    if (this.mode === 'team_rumble' && this.teamRumbleState) {
+      this.teamRumbleState = tickTeamRumbleTimer(this.teamRumbleState, dt);
+      if (this.teamRumbleState.winnerTeam) {
+        this.finishMatch(this.teamRumbleState.winnerTeam === 'blue');
+        return;
+      }
+      this.stormRadius = Math.max(260, this.stormRadius - dt * 1.4);
+      this.stormMesh.position.set(this.stormCenter.x, 120, this.stormCenter.z);
+      this.stormMesh.scale.set(this.stormRadius, 1, this.stormRadius);
+      return;
+    }
+
     const spec = STORM_PHASES[Math.min(this.stormPhase, STORM_PHASES.length - 1)];
 
     this.stormTimer -= dt;
@@ -3613,23 +3841,57 @@ export class BattleRoyaleEngine {
     this.botSkirmishTimer += dt;
     if (this.phase === 'combat' && this.botSkirmishTimer >= 2.1) {
       this.botSkirmishTimer = 0;
-      const distantEnemies = this.bots.filter(
-        (b) => b.alive && !b.isAlly && Math.hypot(b.x - this.px, b.z - this.pz) > 195
-      );
-      if (distantEnemies.length >= 2) {
-        const a = distantEnemies[Math.floor(Math.random() * distantEnemies.length)];
-        const b = distantEnemies[Math.floor(Math.random() * distantEnemies.length)];
-        if (a !== b && a.teamId !== b.teamId) {
-          b.alive = false;
-          this.pushKillFeed(a.name, b.name, WEAPONS[a.weaponId]?.name ?? 'Rifle', false);
-          this.checkMatchVictory();
+      if (this.mode === 'team_rumble' && this.teamRumbleState) {
+        const blues = this.bots.filter((b) => b.alive && b.isAlly);
+        const reds = this.bots.filter((b) => b.alive && !b.isAlly);
+        if (blues.length > 0 && reds.length > 0) {
+          const blueKills = Math.random() > 0.48;
+          const killer = blueKills ? blues[Math.floor(Math.random() * blues.length)] : reds[Math.floor(Math.random() * reds.length)];
+          const victim = blueKills ? reds[Math.floor(Math.random() * reds.length)] : blues[Math.floor(Math.random() * blues.length)];
+          if (Math.hypot(victim.x - this.px, victim.z - this.pz) > 125) {
+            victim.alive = false;
+            victim.respawnTimer = 4.2;
+            this.teamRumbleState = applyTeamRumbleKill(this.teamRumbleState, blueKills ? 'blue' : 'red');
+            this.pushKillFeed(killer.name, victim.name, WEAPONS[killer.weaponId]?.name ?? 'Rifle', false);
+            if (this.teamRumbleState.winnerTeam) {
+              this.finishMatch(this.teamRumbleState.winnerTeam === 'blue');
+            }
+          }
+        }
+      } else {
+        const distantEnemies = this.bots.filter(
+          (b) => b.alive && !b.isAlly && Math.hypot(b.x - this.px, b.z - this.pz) > 195
+        );
+        if (distantEnemies.length >= 2) {
+          const a = distantEnemies[Math.floor(Math.random() * distantEnemies.length)];
+          const b = distantEnemies[Math.floor(Math.random() * distantEnemies.length)];
+          if (a !== b && a.teamId !== b.teamId) {
+            b.alive = false;
+            this.pushKillFeed(a.name, b.name, WEAPONS[a.weaponId]?.name ?? 'Rifle', false);
+            this.checkMatchVictory();
+          }
         }
       }
     }
 
     const nearby: Array<{ bot: BotActor; dist: number }> = [];
     for (const bot of this.bots) {
-      if (!bot.alive) continue;
+      if (!bot.alive) {
+        if (this.mode === 'team_rumble' && typeof bot.respawnTimer === 'number') {
+          bot.respawnTimer -= dt;
+          if (bot.respawnTimer <= 0) {
+            bot.respawnTimer = undefined;
+            bot.alive = true;
+            bot.hp = 100;
+            bot.shield = 50;
+            const sideX = bot.isAlly ? -120 : 120;
+            bot.x = this.stormCenter.x + sideX + (Math.random() - 0.5) * 90;
+            bot.z = this.stormCenter.z + (Math.random() - 0.5) * 140;
+            bot.y = Math.max(4, groundHeightAt(bot.x, bot.z)) + 24;
+          }
+        }
+        continue;
+      }
       bot.fireCooldown = Math.max(0, bot.fireCooldown - dt);
       bot.buildCooldown = Math.max(0, bot.buildCooldown - dt);
 
@@ -3738,10 +4000,11 @@ export class BattleRoyaleEngine {
         rig.root.position.set(b.x, b.y, b.z);
         rig.root.rotation.y = b.yaw;
         rig.gliderGroup.visible = b.y > groundHeightAt(b.x, b.z) + 3.5;
+        rig.setEquippedWeapon?.(b.weaponId, '#38BDF8');
         if (rig.allyRing) {
-          rig.allyRing.visible = b.isAlly;
-          const rMat = rig.allyRing.material as THREE.MeshBasicMaterial;
-          rMat.color.set(b.isDowned ? '#EF4444' : '#38BDF8');
+          rig.allyRing.visible = b.isAlly || this.mode === 'team_rumble';
+          const ringHex = b.isDowned ? '#EF4444' : b.isAlly ? '#38BDF8' : '#EF4444';
+          rig.setAllyRingColor?.(ringHex);
         }
         const t = this.timer.getElapsed();
         if (b.isDowned) {
@@ -3888,16 +4151,22 @@ export class BattleRoyaleEngine {
       this.animatedParts.grassUniforms.uTime.value = t;
     }
     this.animatedParts.waterfallStrips.forEach((ws, idx) => {
-      ws.position.y = 40.5 + Math.sin(t * 6 + idx) * 0.7;
+      const baseY = typeof ws.userData.baseY === 'number' ? ws.userData.baseY : 20.5;
+      ws.position.y = baseY + Math.sin(t * 6 + idx) * 0.7;
     });
     if (this.animatedParts.lavaPool) {
-      this.animatedParts.lavaPool.position.y = 42.5 + Math.sin(t * 2) * 0.35;
+      const baseLavaY =
+        typeof this.animatedParts.lavaPool.userData.baseY === 'number'
+          ? this.animatedParts.lavaPool.userData.baseY
+          : 58.2;
+      this.animatedParts.lavaPool.position.y = baseLavaY + Math.sin(t * 2) * 0.35;
     }
     this.animatedParts.volcanoSmokePuffs.forEach((p) => {
       const cycle = (t * 0.14 + p.phase) % 1;
+      const baseSmokeY = typeof p.mesh.userData.baseY === 'number' ? p.mesh.userData.baseY : 68;
       p.mesh.position.set(
         p.baseX + Math.sin(t * 1.4 + p.phase * 6) * 5,
-        56 + cycle * 105,
+        baseSmokeY + cycle * 95,
         p.baseZ + Math.cos(t * 1.2 + p.phase * 6) * 5
       );
       p.mesh.scale.setScalar(0.9 + cycle * 1.8);
@@ -4506,7 +4775,7 @@ export class BattleRoyaleEngine {
       this.elimBanner = { victim: 'REI BRITÂNICO', xp: 750, at: performance.now() };
       this.statusBanner = 'REI BRITÂNICO DERROTADO! Espada Mítica do Rei (100 Dano) dropada!';
       this.statusBannerTimer = 4.8;
-      this.pushKillFeed(this.saveData.playerName, 'Rei Britânico', 'Bastião Nordeste', true);
+      this.pushKillFeed(this.saveData.playerName, 'Rei Britânico', 'Palácio Real', true);
     }
   }
 
@@ -4899,12 +5168,17 @@ export class BattleRoyaleEngine {
       };
     });
 
+    const speedMagNow = Math.hypot(this.pvx, this.pvz);
+    const crouchingNow =
+      (this.keys.has('ControlLeft') || this.crouchToggled || this.touchCrouchActive) &&
+      this.phase === 'combat';
+
     this.callbacks.onHudUpdate({
       phase: this.phase,
       mode: this.mode,
       buildEnabled: this.buildEnabled,
       aliveCount,
-      totalPlayers: 100,
+      totalPlayers: this.mode === 'team_rumble' ? 40 : 100,
       eliminations: this.eliminations,
       assists: 0,
       damageDealt: this.damageDealt,
@@ -4989,6 +5263,22 @@ export class BattleRoyaleEngine {
       timeOfDay: this.timeOfDay,
       isSwimming: this.isSwimming,
       isSliding: this.slidingTimer > 0,
+      isCrouching: crouchingNow,
+      moveSpeedRatio: Math.min(1, speedMagNow / 14.2),
+      liveFps: this.liveFps,
+      fpsCap: this.resolvedGraphics.fpsLimit,
+      renderScaleLabel: this.settings.enable4K ? '4K ULTRA' : `${Math.round(this.resolvedGraphics.pixelRatio * 100)}%`,
+      connectedPlayersCount: 1 + this.remotePlayers.size,
+      teamRumble: this.teamRumbleState
+        ? {
+            blueScore: this.teamRumbleState.blueScore,
+            redScore: this.teamRumbleState.redScore,
+            scoreLimit: this.teamRumbleState.scoreLimit,
+            timeRemaining: Math.ceil(this.teamRumbleState.timeRemaining),
+            playerTeam: this.teamRumbleState.playerTeam,
+            respawningIn: this.playerRespawnTimer > 0 ? Math.ceil(this.playerRespawnTimer) : 0,
+          }
+        : null,
     });
   }
 
@@ -4998,7 +5288,9 @@ export class BattleRoyaleEngine {
     const h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(w, h);
+    this.renderer.render(this.scene, this.camera);
   }
 
   private afterDraw(cb: () => void) {
@@ -5022,63 +5314,81 @@ export class BattleRoyaleEngine {
     this.frameId = window.setTimeout(poll, 5);
   }
 
+  public getLocalPlayerSnapshot(): Omit<RemotePlayerSnapshot, 'id' | 'name' | 'skinId' | 'isAlly'> {
+    const activeItem = this.activeSlot >= 0 ? this.inventory[this.activeSlot] : null;
+    return {
+      x: this.px,
+      y: this.py,
+      z: this.pz,
+      yaw: this.camYaw + Math.PI,
+      hp: Math.round(this.hp),
+      shield: Math.round(this.shield),
+      weaponId: activeItem?.specId ?? 'pick_padrao',
+      phase: this.phase,
+    };
+  }
+
+  public syncRemotePlayers(snapshots: RemotePlayerSnapshot[]) {
+    const seen = new Set<string>();
+    for (const snap of snapshots) {
+      seen.add(snap.id);
+      let entry = this.remotePlayers.get(snap.id);
+      if (!entry) {
+        const rig = createCartoonCharacter(snap.skinId, 'pick_padrao', 'glider_padrao', {
+          isAlly: snap.isAlly,
+        });
+        rig.setAllyRingColor?.(snap.isAlly ? '#38BDF8' : '#EF4444');
+        this.scene.add(rig.root);
+        entry = { snap, rig };
+        this.remotePlayers.set(snap.id, entry);
+      }
+      entry.snap = snap;
+      entry.rig.root.visible = snap.phase !== 'bus' && snap.hp > 0;
+      entry.rig.root.position.lerp(_vec3A.set(snap.x, snap.y, snap.z), 0.45);
+      entry.rig.root.rotation.y = snap.yaw;
+      if (snap.weaponId && snap.weaponId !== 'pick_padrao') {
+        entry.rig.pickaxeGroup.visible = false;
+        entry.rig.weaponGroup.visible = true;
+        entry.rig.setEquippedWeapon?.(snap.weaponId, '#38BDF8');
+      } else {
+        entry.rig.pickaxeGroup.visible = true;
+        entry.rig.weaponGroup.visible = false;
+      }
+    }
+    for (const [id, entry] of this.remotePlayers.entries()) {
+      if (!seen.has(id)) {
+        this.scene.remove(entry.rig.root);
+        entry.rig.dispose?.();
+        this.remotePlayers.delete(id);
+      }
+    }
+  }
+
   private tick = () => {
     if (this.disposed) return;
+    const nowMs = performance.now();
+    if (!this.isSoftwareGl && this.lastRenderTimeMs > 0 && this.resolvedGraphics.fpsLimit < 200) {
+      const elapsedMs = nowMs - this.lastRenderTimeMs;
+      if (elapsedMs + 0.6 < this.resolvedGraphics.frameIntervalMs) {
+        this.frameId = requestAnimationFrame(this.tick);
+        return;
+      }
+    }
+    this.lastRenderTimeMs = nowMs;
+
     this.timer.update();
     const dt = Math.min(0.05, this.timer.getDelta());
 
-    // Automatic 60 FPS dynamic distance & shadow optimizer
-    if (!this.isSoftwareGl && this.settings.graphicsQuality !== 'low') {
-      this.fpsAccumTime += dt;
-      this.fpsAccumFrames += 1;
-      if (this.fpsAccumTime >= 1.25) {
-        const avgFps = this.fpsAccumFrames / this.fpsAccumTime;
-        this.fpsAccumTime = 0;
-        this.fpsAccumFrames = 0;
+    this.fpsAccumTime += dt;
+    this.fpsAccumFrames += 1;
+    if (this.fpsAccumTime >= 0.5) {
+      this.liveFps = Math.max(1, Math.round(this.fpsAccumFrames / this.fpsAccumTime));
+      this.fpsAccumTime = 0;
+      this.fpsAccumFrames = 0;
+    }
 
-        const prevTier = this.autoPerfTier;
-        if (avgFps < 46 && this.autoPerfTier < 2) {
-          this.autoPerfTier = (this.autoPerfTier + 1) as 0 | 1 | 2;
-        } else if (avgFps >= 57 && this.autoPerfTier > 0) {
-          this.autoPerfTier = (this.autoPerfTier - 1) as 0 | 1 | 2;
-        }
-
-        if (this.autoPerfTier !== prevTier) {
-          const basePr =
-            this.settings.graphicsQuality === 'ultra'
-              ? clampPixelRatio(window.devicePixelRatio, 1.75)
-              : this.settings.graphicsQuality === 'high'
-                ? clampPixelRatio(window.devicePixelRatio, 1.4)
-                : 1;
-          const targetPr =
-            this.autoPerfTier === 2 ? 1.0 : this.autoPerfTier === 1 ? Math.min(basePr, 1.15) : basePr;
-          this.renderer.setPixelRatio(targetPr);
-          this.handleResize();
-
-          const d = this.autoPerfTier === 2 ? 48 : this.autoPerfTier === 1 ? 68 : 95;
-          this.keyLight.shadow.camera.left = -d;
-          this.keyLight.shadow.camera.right = d;
-          this.keyLight.shadow.camera.top = d;
-          this.keyLight.shadow.camera.bottom = -d;
-          this.keyLight.shadow.camera.updateProjectionMatrix();
-
-          if (this.dustPoints) {
-            this.dustPoints.visible =
-              this.autoPerfTier === 0 &&
-              (this.settings.graphicsQuality === 'high' || this.settings.graphicsQuality === 'ultra');
-          }
-          if (this.animatedParts?.dustMotes) {
-            this.animatedParts.dustMotes.visible = this.autoPerfTier < 2;
-          }
-        }
-      }
-
-      if (this.renderer.shadowMap.enabled) {
-        this.shadowFrameTick = (this.shadowFrameTick + 1) % (this.autoPerfTier === 2 ? 3 : this.autoPerfTier === 1 ? 2 : 1);
-        if (this.shadowFrameTick === 0) {
-          this.renderer.shadowMap.needsUpdate = true;
-        }
-      }
+    if (!this.isSoftwareGl && this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
     }
 
     if (this.phase !== 'ended') {
@@ -5088,7 +5398,26 @@ export class BattleRoyaleEngine {
         this.statusBannerTimer = Math.max(0, this.statusBannerTimer - dt);
       }
 
-      this.updatePlayer(dt);
+      if (this.playerRespawnTimer > 0) {
+        this.playerRespawnTimer = Math.max(0, this.playerRespawnTimer - dt);
+        if (this.playerRespawnTimer <= 0) {
+          this.hp = 100;
+          this.shield = 50;
+          this.px = this.stormCenter.x - 110 + (Math.random() - 0.5) * 70;
+          this.pz = this.stormCenter.z + (Math.random() - 0.5) * 90;
+          this.py = Math.max(24, groundHeightAt(this.px, this.pz) + 88);
+          this.pvy = -8;
+          this.phase = 'skydive';
+          this.gliderOpen = true;
+          this.playerRig.root.visible = true;
+          this.playerRig.gliderGroup.visible = true;
+          this.statusBanner = 'Renascendo! Pouse e volte ao combate!';
+          this.statusBannerTimer = 2.8;
+        }
+      } else {
+        this.updatePlayer(dt);
+      }
+
       this.updateCamera(dt);
       this.updateStorm(dt);
       this.updateBotsAndPool(dt);
@@ -5139,6 +5468,11 @@ export class BattleRoyaleEngine {
     for (const rig of this.rigPool) {
       rig.dispose?.();
     }
+    for (const entry of this.remotePlayers.values()) {
+      this.scene.remove(entry.rig.root);
+      entry.rig.dispose?.();
+    }
+    this.remotePlayers.clear();
     if (this.mapRoot) {
       this.scene.remove(this.mapRoot);
       this.mapRoot = null;

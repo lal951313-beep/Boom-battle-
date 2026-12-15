@@ -27,7 +27,8 @@ import {
   subscribeLobbyAccountListen,
 } from './state/firebaseClient';
 import { shouldKeepLobbyListenActive } from './state/firestoreResilience';
-import { roomSync } from './state/roomSync';
+import { MODE_PARTY_LIMITS } from './game/rules';
+import { roomSync, RoomSyncStatus } from './state/roomSync';
 import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
 import {
   BattlePassReward,
@@ -48,14 +49,44 @@ import {
   RoomState,
 } from './types/game';
 
+function getInitialLaunchParams(): {
+  screen: 'lobby' | 'match';
+  mode: GameMode;
+  initialPhase: 'bus' | 'combat';
+} {
+  if (typeof window === 'undefined') {
+    return { screen: 'lobby', mode: 'squad', initialPhase: 'bus' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawMode = params.get('mode');
+  const validMode: GameMode =
+    rawMode === 'solo' ||
+    rawMode === 'duo' ||
+    rawMode === 'trio' ||
+    rawMode === 'squad' ||
+    rawMode === 'team_rumble'
+      ? rawMode
+      : 'squad';
+  const autostart = params.get('autostart') === '1';
+  const rawPhase = params.get('phase');
+  return {
+    screen: autostart ? 'match' : 'lobby',
+    mode: validMode,
+    initialPhase: autostart && rawPhase === 'combat' ? 'combat' : 'bus',
+  };
+}
+
 export default function App() {
+  const initialLaunch = useMemo(() => getInitialLaunchParams(), []);
   const [saveData, setSaveData] = useState<PlayerSaveData>(() => loadSaveData());
-  const [screen, setScreen] = useState<'lobby' | 'match'>('lobby');
+  const [screen, setScreen] = useState<'lobby' | 'match'>(initialLaunch.screen);
   const [activeTab, setActiveTab] = useState<LobbyTab>('play');
-  const [mode, setMode] = useState<GameMode>('squad');
+  const [mode, setMode] = useState<GameMode>(initialLaunch.mode);
   const [buildRule, setBuildRule] = useState<BuildRule>('build');
   const [invitedFriendIds, setInvitedFriendIds] = useState<string[]>(['f_lucas', 'f_gabi']);
+  const [selfReady, setSelfReady] = useState(true);
   const [activeRoom, setActiveRoom] = useState<RoomState | null>(null);
+  const [wsStatus, setWsStatus] = useState<RoomSyncStatus>(() => roomSync.getStatus());
   const [quickChats, setQuickChats] = useState<QuickChatMessage[]>([]);
   const [passCelebration, setPassCelebration] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>(() => voiceChat.getStatus());
@@ -116,10 +147,15 @@ export default function App() {
     voiceChat.setVoiceVolume(saveData.settings.voiceVolume);
     lobbyCtrlRef.current?.setSettings(saveData.settings);
     engineRef.current?.updateSettings(saveData.settings);
+    roomSync.identify(saveData.playerName, saveData.equippedSkin);
   }, [saveData, screen, mode, activeRoom]);
 
   useEffect(() => {
     return voiceChat.subscribe(setVoiceStatus);
+  }, []);
+
+  useEffect(() => {
+    return roomSync.subscribeStatus(setWsStatus);
   }, []);
 
   useEffect(() => {
@@ -203,6 +239,8 @@ export default function App() {
       if (ev.kind === 'room_update') {
         if (activeRoomRef.current?.code === ev.room.code) {
           setActiveRoom(ev.room);
+          setMode(ev.room.mode);
+          setBuildRule(ev.room.buildRule);
         }
       } else if (ev.kind === 'quick_chat') {
         setQuickChats((prev) => [...prev.slice(-14), ev.message]);
@@ -213,9 +251,27 @@ export default function App() {
           setMatchKey((k) => k + 1);
           setScreen('match');
         }
+      } else if (ev.kind === 'match_players') {
+        if (activeRoomRef.current?.code === ev.code && screenRef.current === 'match') {
+          engineRef.current?.syncRemotePlayers(ev.players);
+        }
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (screen !== 'match' || !activeRoom) return;
+    const timer = window.setInterval(() => {
+      const snap = engineRef.current?.getLocalPlayerSnapshot();
+      if (!snap) return;
+      roomSync.sendPlayerState({
+        ...snap,
+        name: saveRef.current.playerName,
+        skinId: saveRef.current.equippedSkin,
+      });
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [screen, activeRoom?.code]);
 
   useEffect(() => {
     if (screen !== 'lobby') return;
@@ -238,8 +294,10 @@ export default function App() {
     window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const levelInfo = useMemo(() => getLevelFromXp(saveData.xp), [saveData.xp]);
+
   const party = useMemo<PartyMember[]>(() => {
-    const maxOthers = mode === 'solo' ? 0 : mode === 'duo' ? 1 : mode === 'trio' ? 2 : 3;
+    const maxOthers = Math.max(0, MODE_PARTY_LIMITS[mode] - 1);
     const selfMember: PartyMember = {
       id: 'player',
       name: saveData.playerName,
@@ -247,12 +305,36 @@ export default function App() {
       skinId: saveData.equippedSkin,
       backBlingId: saveData.equippedBackBling,
       pickaxeId: saveData.equippedPickaxe,
-      ready: true,
+      ready: selfReady,
       speaking: voiceStatus.speaking,
       muted: saveData.voiceSettings.muted,
+      isLeader: !activeRoom || activeRoom.hostName === saveData.playerName,
+      level: levelInfo.level,
+      isBot: false,
     };
-    const friendsInParty = invitedFriendIds
-      .slice(0, maxOthers)
+
+    const remoteMembers: PartyMember[] = activeRoom
+      ? activeRoom.members
+          .filter((m) => m.name !== saveData.playerName)
+          .slice(0, maxOthers)
+          .map((m) => ({
+            id: m.id,
+            name: m.name,
+            isPlayer: false,
+            skinId: m.skinId,
+            pickaxeId: 'pick_padrao',
+            ready: m.ready,
+            speaking: false,
+            muted: false,
+            isLeader: m.name === activeRoom.hostName,
+            level: 12,
+            isBot: false,
+          }))
+      : [];
+
+    const remainingSlots = Math.max(0, maxOthers - remoteMembers.length);
+    const friendsInParty: PartyMember[] = invitedFriendIds
+      .slice(0, remainingSlots)
       .map((fid) => saveData.friends.find((f) => f.id === fid))
       .filter((f): f is NonNullable<typeof f> => Boolean(f))
       .map((f) => ({
@@ -264,11 +346,12 @@ export default function App() {
         ready: true,
         speaking: false,
         muted: false,
+        isLeader: false,
+        level: f.level,
+        isBot: true,
       }));
-    return [selfMember, ...friendsInParty];
-  }, [mode, invitedFriendIds, saveData, voiceStatus.speaking]);
-
-  const levelInfo = useMemo(() => getLevelFromXp(saveData.xp), [saveData.xp]);
+    return [selfMember, ...remoteMembers, ...friendsInParty];
+  }, [mode, invitedFriendIds, saveData, voiceStatus.speaking, selfReady, activeRoom, levelInfo.level]);
 
   const unlockedEmotes = useMemo(() => {
     const owned = COSMETICS.filter(
@@ -320,7 +403,7 @@ export default function App() {
         saveData.equippedWrap,
         Boolean(saveData.isDev)
       );
-      if (activeTab !== 'battlepass') {
+      if (activeTab !== 'battlepass' && activeTab !== 'locker') {
         try {
           lobbyCtrlRef.current.setBattlePassPreview(false);
         } catch (err) {
@@ -460,6 +543,7 @@ export default function App() {
         buildEnabled: buildRule === 'build',
         roomCode: activeRoomRef.current?.code ?? null,
         settings: saveRef.current.settings,
+        initialPhase: initialLaunch.initialPhase,
       }
     );
     engineRef.current = engine;
@@ -725,6 +809,34 @@ export default function App() {
     []
   );
 
+  const handlePreviewLockerItem = useCallback((item: CosmeticItem) => {
+    if (!lobbyCtrlRef.current) return;
+    try {
+      lobbyCtrlRef.current.setBattlePassPreview(true, {
+        type: item.type,
+        id: item.id,
+        skinId: saveRef.current.equippedSkin,
+      });
+    } catch (err) {
+      console.warn('[LockerPreview] Erro ao exibir item no palco 3D:', err);
+    }
+  }, []);
+
+  const handleToggleReady = () => {
+    soundEngine.playClick();
+    setSelfReady((prev) => {
+      const next = !prev;
+      roomSync.setReady(next);
+      return next;
+    });
+  };
+
+  const handleTrimPartyToMode = (targetMode: GameMode) => {
+    const maxOthers = Math.max(0, MODE_PARTY_LIMITS[targetMode] - 1);
+    setInvitedFriendIds((prev) => prev.slice(0, maxOthers));
+    showToast(`Grupo ajustado para ${maxOthers + 1} jogador(es).`);
+  };
+
   const handleAddFriend = (name: string) => {
     soundEngine.playClick();
     const id = `friend_${Date.now()}`;
@@ -754,6 +866,10 @@ export default function App() {
 
   const handleRemoveFromParty = (memberId: string) => {
     soundEngine.playClick();
+    if (activeRoom?.members.some((m) => m.id === memberId)) {
+      roomSync.kickRoomMember(memberId);
+      return;
+    }
     setInvitedFriendIds((prev) => prev.filter((id) => id !== memberId));
   };
 
@@ -777,6 +893,7 @@ export default function App() {
 
   const handleLeaveRoom = () => {
     soundEngine.playClick();
+    roomSync.leaveRoom();
     setActiveRoom(null);
     showToast('Saiu da sala.');
   };
@@ -886,6 +1003,8 @@ export default function App() {
     <div
       className="relative w-full h-full bg-[#0B1220] overflow-hidden"
       data-screen={screen}
+      data-mode={mode}
+      data-phase={hud?.phase ?? 'lobby'}
       data-lobby-listen={String(lobbyListenActive)}
     >
       {screen === 'lobby' ? (
@@ -893,15 +1012,15 @@ export default function App() {
           <div ref={lobbyMountRef} className="fixed inset-0 z-0" />
 
           {/* FORTNITE-STYLE TOP BAR */}
-          <header className="fixed top-0 inset-x-0 z-30 h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 bg-gradient-to-b from-[#0F244A]/95 to-[#08132B]/95 border-b-[3px] border-[#FFD400] shadow-[0_6px_22px_rgba(0,0,0,0.48)]">
+          <header className="fixed top-0 inset-x-0 z-30 h-11 [@media(min-height:520px)]:h-14 sm:[@media(min-height:520px)]:h-16 px-2 sm:px-4 lg:px-6 flex items-center justify-between gap-2 lg:gap-6 bg-gradient-to-b from-[#0F244A]/95 to-[#08132B]/95 border-b-[3px] border-[#FFD400] shadow-[0_6px_22px_rgba(0,0,0,0.48)]">
             <span
               onClick={handleLogoSecretClick}
-              className="font-hud text-xl sm:text-2xl font-black italic uppercase tracking-wide text-[#FFE600] fn-text-outline whitespace-nowrap shrink-0 select-none cursor-pointer"
+              className="font-hud text-base sm:text-xl lg:text-2xl font-black italic uppercase tracking-wide text-[#FFE600] fn-text-outline whitespace-nowrap shrink-0 select-none cursor-pointer"
             >
               BOOM BATTLE
             </span>
 
-            <nav className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto py-1">
+            <nav className="flex-1 min-w-0 flex items-center justify-start lg:justify-center gap-1 sm:gap-1.5 lg:gap-2.5 overflow-x-auto py-1">
               {(
                 [
                   ['play', 'Jogar'],
@@ -921,21 +1040,21 @@ export default function App() {
                     soundEngine.playClick();
                     setActiveTab(tab);
                   }}
-                  className={`fn-btn px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-hud font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer border-2 flex items-center gap-1.5 shadow-[0_4px_12px_rgba(0,0,0,0.38)] ${
+                  className={`fn-btn px-2 sm:px-3 lg:px-4 py-1 [@media(min-height:520px)]:py-1.5 lg:py-2 rounded-xl text-[11px] lg:text-sm font-hud font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer border-2 flex items-center gap-1 shadow-[0_4px_12px_rgba(0,0,0,0.38)] ${
                     activeTab === tab
                       ? 'bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF9500] border-white/80 text-white fn-text-outline shadow-[0_6px_18px_rgba(255,196,0,0.45)]'
                       : 'bg-[#102246]/80 text-white border-white/15 hover:border-[#38BDF8] hover:bg-[#173060] fn-text-outline'
                   }`}
                 >
-                  {tab === 'news' && <Newspaper className="w-3.5 h-3.5 hud-icon-shadow" />}
-                  {tab === 'account' && <UserCheck className="w-3.5 h-3.5 hud-icon-shadow" />}
-                  {tab === 'settings' && <Settings className="w-3.5 h-3.5 hud-icon-shadow" />}
+                  {tab === 'news' && <Newspaper className="w-3 h-3 lg:w-3.5 lg:h-3.5 hud-icon-shadow" />}
+                  {tab === 'account' && <UserCheck className="w-3 h-3 lg:w-3.5 lg:h-3.5 hud-icon-shadow" />}
+                  {tab === 'settings' && <Settings className="w-3 h-3 lg:w-3.5 lg:h-3.5 hud-icon-shadow" />}
                   <span>{label}</span>
                 </button>
               ))}
             </nav>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {saveData.isDev && (
                 <div className="hidden lg:flex items-center gap-1 px-3 py-1 rounded-full bg-gradient-to-b from-[#FFE600] to-[#FF9500] border-2 border-white/75 text-xs font-hud font-black text-white fn-text-outline whitespace-nowrap shadow-md">
                   <Crown className="w-3.5 h-3.5 hud-icon-shadow" />
@@ -950,7 +1069,7 @@ export default function App() {
                     voiceSettings: { ...prev.voiceSettings, enabled: !prev.voiceSettings.enabled },
                   }))
                 }
-                className={`fn-btn p-2.5 rounded-full hud-btn-fn cursor-pointer hidden sm:flex ${
+                className={`fn-btn p-2 rounded-full hud-btn-fn cursor-pointer hidden md:flex ${
                   saveData.voiceSettings.enabled
                     ? 'bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white'
                     : 'bg-gradient-to-b from-[#1D3158] to-[#0E1A33] text-slate-200'
@@ -964,8 +1083,8 @@ export default function App() {
                 )}
               </button>
 
-              <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#152B56] to-[#09152E] border-2 border-[#FFE600] shadow-[0_4px_14px_rgba(255,212,0,0.35)] text-xs sm:text-sm font-mono-num font-black text-[#FFE600] whitespace-nowrap shrink-0">
-                <Coins className="w-4 h-4 text-[#FFE600] hud-icon-shadow" />
+              <div className="flex items-center gap-1 px-2.5 sm:px-3.5 py-1 [@media(min-height:520px)]:py-1.5 rounded-full bg-gradient-to-b from-[#152B56] to-[#09152E] border-2 border-[#FFE600] shadow-[0_4px_14px_rgba(255,212,0,0.35)] text-xs lg:text-sm font-mono-num font-black text-[#FFE600] whitespace-nowrap shrink-0">
+                <Coins className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#FFE600] hud-icon-shadow" />
                 <span className="fn-text-outline !text-[#FFE600]">{saveData.bcoins.toLocaleString('pt-BR')}</span>
               </div>
             </div>
@@ -981,13 +1100,20 @@ export default function App() {
             activeRoom={activeRoom}
             quickChats={quickChats}
             passCelebration={passCelebration}
+            selfReady={selfReady}
+            wsConnected={wsStatus.connected}
+            wsOnlineCount={wsStatus.onlineCount}
+            onToggleReady={handleToggleReady}
+            onTrimPartyToMode={handleTrimPartyToMode}
             onSelectMode={(m) => {
               soundEngine.playClick();
               setMode(m);
+              if (activeRoom) roomSync.syncRoomMode(m, buildRule);
             }}
             onSelectBuildRule={(rule) => {
               soundEngine.playClick();
               setBuildRule(rule);
+              if (activeRoom) roomSync.syncRoomMode(mode, rule);
             }}
             onStartMatch={handleStartMatch}
             onTriggerEmote={() => {
@@ -1001,6 +1127,7 @@ export default function App() {
             onBuyPassBundle50={handleBuyPassBundle50}
             onClaimPassReward={handleClaimPassReward}
             onPreviewBattlePassItem={handlePreviewBattlePassItem}
+            onPreviewLockerItem={handlePreviewLockerItem}
             onAddFriend={handleAddFriend}
             onInviteFriend={handleInviteFriend}
             onRemoveFromParty={handleRemoveFromParty}
@@ -1091,6 +1218,8 @@ export default function App() {
                 engineRef.current?.triggerEmote(anim);
                 setEmoteWheelOpen(false);
               }}
+              settings={saveData.settings}
+              connectedPlayersCount={wsStatus.onlineCount}
             />
           )}
         </>
