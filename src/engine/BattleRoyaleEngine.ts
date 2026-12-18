@@ -18,6 +18,11 @@ import {
   WEAPONS,
 } from '../data/catalog';
 import {
+  FORTNITE_STORM_PHASES,
+  isWinterEventActive,
+  SEASON_NPCS,
+} from '../data/season1Data';
+import {
   ActorScreenMarker,
   BossHudInfo,
   BuildPieceType,
@@ -33,6 +38,8 @@ import {
   MatchSummary,
   MaterialType,
   MinimapMarker,
+  NpcDefinition,
+  NpcDialogueState,
   PartyMember,
   PlayerSaveData,
   Rarity,
@@ -215,20 +222,7 @@ interface BotActor {
   respawnTimer?: number;
 }
 
-interface StormPhaseSpec {
-  targetRadius: number;
-  waitTime: number;
-  shrinkTime: number;
-  damage: number;
-}
-
-const STORM_PHASES: StormPhaseSpec[] = [
-  { targetRadius: 740, waitTime: 28, shrinkTime: 22, damage: 1 },
-  { targetRadius: 440, waitTime: 22, shrinkTime: 20, damage: 2 },
-  { targetRadius: 230, waitTime: 18, shrinkTime: 18, damage: 5 },
-  { targetRadius: 100, waitTime: 14, shrinkTime: 14, damage: 8 },
-  { targetRadius: 28, waitTime: 10, shrinkTime: 14, damage: 12 },
-];
+const STORM_PHASES = FORTNITE_STORM_PHASES;
 
 export interface EngineCallbacks {
   onHudUpdate: (hud: MatchHudState) => void;
@@ -449,14 +443,30 @@ export class BattleRoyaleEngine {
   private stormTimer = STORM_PHASES[0].waitTime;
   private stormShrinking = false;
   private stormCenter = { x: 0, z: 0 };
-  private stormRadius = 1180;
-  private stormStartRadius = 1180;
+  private stormRadius = 1050;
+  private stormStartRadius = 1050;
   private stormStartCenter = { x: 0, z: 0 };
   private nextStormCenter = { x: 30, z: -30 };
   private nextStormRadius = STORM_PHASES[0].targetRadius;
   private stormDamageTick = 0;
   private mapPing: { x: number; z: number } | null = null;
   private pingBeam: THREE.Mesh;
+
+  // Season 1 NPCs & Winter Event Atmosphere
+  private npcs: Array<{
+    def: NpcDefinition;
+    rig: CharacterRig;
+    bubble: THREE.Sprite;
+    baseBubbleY: number;
+    x: number;
+    y: number;
+    z: number;
+  }> = [];
+  private activeNpcDialogue: NpcDialogueState | null = null;
+  private acceptedNpcQuestIds = new Set<string>();
+  private snowPoints: THREE.Points | null = null;
+  private xmasLights: THREE.Mesh[] = [];
+  private winterEventActive = isWinterEventActive();
 
   // Combatants & Pool
   private bots: BotActor[] = [];
@@ -687,6 +697,7 @@ export class BattleRoyaleEngine {
     this.busMesh.lookAt(this.busEnd);
     this.scene.add(this.busMesh);
 
+    this.acceptedNpcQuestIds = new Set(saveData.npcQuestsAccepted ?? []);
     const resolvedPlayerSkin = resolveMatchSkinId(saveData.equippedSkin);
     if (saveData.equippedSkin === 'default') {
       const skinMeta = getCosmetic(resolvedPlayerSkin);
@@ -836,6 +847,10 @@ export class BattleRoyaleEngine {
     }
 
     this.spawnExtraGroundLoot();
+    this.initSeasonNpcs();
+    if (this.winterEventActive) {
+      this.initWinterAtmosphere();
+    }
     this.mapReady = true;
 
     if (this.initialPhase === 'combat') {
@@ -1175,6 +1190,287 @@ export class BattleRoyaleEngine {
 
   public triggerInteract() {
     this.tryInteract();
+  }
+
+  public closeNpcDialogue() {
+    if (!this.activeNpcDialogue) return;
+    this.activeNpcDialogue = null;
+    this.emitHud();
+  }
+
+  public acceptNpcQuest(questId: string) {
+    this.acceptedNpcQuestIds.add(questId);
+    if (this.activeNpcDialogue && this.activeNpcDialogue.questId === questId) {
+      this.activeNpcDialogue = { ...this.activeNpcDialogue, questAccepted: true };
+    }
+    soundEngine.playClick();
+    this.emitHud();
+  }
+
+  public purchaseNpcItem(type: NpcDefinition['shopItemType']): boolean {
+    if (type === 'heal_shield') {
+      this.hp = 100;
+      this.shield = 100;
+      soundEngine.playHeal();
+      this.pickupNotice = { label: 'Poção Completa (100/100)', rarity: 'epic', at: performance.now() };
+    } else if (type === 'heal_hp') {
+      this.hp = Math.min(100, this.hp + 60);
+      soundEngine.playHeal();
+      this.pickupNotice = { label: '+60 Vida Restaurada', rarity: 'rare', at: performance.now() };
+    } else if (type === 'materials') {
+      this.materials.wood = Math.min(999, this.materials.wood + 120);
+      this.materials.stone = Math.min(999, this.materials.stone + 120);
+      soundEngine.playPickup();
+      this.pickupNotice = { label: '+120 Madeira & Pedra', rarity: 'uncommon', at: performance.now() };
+    } else if (type === 'weapon_epic') {
+      const spec = WEAPONS['ar_67'];
+      if (!spec) return false;
+      const emptyIdx = this.inventory.findIndex((s) => s === null);
+      const targetIdx = emptyIdx !== -1 ? emptyIdx : Math.max(0, this.activeSlot);
+      this.inventory[targetIdx] = {
+        specId: 'ar_67',
+        ammoInMag: spec.magSize,
+        count: 1,
+      };
+      this.ammoReserve = Math.min(999, this.ammoReserve + 60);
+      this.activeSlot = targetIdx;
+      this.buildMode = false;
+      this.updateWeaponVisibility();
+      soundEngine.playPickup();
+      this.pickupNotice = { label: spec.name, rarity: spec.rarity, at: performance.now() };
+    } else {
+      return false;
+    }
+    this.emitHud();
+    return true;
+  }
+
+  private createNpcSpeechBubbleTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 128, 128);
+      // Bubble body
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(16, 18, 96, 68, 22);
+      ctx.fill();
+      ctx.stroke();
+      // Tail
+      ctx.beginPath();
+      ctx.moveTo(48, 84);
+      ctx.lineTo(64, 110);
+      ctx.lineTo(80, 84);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Cover seam inside bubble
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(46, 76, 36, 12);
+      // Three dots
+      ctx.fillStyle = '#0F172A';
+      for (const dx of [40, 64, 88]) {
+        ctx.beginPath();
+        ctx.arc(dx, 52, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private initSeasonNpcs() {
+    if (this.npcs.length > 0) return;
+    const bubbleTex = this.createNpcSpeechBubbleTexture();
+    const bubbleMat = new THREE.SpriteMaterial({
+      map: bubbleTex,
+      transparent: true,
+      depthTest: true,
+    });
+    for (const def of SEASON_NPCS) {
+      const spot = findNearestDryLand(def.x, def.z, 1.5, 0.7);
+      const rig = createCartoonCharacter(def.skinId, 'pick_padrao', 'glider_padrao');
+      rig.root.position.set(spot.x, spot.y, spot.z);
+      rig.weaponGroup.visible = false;
+      rig.pickaxeGroup.visible = false;
+      rig.gliderGroup.visible = false;
+      this.scene.add(rig.root);
+
+      const bubble = new THREE.Sprite(bubbleMat);
+      const baseBubbleY = spot.y + 3.25;
+      bubble.position.set(spot.x, baseBubbleY, spot.z);
+      bubble.scale.set(1.35, 1.35, 1);
+      this.scene.add(bubble);
+
+      this.npcs.push({
+        def,
+        rig,
+        bubble,
+        baseBubbleY,
+        x: spot.x,
+        y: spot.y,
+        z: spot.z,
+      });
+    }
+  }
+
+  private initWinterAtmosphere() {
+    if (this.snowPoints) return;
+
+    // 1. Falling snow particle field following the player
+    const count = this.isSoftwareGl ? 180 : 480;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 90;
+      positions[i * 3 + 1] = Math.random() * 44;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 90;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: '#F0F9FF',
+      size: 0.48,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.snowPoints = new THREE.Points(geo, mat);
+    this.snowPoints.frustumCulled = false;
+    this.scene.add(this.snowPoints);
+
+    // 2. Frozen lake surface in SW snow region
+    const lakeSpot = findNearestDryLand(-595, 525, 0, 1);
+    const iceGeo = new THREE.CircleGeometry(58, 32);
+    const iceMat = new THREE.MeshStandardMaterial({
+      color: '#BAE6FD',
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.14,
+      roughness: 0.15,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const iceMesh = new THREE.Mesh(iceGeo, iceMat);
+    iceMesh.rotation.x = -Math.PI / 2;
+    iceMesh.position.set(-595, Math.max(WATER_LEVEL + 0.18, Math.min(lakeSpot.y, WATER_LEVEL + 0.4)), 525);
+    this.scene.add(iceMesh);
+
+    // 3. Decorated Christmas trees across snowy regions + Palácio Real plaza
+    const treeCoords: Array<[number, number]> = [
+      [-510, 440],
+      [-590, 460],
+      [-430, 520],
+      [-640, 380],
+      [-320, 360],
+      [-260, 210],
+      [-390, 140],
+      [-520, 60],
+      [-470, -140],
+      [-320, -290],
+      [-180, -390],
+      [-70, -490],
+      [90, -440],
+      [38, -28],
+      [-42, 42],
+      [28, 72],
+    ];
+    const bulbColors = ['#EF4444', '#FACC15', '#38BDF8', '#22C55E'];
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.9 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#14532D', roughness: 0.8 });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.65 });
+    const starMat = new THREE.MeshStandardMaterial({
+      color: '#FDE047',
+      emissive: '#FACC15',
+      emissiveIntensity: 1.4,
+    });
+
+    treeCoords.forEach(([tx, tz], tIdx) => {
+      const spot = findNearestDryLand(tx, tz, 1.5, 0.7);
+      const tree = new THREE.Group();
+      tree.position.set(spot.x, spot.y, spot.z);
+
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 2.2, 7), trunkMat);
+      trunk.position.y = 1.1;
+      tree.add(trunk);
+
+      const tiers: Array<[number, number, number]> = [
+        [3.2, 3.2, 2.8],
+        [2.4, 2.8, 4.9],
+        [1.55, 2.4, 6.8],
+      ];
+      tiers.forEach(([r, h, y], tierIdx) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), leafMat);
+        cone.position.y = y;
+        tree.add(cone);
+
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.58, h * 0.28, 8), snowCapMat);
+        cap.position.y = y + h * 0.36;
+        tree.add(cap);
+
+        const bulbCount = tierIdx === 2 ? 3 : 4;
+        for (let b = 0; b < bulbCount; b++) {
+          const ang = (b / bulbCount) * Math.PI * 2 + tierIdx * 0.8 + tIdx * 0.4;
+          const colorHex = bulbColors[(b + tierIdx + tIdx) % bulbColors.length];
+          const bulbMat = new THREE.MeshStandardMaterial({
+            color: colorHex,
+            emissive: colorHex,
+            emissiveIntensity: 1.2,
+          });
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), bulbMat);
+          bulb.position.set(Math.cos(ang) * (r * 0.78), y - h * 0.22, Math.sin(ang) * (r * 0.78));
+          tree.add(bulb);
+          this.xmasLights.push(bulb);
+        }
+      });
+
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), starMat);
+      star.position.y = 8.4;
+      tree.add(star);
+
+      this.scene.add(tree);
+    });
+  }
+
+  private updateSeasonEnvironment(dt: number, elapsed: number) {
+    // Animate NPC speech bubbles & face nearby player
+    for (let i = 0; i < this.npcs.length; i++) {
+      const npc = this.npcs[i];
+      npc.bubble.position.y = npc.baseBubbleY + Math.sin(elapsed * 2.8 + i * 0.7) * 0.22;
+      const dist = Math.hypot(this.px - npc.x, this.pz - npc.z);
+      if (dist < 18) {
+        npc.rig.root.rotation.y = Math.atan2(this.px - npc.x, this.pz - npc.z);
+      }
+    }
+
+    // Drift falling snow particles around the player
+    if (this.snowPoints) {
+      this.snowPoints.position.set(this.px, Math.max(0, this.py - 10), this.pz);
+      const attr = this.snowPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < attr.count; i++) {
+        let y = attr.getY(i) - dt * (3.6 + (i % 5) * 0.75);
+        let x = attr.getX(i) + Math.sin(elapsed * 0.8 + i) * dt * 0.9;
+        if (y < -4) {
+          y = 40;
+          x = (Math.random() - 0.5) * 90;
+        }
+        attr.setXY(i, x, y);
+      }
+      attr.needsUpdate = true;
+    }
+
+    // Soft twinkle on Christmas tree bulbs
+    if (this.xmasLights.length > 0 && !this.isSoftwareGl) {
+      for (let i = 0; i < this.xmasLights.length; i++) {
+        const mat = this.xmasLights[i].material as THREE.MeshStandardMaterial;
+        mat.emissiveIntensity = 0.65 + Math.max(0, Math.sin(elapsed * 3.1 + i * 0.65)) * 1.35;
+      }
+    }
   }
 
   // =========================================================================
@@ -1543,6 +1839,11 @@ export class BattleRoyaleEngine {
     const code = e.code;
     this.keys.add(code);
 
+    if (code === 'Escape' && this.activeNpcDialogue) {
+      e.preventDefault();
+      this.closeNpcDialogue();
+      return;
+    }
     if (code === 'KeyM') {
       e.preventDefault();
       this.callbacks.onToggleMap();
@@ -1838,6 +2139,37 @@ export class BattleRoyaleEngine {
     }
     if (bestLoot) {
       this.collectLoot(bestLoot);
+      return;
+    }
+
+    // 5. Check nearby Season 1 NPC
+    for (const npc of this.npcs) {
+      const d = Math.hypot(npc.x - this.px, npc.z - this.pz);
+      if (d < 6.5 && Math.abs(npc.y - this.py) < 4.5) {
+        this.activeNpcDialogue = {
+          npcId: npc.def.id,
+          name: npc.def.name,
+          title: npc.def.title,
+          portraitUrl: npc.def.portraitUrl,
+          poiName: npc.def.poiName,
+          accentColor: npc.def.accentColor,
+          story: npc.def.story,
+          questId: npc.def.questId,
+          questTitle: npc.def.questTitle,
+          questRewardBcoins: npc.def.questRewardBcoins,
+          questRewardXp: npc.def.questRewardXp,
+          questAccepted: this.acceptedNpcQuestIds.has(npc.def.questId),
+          shopItemLabel: npc.def.shopItemLabel,
+          shopItemType: npc.def.shopItemType,
+          shopPriceBcoins: npc.def.shopPriceBcoins,
+        };
+        if (document.pointerLockElement === this.renderer.domElement) {
+          document.exitPointerLock();
+        }
+        soundEngine.playClick();
+        this.emitHud();
+        return;
+      }
     }
   }
 
@@ -3816,7 +4148,7 @@ export class BattleRoyaleEngine {
       this.stormDamageTick = 0;
       const distPlayer = Math.hypot(this.px - this.stormCenter.x, this.pz - this.stormCenter.z);
       if (distPlayer > this.stormRadius) {
-        this.hp = Math.max(0, this.hp - spec.damage);
+        this.hp = Math.max(0, this.hp - spec.damagePerSec);
         if (this.hp <= 0) {
           this.pushKillFeed('A Tempestade', this.saveData.playerName, 'Tempestade', true);
           this.finishMatch(false);
@@ -3826,7 +4158,7 @@ export class BattleRoyaleEngine {
       for (const b of this.bots) {
         if (!b.alive) continue;
         if (Math.hypot(b.x - this.stormCenter.x, b.z - this.stormCenter.z) > this.stormRadius + 15) {
-          b.hp -= spec.damage * 2;
+          b.hp -= spec.damagePerSec * 2;
           if (b.hp <= 0) {
             b.alive = false;
             this.pushKillFeed('A Tempestade', b.name, 'Tempestade', false);
@@ -5006,6 +5338,11 @@ export class BattleRoyaleEngine {
         return `Pegar ${spec?.name ?? 'Item'}`;
       }
     }
+    for (const npc of this.npcs) {
+      if (Math.hypot(npc.x - this.px, npc.z - this.pz) < 6.5 && Math.abs(npc.y - this.py) < 4.5) {
+        return `Falar com ${npc.def.name} [E]`;
+      }
+    }
     return null;
   }
 
@@ -5055,6 +5392,14 @@ export class BattleRoyaleEngine {
         z: this.kingBoss.z,
         kind: 'boss',
         label: 'REI BRITÂNICO',
+      });
+    }
+    for (const npc of this.npcs) {
+      nearbyAllies.push({
+        x: npc.x,
+        z: npc.z,
+        kind: 'npc',
+        label: npc.def.name,
       });
     }
 
@@ -5216,6 +5561,8 @@ export class BattleRoyaleEngine {
       poiMarkers,
       actorMarkers,
       stormPhase: this.stormPhase + 1,
+      stormTotalPhases: STORM_PHASES.length,
+      stormDamagePerSec: STORM_PHASES[Math.min(this.stormPhase, STORM_PHASES.length - 1)].damagePerSec,
       stormTimer: Math.max(0, Math.ceil(this.stormTimer)),
       stormShrinking: this.stormShrinking,
       inStorm: Math.hypot(this.px - this.stormCenter.x, this.pz - this.stormCenter.z) > this.stormRadius,
@@ -5223,6 +5570,27 @@ export class BattleRoyaleEngine {
       stormRadius: this.stormRadius,
       nextStormCenter: { ...this.nextStormCenter },
       nextStormRadius: this.nextStormRadius,
+      nextSafeDistance: Math.max(
+        0,
+        Math.round(
+          Math.hypot(this.px - this.nextStormCenter.x, this.pz - this.nextStormCenter.z) -
+            this.nextStormRadius
+        )
+      ),
+      isOutsideNextSafe:
+        Math.hypot(this.px - this.nextStormCenter.x, this.pz - this.nextStormCenter.z) >
+        this.nextStormRadius,
+      nearbyNpcPrompt: (() => {
+        for (const npc of this.npcs) {
+          if (Math.hypot(npc.x - this.px, npc.z - this.pz) < 6.5 && Math.abs(npc.y - this.py) < 4.5) {
+            return { id: npc.def.id, name: npc.def.name };
+          }
+        }
+        return null;
+      })(),
+      npcDialogue: this.activeNpcDialogue,
+      snowCoverageActive: this.winterEventActive,
+      npcCount: this.npcs.length,
       playerPos: { x: this.px, y: this.py, z: this.pz, yaw: this.camYaw },
       busPos: {
         x: this.busMesh.position.x,
@@ -5422,6 +5790,7 @@ export class BattleRoyaleEngine {
       this.updateStorm(dt);
       this.updateBotsAndPool(dt);
       this.updateProjectilesAndLoot(dt);
+      this.updateSeasonEnvironment(dt, this.timer.getElapsed());
 
       if (!this.manualTimeOfDay) {
         const autoOrder: TimeOfDay[] = ['noon', 'afternoon', 'night', 'morning'];

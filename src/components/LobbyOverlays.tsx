@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -7,6 +8,8 @@ import {
   Cloud,
   CloudOff,
   Coins,
+  Gift,
+  Snowflake,
   Crosshair,
   Crown,
   Flame,
@@ -47,6 +50,16 @@ import {
   QUESTS,
   RARITY_COLORS,
 } from '../data/catalog';
+import {
+  CHRISTMAS_SHOP_KITS,
+  SEASON_1_END_LABEL,
+  SEASON_1_PASS_ITEMS,
+  SEASON_1_PASS_PAGES,
+  getSeasonCountdown,
+  getSortedNews,
+  getUnreadNewsCount,
+  isNewsEntryNew,
+} from '../data/season1Data';
 import { getAccountStatusSummary } from '../state/accountLogic';
 import { QUICK_CHAT_PRESETS } from '../state/roomSync';
 import { getLevelFromXp } from '../state/storage';
@@ -64,10 +77,13 @@ import {
   LodDistanceOption,
   MobileHudControlKey,
   MobileHudControlPlacement,
+  NewsCategory,
   PartyMember,
   PlayerSaveData,
   QuickChatMessage,
   RoomState,
+  ChristmasShopKit,
+  BattlePassItemEntry,
 } from '../types/game';
 import { CosmeticThumbnail } from './CosmeticThumbnail';
 
@@ -144,6 +160,10 @@ interface LobbyOverlaysProps {
   onSaveAccount?: (name: string, email: string, password: string) => void | Promise<void>;
   onGoogleSyncAccount?: () => void | Promise<void>;
   onSignOutAccount?: () => void | Promise<void>;
+  onMarkNewsRead?: (id: string) => void;
+  onMarkAllNewsRead?: () => void;
+  onBuyChristmasKit?: (kit: ChristmasShopKit) => void;
+  onClaimPassItem?: (item: BattlePassItemEntry) => void;
 }
 
 interface BattlePassErrorBoundaryProps {
@@ -252,6 +272,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   onToggleReady,
   onTrimPartyToMode,
   onPreviewLockerItem,
+  onMarkNewsRead,
+  onMarkAllNewsRead,
+  onBuyChristmasKit,
+  onClaimPassItem,
 }) => {
   const [lockerFilter, setLockerFilter] = useState<CosmeticType | 'pass_exclusive'>('skin');
   const [selectedHudControl, setSelectedHudControl] = useState<MobileHudControlKey>('fire');
@@ -267,7 +291,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   const [buyCoinsModalOpen, setBuyCoinsModalOpen] = useState(false);
   const [passPage, setPassPage] = useState(1);
   const [selectedTier, setSelectedTier] = useState(1);
+  const [selectedPassItemId, setSelectedPassItemId] = useState<string>(SEASON_1_PASS_ITEMS[0].id);
   const [selectedTrack, setSelectedTrack] = useState<'free' | 'premium'>('premium');
+  const [newsFilter, setNewsFilter] = useState<NewsCategory | 'todos'>('todos');
+  const [seasonCountdown, setSeasonCountdown] = useState(() => getSeasonCountdown());
   const [shopNow, setShopNow] = useState<Date>(() => new Date());
   const [boughtConfettiAt, setBoughtConfettiAt] = useState(0);
   const [testerPos, setTesterPos] = useState({ x: 50, y: 50 });
@@ -304,13 +331,23 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
     return () => window.clearTimeout(id);
   }, [boughtConfettiAt]);
 
+  useEffect(() => {
+    const id = window.setInterval(() => setSeasonCountdown(getSeasonCountdown()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const isEquipped = (item: CosmeticItem) => {
     if (item.type === 'skin') return saveData.equippedSkin === item.id;
     if (item.type === 'backbling') return saveData.equippedBackBling === item.id;
     if (item.type === 'pickaxe') return saveData.equippedPickaxe === item.id;
     if (item.type === 'glider') return saveData.equippedGlider === item.id;
     if (item.type === 'wrap') return saveData.equippedWrap === item.id;
+    if (item.type === 'weapon_skin') return saveData.equippedWeaponSkin === item.id;
     if (item.type === 'spray') return saveData.equippedSpray === item.id;
+    if (item.type === 'music_track') return saveData.equippedMusic === item.id;
+    if (item.type === 'loading_screen') return saveData.equippedLoadingScreen === item.id;
+    if (item.type === 'banner') return saveData.equippedBanner === item.id;
+    if (item.type === 'icon') return saveData.equippedIcon === item.id;
     return saveData.equippedEmote === item.id;
   };
 
@@ -889,117 +926,155 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   // ABA NOTÍCIAS — TEMPORADA 1 GUERREIROS BRITÂNICOS & GOLD BOOM
   // =========================================================================
   if (activeTab === 'news') {
+    const readIds = saveData.newsReadIds ?? [];
+    const unreadCount = getUnreadNewsCount(readIds);
+    const filteredNews = getSortedNews(newsFilter);
+    const CATEGORY_META: Record<NewsCategory | 'todos', { label: string; color: string }> = {
+      todos: { label: 'Todos', color: '#FFE600' },
+      novidades: { label: 'Novidades', color: '#00E5FF' },
+      balanceamento: { label: 'Balanceamento', color: '#F97316' },
+      correcoes: { label: 'Correções', color: '#22C55E' },
+      eventos: { label: 'Eventos', color: '#EC4899' },
+    };
+
     return (
-      <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 boom-metal-bg overflow-y-auto p-4 sm:p-6">
+      <div
+        data-testid="news-tab"
+        className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 boom-metal-bg overflow-y-auto p-4 sm:p-6"
+      >
         <div className="max-w-5xl mx-auto space-y-5">
-          <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#FFE600]/40">
-            <h2 className="font-display text-2xl sm:text-3xl font-black italic text-white comic-text-stroke flex items-center gap-2.5">
-              <Newspaper className="w-7 h-7 text-[#FFE600]" />
-              JORNAL DA ILHA ROYALE
-            </h2>
-            <span className="px-3 py-1 bg-[#090D16] border-2 border-[#FFE600] -skew-x-6 text-xs font-mono-num font-black text-[#FFE600]">
-              <span className="skew-x-6 inline-block">BAÚS ABERTOS: {saveData.chestsOpened}</span>
-            </span>
-          </div>
-
-          {/* Animated Seasonal Main Banner */}
-          <div className="relative comic-plate-lg overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#7F1D1D] p-5 sm:p-7">
-            <div
-              className="pointer-events-none absolute -inset-24 opacity-20 animate-spin"
-              style={{
-                animationDuration: '26s',
-                backgroundImage:
-                  'conic-gradient(from 0deg, transparent 0deg, #FFE600 18deg, transparent 36deg, transparent 90deg, #FFFFFF 108deg, transparent 126deg)',
-              }}
-            />
-
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-              <div className="lg:col-span-7 space-y-3">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FFE600] text-[#090D16] -skew-x-6 font-display text-xs font-black">
-                  <Flame className="w-4 h-4 skew-x-6" />
-                  <span className="skew-x-6">ATUALIZAÇÃO V2 · TEMPORADA 1</span>
-                </div>
-
-                <h3 className="font-display text-2xl sm:text-4xl font-black italic text-white comic-text-stroke leading-tight">
-                  🔥 TEMPORADA 1 - GUERREIROS BRITÂNICOS JÁ DISPONÍVEL!
-                </h3>
-
-                <p className="text-sm sm:text-base text-slate-100 leading-relaxed font-medium">
-                  Novo Passe de Batalha, 10 Skins, Mapa Atualizado, Evento Gold Boom e muito mais. Disponível na Loja agora!
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <button
-                    onClick={() => onNavigateTab?.('battlepass')}
-                    className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer flex items-center gap-2"
-                  >
-                    <Crown className="w-4 h-4 hud-icon-shadow" />
-                    <span>VER PASSE</span>
-                  </button>
-                  <button
-                    onClick={() => onNavigateTab?.('shop')}
-                    className="fn-btn px-6 py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud text-base font-black uppercase cursor-pointer flex items-center gap-2"
-                  >
-                    <ShoppingBag className="w-4 h-4 hud-icon-shadow" />
-                    <span>VER LOJA</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 3D Featured Map & Skin Showcase */}
-              <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-                <div className="bg-[#090D16]/90 comic-plate p-3 flex flex-col items-center text-center">
-                  <CosmeticThumbnail
-                    previewKey="skin_rei_britanico"
-                    rarity="legendary"
-                    size={128}
-                    className="w-28 h-28 border-2 border-white/60 mb-2"
-                  />
-                  <span className="font-display text-xs font-black text-white">REI BRITÂNICO</span>
-                  <span className="text-[10px] text-[#FFE600] font-bold">Nível 100 do Passe</span>
-                </div>
-                <div className="bg-[#090D16]/90 comic-plate p-3 flex flex-col items-center text-center border-[#FFE600]">
-                  <CosmeticThumbnail
-                    previewKey="skin_joreu_dourado"
-                    rarity="legendary"
-                    size={128}
-                    className="w-28 h-28 border-2 border-[#FFE600] mb-2"
-                  />
-                  <span className="font-display text-xs font-black text-[#FFE600]">JORÉU DOURADO</span>
-                  <span className="text-[10px] text-amber-200 font-bold">Evento Gold Boom</span>
-                </div>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-[#FFE600]/40">
+            <div>
+              <h2 className="font-display text-2xl sm:text-3xl font-black italic text-white comic-text-stroke flex items-center gap-2.5">
+                <Newspaper className="w-7 h-7 text-[#FFE600]" />
+                NOTÍCIAS EM TEMPO REAL
+                {unreadCount > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FF2E88] text-white text-xs font-hud not-italic">
+                    <Bell className="w-3.5 h-3.5" /> {unreadCount}
+                  </span>
+                )}
+              </h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Histórico salvo · Atualizações ordenadas da mais recente para a mais antiga
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {unreadCount > 0 && (
+                <button
+                  onClick={() => onMarkAllNewsRead?.()}
+                  className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-[#38BDF8] text-xs font-hud font-black text-[#38BDF8] cursor-pointer"
+                >
+                  Marcar tudo como lido
+                </button>
+              )}
+              <button
+                onClick={() => onNavigateTab?.('chale')}
+                className="px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] border-2 border-[#FDE047] text-xs font-hud font-black text-[#FDE047] cursor-pointer flex items-center gap-1"
+              >
+                <Gift className="w-3.5 h-3.5" /> CHALÉ BOOM
+              </button>
             </div>
           </div>
 
-          {/* 3 Feature Cards: Map Interiors, Gold Boom & Vehicles */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-[#090D16]/90 comic-plate p-4">
-              <div className="text-xs font-display font-black text-[#00E5FF] mb-1">NOVO MAPA OFICIAL</div>
-              <h4 className="font-display text-lg font-black text-white mb-1.5">Ilha 3D Battle Royale</h4>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Explore a Caverna Esquecida (NO), o Vulcão Ativo (NE), a Fazenda Fria (SO), o Palácio Real no Centro, a Cachoeira Colorida (SE) e a Ponte Britânica no Leste!
-              </p>
-            </div>
+          {/* Filter pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(['todos', 'novidades', 'balanceamento', 'correcoes', 'eventos'] as Array<NewsCategory | 'todos'>).map(
+              (cat) => {
+                const active = newsFilter === cat;
+                const meta = CATEGORY_META[cat];
+                return (
+                  <button
+                    key={cat}
+                    onClick={() => setNewsFilter(cat)}
+                    data-testid={`news-filter-${cat}`}
+                    className={`px-3 py-1.5 rounded-xl border-2 text-xs font-hud font-black uppercase cursor-pointer ${
+                      active
+                        ? 'bg-[#FFE600] text-[#090D16] border-white'
+                        : 'bg-[#091224] text-slate-200 border-white/20 hover:border-[#38BDF8]'
+                    }`}
+                  >
+                    {meta.label}
+                  </button>
+                );
+              }
+            )}
+          </div>
 
-            <div className="bg-[#090D16]/90 comic-plate p-4 border-[#FFE600]">
-              <div className="text-xs font-display font-black text-[#FFE600] mb-1 flex items-center gap-1">
-                <PackageOpen className="w-3.5 h-3.5" />
-                EVENTO GOLD BOOM
-              </div>
-              <h4 className="font-display text-lg font-black text-white mb-1.5">Drops Lendários Só nos Baús</h4>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Armas só aparecem em baús dourados e no chão. Cada baú tem chance rara da Picareta Dourada de Bisteca (0,000322%) e do Joréu Dourado (0,000000232%)!
-              </p>
-            </div>
+          {/* Chronological news cards */}
+          <div className="space-y-4">
+            {filteredNews.map((entry, idx) => {
+              const isNew = isNewsEntryNew(entry);
+              const isUnread = !readIds.includes(entry.id);
+              const catMeta = CATEGORY_META[entry.category];
+              return (
+                <article
+                  key={entry.id}
+                  onClick={() => onMarkNewsRead?.(entry.id)}
+                  className={`rounded-2xl overflow-hidden bg-[#0B1220] border-2 transition-colors cursor-pointer ${
+                    idx === 0 ? 'border-[#FFE600] shadow-[4px_4px_0_#090D16]' : isUnread ? 'border-[#38BDF8]' : 'border-white/20'
+                  }`}
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-12">
+                    {entry.imageUrl && (
+                      <div className="md:col-span-4 h-44 md:h-auto bg-[#070E1E] relative overflow-hidden">
+                        <img
+                          src={entry.imageUrl}
+                          alt={entry.title}
+                          className="w-full h-full object-cover object-top"
+                        />
+                        {isNew && (
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#FF2E88] text-white text-[10px] font-black uppercase">
+                            NOVO
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className={`${entry.imageUrl ? 'md:col-span-8' : 'md:col-span-12'} p-4 sm:p-5 space-y-3`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="px-2 py-0.5 rounded text-[10px] font-black uppercase text-[#090D16]"
+                            style={{ backgroundColor: catMeta.color }}
+                          >
+                            {catMeta.label}
+                          </span>
+                          {!entry.imageUrl && isNew && (
+                            <span className="px-2 py-0.5 rounded bg-[#FF2E88] text-white text-[10px] font-black uppercase">
+                              NOVO
+                            </span>
+                          )}
+                          {isUnread && (
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8]" title="Não lida" />
+                          )}
+                        </div>
+                        <span className="font-mono-num text-xs font-bold text-[#FDE047]">
+                          {entry.displayDate} · {entry.displayTime}
+                        </span>
+                      </div>
 
-            <div className="bg-[#090D16]/90 comic-plate p-4">
-              <div className="text-xs font-display font-black text-[#2EE56B] mb-1">VEÍCULOS NA ILHA</div>
-              <h4 className="font-display text-lg font-black text-white mb-1.5">3 Carros Dirigíveis</h4>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Entre com [E] no Esportivo Vermelho, Jipe Militar ou Carro de Ouro! Use buzina [H], ligue os faróis [L] e ative o modo noturno [N].
-              </p>
-            </div>
+                      <h3 className="font-display text-xl sm:text-2xl font-black italic text-white leading-tight">
+                        {entry.title}
+                      </h3>
+
+                      <ul className="space-y-1.5 text-xs sm:text-sm text-slate-200">
+                        <li>
+                          <strong className="text-[#22C55E] uppercase">• O QUE ENTROU:</strong>{' '}
+                          {entry.added}
+                        </li>
+                        <li>
+                          <strong className="text-[#FACC15] uppercase">• O QUE MUDOU:</strong>{' '}
+                          {entry.changed}
+                        </li>
+                        <li>
+                          <strong className="text-[#38BDF8] uppercase">• O QUE CORRIGIU:</strong>{' '}
+                          {entry.fixed}
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -1007,84 +1082,89 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   }
 
   // =========================================================================
-  // PASSE DE BATALHA ARCADE (NÍVEL 0 A 100 · 10 PÁGINAS + PÁG 11 SECRETA)
+  // =========================================================================
+  // PASSE DE BATALHA TEMPORADA 1: 150 ITENS ÚNICOS · 11 PÁGINAS + SECRETA
   // =========================================================================
   if (activeTab === 'battlepass') {
-    const isSecretPage = passPage === 11;
-    const pageTiers = BATTLE_PASS_TIERS.filter((t) => t.page === (isSecretPage ? 10 : passPage));
-    const activeTierObj =
-      BATTLE_PASS_TIERS.find((t) => t.tier === selectedTier) ?? pageTiers[0];
-    const activeReward =
-      selectedTrack === 'free' && activeTierObj.freeReward
-        ? activeTierObj.freeReward
-        : activeTierObj.premiumReward;
+    const activePageData =
+      SEASON_1_PASS_PAGES.find((p) => p.page === passPage) ?? SEASON_1_PASS_PAGES[0];
+    const isSecretPage = Boolean(activePageData.isSecret);
+    const activeItem =
+      activePageData.items.find((it) => it.id === selectedPassItemId) ?? activePageData.items[0];
+    const claimedItemIds = saveData.claimedBattlePassItemIds ?? [];
+    const isItemClaimed = claimedItemIds.includes(activeItem.id);
+    const isItemUnlocked = level >= activeItem.tierRequired;
+    const canClaimItem =
+      isItemUnlocked && !isItemClaimed && (activeItem.free || saveData.hasPremiumPass);
 
-    const isTierUnlocked = level >= activeTierObj.tier;
-    const isClaimed =
-      selectedTrack === 'free' && activeTierObj.freeReward
-        ? saveData.claimedFreeTiers.includes(activeTierObj.tier)
-        : saveData.claimedPremiumTiers.includes(activeTierObj.tier);
-    const canClaim =
-      isTierUnlocked &&
-      !isClaimed &&
-      (selectedTrack === 'free' || saveData.hasPremiumPass);
-
-    const activeRarity = RARITY_COLORS[activeReward.rarity];
+    const activeRarity = RARITY_COLORS[activeItem.rarity];
     const activeCosmetic =
-      activeReward.kind === 'cosmetic' && activeReward.cosmeticId
-        ? getCosmetic(activeReward.cosmeticId)
+      activeItem.kind === 'cosmetic' && activeItem.cosmeticId
+        ? getCosmetic(activeItem.cosmeticId)
         : null;
+
+    const CAT_LABELS: Record<BattlePassItemEntry['category'], string> = {
+      skin: 'Skin',
+      spray: 'Spray',
+      pickaxe: 'Picareta',
+      glider: 'Asa-Delta',
+      emote: 'Emote',
+      weapon_skin: 'Skin de Arma',
+      wrap: 'Wrap',
+      music_track: 'Trilha',
+      loading_screen: 'Tela de Carr.',
+      banner: 'Banner',
+      icon: 'Ícone',
+      backbling: 'Mochila',
+      bcoins: 'B-Coins',
+    };
 
     const midgardCosmetic = getCosmetic('skin_midgard');
     const midgardChecklist = [
-      {
-        label: 'Passe de Batalha Premium',
-        done: saveData.hasPremiumPass,
-        progress: saveData.hasPremiumPass ? 'ATIVO' : '0/1',
-      },
-      {
-        label: 'Nível 100 do Passe',
-        done: level >= 100,
-        progress: `${Math.min(level, 100)}/100`,
-      },
-      {
-        label: 'Derrotar Chefão Midgärd 1x na Caverna Esquecida',
-        done: saveData.midgardBossKills >= 1,
-        progress: `${Math.min(saveData.midgardBossKills, 1)}/1`,
-      },
-      {
-        label: 'Abrir 50 Baús na Ilha',
-        done: saveData.chestsOpened >= 50,
-        progress: `${Math.min(saveData.chestsOpened, 50)}/50`,
-      },
-      {
-        label: '25 Eliminações com Espingarda',
-        done: saveData.shotgunElims >= 25,
-        progress: `${Math.min(saveData.shotgunElims, 25)}/25`,
-      },
+      { label: 'Passe de Batalha Premium', done: saveData.hasPremiumPass, progress: saveData.hasPremiumPass ? 'ATIVO' : '0/1' },
+      { label: 'Nível 100 do Passe', done: level >= 100, progress: `${Math.min(level, 100)}/100` },
+      { label: 'Derrotar Chefão Midgärd 1x na Caverna Esquecida', done: saveData.midgardBossKills >= 1, progress: `${Math.min(saveData.midgardBossKills, 1)}/1` },
+      { label: 'Abrir 50 Baús na Ilha', done: saveData.chestsOpened >= 50, progress: `${Math.min(saveData.chestsOpened, 50)}/50` },
+      { label: '25 Eliminações com Espingarda', done: saveData.shotgunElims >= 25, progress: `${Math.min(saveData.shotgunElims, 25)}/25` },
     ];
     const midgardReady = midgardChecklist.every((c) => c.done) && !saveData.midgardClaimed;
 
     return (
-      <BattlePassErrorBoundary resetKey={`${passPage}-${selectedTier}-${selectedTrack}`}>
-      <div className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex flex-col lg:flex-row justify-between p-3 sm:p-5 gap-4 overflow-y-auto lg:overflow-hidden">
-        <div className="pointer-events-auto w-full lg:w-[54%] fn-card rounded-3xl p-3 sm:p-4 flex flex-col justify-between max-h-[62vh] lg:max-h-full overflow-y-auto">
-          <div>
+      <BattlePassErrorBoundary resetKey={`${passPage}-${activeItem.id}`}>
+        <div
+          data-testid="battlepass-tab"
+          className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex flex-col lg:flex-row justify-between p-3 sm:p-5 gap-4 overflow-y-auto lg:overflow-hidden"
+        >
+          <div className="pointer-events-auto w-full lg:w-[60%] fn-card rounded-3xl p-3 sm:p-4 flex flex-col max-h-[68vh] lg:max-h-full overflow-y-auto">
+            {/* Season 1 Live Countdown Banner */}
+            <div className="mb-3 px-3 py-2 rounded-xl bg-gradient-to-r from-[#7F1D1D] via-[#0F172A] to-[#0C4A6E] border-2 border-[#FFE600] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-hud font-black uppercase text-[#FFE600]">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>TEMPORADA 1 TERMINA EM {SEASON_1_END_LABEL}</span>
+              </div>
+              <span
+                data-testid="bp-season-countdown"
+                className="font-mono-num text-xs sm:text-sm font-black text-white"
+              >
+                {seasonCountdown.formatted}
+              </span>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-white/15">
               <div>
-                <div className="text-xs font-hud font-black uppercase text-[#FFE600] fn-text-outline !text-[#FFE600]">
-                  TEMPORADA 1 · GUERREIROS BRITÂNICOS
+                <div className="text-[11px] font-hud font-black uppercase text-[#FFE600]">
+                  TEMPORADA 1 · {SEASON_1_PASS_ITEMS.length} ITENS ÚNICOS · 11 PÁGINAS (ZERO REPETIÇÃO)
                 </div>
                 <h2 className="font-hud text-xl sm:text-2xl font-black uppercase text-white fn-text-outline">
-                  PASSE DE BATALHA (0–100)
+                  PÁG. {activePageData.page} — {activePageData.title}
                 </h2>
               </div>
               <div className="flex items-center gap-3">
-                <div className="text-right min-w-[115px]">
-                  <div className="font-mono-num text-sm font-black text-[#FFE600] fn-text-outline !text-[#FFE600]">
+                <div className="text-right min-w-[108px]">
+                  <div className="font-mono-num text-sm font-black text-[#FFE600]">
                     Nível {level} / 100
                   </div>
-                  <div className="font-mono-num text-[11px] text-[#38BDF8]">
+                  <div className="font-mono-num text-[10px] text-[#38BDF8]">
                     {currentXp}/{nextLevelXp} XP
                   </div>
                   <div className="w-full h-2 rounded-full bg-[#090D16] border border-white/20 mt-0.5 overflow-hidden">
@@ -1095,446 +1175,318 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   </div>
                 </div>
                 {!saveData.hasPremiumPass && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => {
-                        if (saveData.bcoins < BATTLE_PASS_PRICE) {
-                          setBuyCoinsModalOpen(true);
-                        } else {
-                          onBuyPremiumPass();
-                        }
-                      }}
-                      className="fn-btn px-3.5 py-2 min-h-[40px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-xs uppercase fn-text-outline flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Crown className="w-4 h-4 hud-icon-shadow" />
-                      <span>PASSE - 15.000.000 B-Coins</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) {
-                          setBuyCoinsModalOpen(true);
-                        } else {
-                          onBuyPassBundle50();
-                        }
-                      }}
-                      className="fn-btn px-3.5 py-2 min-h-[40px] rounded-xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud font-black text-xs uppercase flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4 hud-icon-shadow" />
-                      <span>COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins</span>
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => {
+                      if (saveData.bcoins < BATTLE_PASS_PRICE) setBuyCoinsModalOpen(true);
+                      else onBuyPremiumPass();
+                    }}
+                    className="fn-btn px-3 py-2 rounded-xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-[11px] uppercase fn-text-outline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>COMPRAR PASSE</span>
+                  </button>
                 )}
               </div>
             </div>
 
-            {/* 10 Pages + Secret Page 11 Strip */}
-            <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1">
+            {/* 11 Pages Strip */}
+            <div className="flex items-center gap-1.5 mb-3 overflow-x-auto py-1 shrink-0 min-h-[50px]">
               <button
                 onClick={() => {
                   const next = Math.max(1, passPage - 1);
                   setPassPage(next);
-                  const first = BATTLE_PASS_TIERS.find((t) => t.page === next);
-                  if (first) setSelectedTier(first.tier);
+                  setSelectedPassItemId(SEASON_1_PASS_PAGES[next - 1].items[0].id);
                 }}
-                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[38px]"
+                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[36px]"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              {Array.from({ length: 10 }, (_, idx) => idx + 1).map((pg) => {
-                const startLvl = pg === 1 ? 0 : (pg - 1) * 10 + 1;
-                const endLvl = pg * 10;
-                const active = passPage === pg;
+              {SEASON_1_PASS_PAGES.map((pg) => {
+                const active = passPage === pg.page;
                 return (
                   <button
-                    key={pg}
+                    key={pg.page}
+                    data-testid={`bp-page-${pg.page}`}
                     onClick={() => {
-                      setPassPage(pg);
-                      const first = BATTLE_PASS_TIERS.find((t) => t.page === pg);
-                      if (first) setSelectedTier(first.tier);
+                      setPassPage(pg.page);
+                      setSelectedPassItemId(pg.items[0].id);
                     }}
-                    className={`fn-btn px-3 py-1.5 rounded-xl border-2 text-xs font-hud font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] fn-text-outline ${
+                    className={`fn-btn flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 text-[11px] font-hud font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
                       active
-                        ? 'bg-gradient-to-b from-[#00E5FF] to-[#0284C7] border-white/80 text-white'
-                        : 'bg-[#091224] border-white/15 text-slate-200 hover:border-[#FFE600]'
+                        ? pg.isSecret
+                          ? 'bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] border-white'
+                          : 'bg-[#FFE600] text-[#090D16] border-white'
+                        : pg.isSecret
+                          ? 'bg-[#091224] text-[#FF2E88] border-[#FF2E88]'
+                          : 'bg-[#091224] border-white/15 text-slate-200 hover:border-[#38BDF8]'
                     }`}
                   >
-                    <span>Pág. {pg} ({startLvl}–{endLvl})</span>
+                    <img
+                      src={pg.portraitUrl}
+                      alt={pg.skinName}
+                      className="w-5 h-5 rounded object-cover object-top border border-black/40"
+                    />
+                    <span>{pg.isSecret ? '11 · SECRETA' : `Pág. ${pg.page}`}</span>
                   </button>
                 );
               })}
 
               <button
-                onClick={() => setPassPage(11)}
-                className={`fn-btn px-3 py-1.5 rounded-xl border-2 text-xs font-hud font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] flex items-center gap-1 fn-text-outline ${
-                  isSecretPage
-                    ? 'bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-white border-white'
-                    : 'bg-[#091224] text-[#FF2E88] border-[#FF2E88] hover:text-white'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0 hud-icon-shadow" />
-                <span>Pág. 11 · SECRETA</span>
-              </button>
-
-              <button
                 onClick={() => {
                   const next = Math.min(11, passPage + 1);
                   setPassPage(next);
-                  if (next <= 10) {
-                    const first = BATTLE_PASS_TIERS.find((t) => t.page === next);
-                    if (first) setSelectedTier(first.tier);
-                  }
+                  setSelectedPassItemId(SEASON_1_PASS_PAGES[next - 1].items[0].id);
                 }}
-                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[38px]"
+                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[36px]"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
 
-            {isSecretPage ? (
-              <div className="bg-[#090D16] border-2 border-[#FF2E88] p-4 space-y-4">
-                <div className="flex flex-col sm:flex-row items-center gap-4">
-                  <div className="p-2 bg-gradient-to-br from-[#FF2E88] via-[#FFD400] to-[#00D4FF] border-2 border-[#090D16] shrink-0">
-                    <CosmeticThumbnail
-                      previewKey="skin_midgard"
-                      rarity="mythic"
-                      size={144}
-                      autoSpin={false}
-                      className="w-32 h-32 bg-[#090D16]"
-                    />
-                  </div>
-                  <div className="space-y-1.5 text-center sm:text-left">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#FF2E88] text-white font-display text-[10px] font-black -skew-x-6">
-                      <ShieldCheck className="w-3.5 h-3.5 skew-x-6" />
-                      <span className="skew-x-6">EXCLUSIVO DO PASSE — NUNCA VOLTA NA LOJA</span>
-                    </span>
-                    <h3 className="font-display text-xl sm:text-2xl font-black italic text-white comic-text-stroke">
-                      PÁGINA 11 — BÔNUS SECRETA: MIDGÄRD ARCO-ÍRIS
-                    </h3>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Armadura de prata nobre, capacete com chifres, olhos azuis brilhantes, capa real e aura arco-íris! Complete os 5 desafios secretos para liberar esta skin mítica extra.
-                    </p>
-                  </div>
+            {/* Page Hero Skin Banner with Real Photo */}
+            <div
+              className="mb-3 rounded-2xl p-3 border-2 flex items-center gap-3 bg-[#090D16]/90 shrink-0"
+              style={{ borderColor: activePageData.themeColor }}
+            >
+              <img
+                src={activePageData.portraitUrl}
+                alt={activePageData.skinName}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover object-top border-2 border-white/70 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="text-[10px] font-hud font-black uppercase text-[#FFE600]">
+                  {isSecretPage
+                    ? 'SECRETA · PÁGINA 11 · EXCLUSIVA'
+                    : `SKIN DA PÁGINA ${activePageData.page} · ${activePageData.items.length} ITENS ÚNICOS`}
                 </div>
-
-                <div className="space-y-2">
-                  {midgardChecklist.map((req) => (
-                    <div
-                      key={req.label}
-                      className={`p-2.5 border-2 flex items-center justify-between gap-2 ${
-                        req.done
-                          ? 'bg-[#2EE56B]/15 border-[#2EE56B] text-white'
-                          : 'bg-[#161F33] border-[#090D16] text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {req.done ? (
-                          <Check className="w-4 h-4 text-[#2EE56B] shrink-0" />
-                        ) : (
-                          <Lock className="w-4 h-4 text-[#FF2E88] shrink-0" />
-                        )}
-                        <span className="text-xs font-bold truncate">{req.label}</span>
-                      </div>
-                      <span
-                        className={`font-mono-num text-xs font-black shrink-0 ${
-                          req.done ? 'text-[#2EE56B]' : 'text-[#FFE600]'
-                        }`}
-                      >
-                        {req.progress}
-                      </span>
-                    </div>
-                  ))}
+                <div className="font-display text-lg sm:text-xl font-black italic text-white leading-tight truncate">
+                  {activePageData.skinName}
                 </div>
+                <div className="text-xs text-slate-300 truncate">{activePageData.subtitle}</div>
               </div>
-            ) : (
-              /* Tier Grid with 360° 3D Miniatures */
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                {pageTiers.map((tierObj) => {
-                  const unlocked = level >= tierObj.tier;
-                  const isSelected = selectedTier === tierObj.tier;
-                  const mainReward = tierObj.freeReward ?? tierObj.premiumReward;
-                  const rColor = RARITY_COLORS[tierObj.premiumReward.rarity];
-                  const premClaimed = saveData.claimedPremiumTiers.includes(tierObj.tier);
-                  const freeClaimed = saveData.claimedFreeTiers.includes(tierObj.tier);
-                  const previewKey =
-                    tierObj.premiumReward.kind === 'bcoins'
-                      ? 'bcoins'
-                      : tierObj.premiumReward.cosmeticId ?? 'skin_recruta';
+            </div>
 
-                  return (
-                    <button
-                      key={tierObj.tier}
-                      onClick={() => {
-                        setSelectedTier(tierObj.tier);
-                        setSelectedTrack(tierObj.freeReward ? 'free' : 'premium');
-                      }}
-                      className={`text-left p-2 comic-plate-sm transition-transform cursor-pointer flex flex-col justify-between min-h-[126px] ${
-                        isSelected
-                          ? 'bg-[#FFE600] text-[#090D16] -translate-y-0.5'
-                          : unlocked
-                            ? 'bg-[#090D16] text-white hover:bg-slate-900'
-                            : 'bg-[#090D16]/85 text-slate-300 opacity-90'
-                      }`}
-                      style={{
-                        borderBottomColor: isSelected ? '#090D16' : rColor.hex,
-                        borderBottomWidth: '4px',
-                      }}
-                    >
-                      <div className="flex items-center justify-between text-[11px] mb-1 w-full">
-                        <span className="font-mono-num font-black">NV. {tierObj.tier}</span>
-                        {premClaimed || freeClaimed ? (
-                          <Check className="w-3.5 h-3.5 text-[#2EE56B]" />
-                        ) : !unlocked ? (
-                          <Lock className="w-3.5 h-3.5 opacity-60" />
-                        ) : null}
-                      </div>
+            {/* Unique Themed Items Grid (All mandatory categories!) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+              {activePageData.items.map((item) => {
+                const selected = item.id === activeItem.id;
+                const unlocked = level >= item.tierRequired;
+                const claimed = claimedItemIds.includes(item.id);
+                const rColor = RARITY_COLORS[item.rarity];
+                const showPhoto =
+                  item.category === 'skin' || item.category === 'loading_screen';
 
-                      <div className="flex items-center justify-center my-1">
-                        <CosmeticThumbnail
-                          previewKey={previewKey}
-                          rarity={tierObj.premiumReward.rarity}
-                          size={72}
-                          autoSpin={false}
-                          className="w-14 h-14 border-2 border-[#090D16]"
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setSelectedPassItemId(item.id)}
+                    className={`text-left p-2 rounded-xl border-2 cursor-pointer flex flex-col justify-between min-h-[118px] transition-transform ${
+                      selected
+                        ? 'bg-[#FFE600] text-[#090D16] border-white -translate-y-0.5'
+                        : 'bg-[#090D16] text-white border-white/15 hover:border-[#38BDF8]'
+                    }`}
+                    style={{
+                      borderBottomColor: selected ? '#090D16' : rColor.hex,
+                      borderBottomWidth: '4px',
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-[9px] font-black w-full">
+                      <span className={selected ? 'text-[#090D16]' : 'text-[#FDE047]'}>
+                        #{item.globalIndex} · {CAT_LABELS[item.category]}
+                      </span>
+                      {claimed ? (
+                        <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                      ) : !unlocked ? (
+                        <Lock className="w-3 h-3 opacity-60" />
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center justify-center my-1">
+                      {item.kind === 'bcoins' ? (
+                        <div className="w-12 h-12 rounded-lg bg-[#1E293B] border border-[#FACC15] flex items-center justify-center">
+                          <Coins className="w-7 h-7 text-[#FACC15]" />
+                        </div>
+                      ) : showPhoto && item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.label}
+                          className="w-12 h-12 rounded-lg object-cover object-top border border-white/40"
                         />
-                      </div>
+                      ) : (
+                        <CosmeticThumbnail
+                          previewKey={item.cosmeticId ?? 'bcoins'}
+                          rarity={item.rarity}
+                          size={64}
+                          autoSpin={false}
+                          className="w-12 h-12 rounded-lg border border-white/30"
+                        />
+                      )}
+                    </div>
 
-                      <div>
-                        <div className="font-display text-[11px] font-black leading-tight line-clamp-1">
-                          {tierObj.premiumReward.label}
-                        </div>
-                        <div
-                          className="text-[10px] font-bold"
-                          style={{ color: isSelected ? '#090D16' : rColor.hex }}
-                        >
-                          {mainReward === tierObj.freeReward ? 'Grátis + Premium' : 'Passe Premium'}
-                        </div>
+                    <div>
+                      <div className="font-display text-[10px] font-black leading-tight line-clamp-1">
+                        {item.label}
                       </div>
-                    </button>
-                  );
-                })}
+                      <div
+                        className="text-[9px] font-bold"
+                        style={{ color: selected ? '#090D16' : rColor.hex }}
+                      >
+                        {item.free ? 'Grátis' : 'Premium'} · Nv.{item.tierRequired}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {isSecretPage && (
+              <div className="mt-3 p-3 rounded-xl bg-[#090D16] border-2 border-[#FF2E88] space-y-1.5">
+                <div className="text-[11px] font-hud font-black text-[#FF2E88]">
+                  DESAFIOS SECRETOS DE MIDGÅRD ARCO-ÍRIS
+                </div>
+                {midgardChecklist.map((req) => (
+                  <div key={req.label} className="flex items-center justify-between text-[11px]">
+                    <span className={req.done ? 'text-[#4ADE80] font-bold' : 'text-slate-300'}>
+                      {req.done ? '✓ ' : '• '} {req.label}
+                    </span>
+                    <span className="font-mono-num font-black text-[#FFE600]">{req.progress}</span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
-        </div>
 
-        {/* Right Panel: 3D Stage Details + Claim CTA */}
-        <div className="pointer-events-none w-full lg:w-[44%] flex flex-col justify-end">
-          {isSecretPage ? (
-            <div className="pointer-events-auto boom-metal-bg comic-plate-lg border-[#FF2E88] p-4 sm:p-5">
-              <div className="font-display text-xs font-black uppercase text-[#FF2E88] mb-1">
-                MÍTICO · PÁGINA 11 SECRETA DO PASSE
-              </div>
-              <h3 className="font-display text-2xl font-black italic text-white comic-text-stroke mb-1">
-                {midgardCosmetic.name}
-              </h3>
-              <p className="text-xs text-slate-200 mb-4">{midgardCosmetic.description}</p>
-
-              {saveData.midgardClaimed ? (
-                <div className="space-y-2">
-                  <div className="w-full py-2.5 bg-[#2EE56B] text-[#090D16] comic-plate-sm font-display font-black text-sm text-center">
-                    SKIN EXTRA DESBLOQUEADA!
-                  </div>
-                  <button
-                    onClick={() => onEquipCosmetic(midgardCosmetic)}
-                    className="w-full py-3 min-h-[46px] -skew-x-3 comic-plate boom-btn-cta hover:brightness-110 font-display text-sm font-black cursor-pointer"
-                  >
-                    <span className="skew-x-3 inline-block">
-                      {saveData.equippedSkin === 'skin_midgard' ? 'EQUIPADO NO LOBBY' : 'EQUIPAR MIDGÄRD AGORA'}
-                    </span>
-                  </button>
-                </div>
-              ) : midgardReady ? (
-                <button
-                  onClick={onClaimMidgardSecret}
-                  className="w-full py-3.5 min-h-[50px] -skew-x-3 comic-plate bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] hover:brightness-110 font-display text-base font-black cursor-pointer"
-                >
-                  <span className="skew-x-3 inline-block">RESGATAR MIDGÄRD ARCO-ÍRIS!</span>
-                </button>
-              ) : (
-                <div className="w-full py-3 px-3 bg-[#090D16] text-slate-300 comic-plate-sm font-semibold text-xs text-center">
-                  Complete todos os 5 requisitos da Página 11 Secreta para resgatar esta skin exclusiva!
-                </div>
-              )}
-            </div>
-          ) : (
+          {/* Right Panel: Selected Reward Preview */}
+          <div className="pointer-events-none w-full lg:w-[38%] flex flex-col justify-end">
             <div className="pointer-events-auto fn-card rounded-3xl p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="font-hud text-sm font-black uppercase" style={{ color: activeRarity.hex }}>
-                  {activeRarity.label} · NÍVEL {activeTierObj.tier}
-                </div>
-                {activeTierObj.freeReward && (
-                  <div className="flex items-center gap-1 rounded-xl bg-[#090D16] p-1 border border-white/15">
-                    <button
-                      onClick={() => setSelectedTrack('free')}
-                      className={`fn-btn px-2.5 py-1 rounded-lg text-[11px] font-hud font-black cursor-pointer ${
-                        selectedTrack === 'free' ? 'bg-[#00E5FF] text-[#090D16]' : 'text-slate-300'
-                      }`}
-                    >
-                      GRÁTIS
-                    </button>
-                    <button
-                      onClick={() => setSelectedTrack('premium')}
-                      className={`fn-btn px-2.5 py-1 rounded-lg text-[11px] font-hud font-black cursor-pointer ${
-                        selectedTrack === 'premium' ? 'bg-[#FFE600] text-[#090D16]' : 'text-slate-300'
-                      }`}
-                    >
-                      PREMIUM
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="mb-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#090D16] border border-[#00E5FF] text-[10px] font-hud font-black text-[#38BDF8]">
-                ARRASTE A SKIN ACIMA PARA GIRAR 360°
+                <span className="font-hud text-xs font-black uppercase" style={{ color: activeRarity.hex }}>
+                  {activeRarity.label} · {CAT_LABELS[activeItem.category]} · ITEM #{activeItem.globalIndex}/150
+                </span>
+                <span className="px-2 py-0.5 rounded bg-[#090D16] border border-white/20 text-[10px] font-bold text-[#FFE600]">
+                  {activeItem.free ? 'GRÁTIS' : 'PREMIUM'}
+                </span>
               </div>
 
               <div className="flex items-start gap-3 mb-4">
-                <CosmeticThumbnail
-                  previewKey={activeCosmetic ? activeCosmetic.id : 'bcoins'}
-                  rarity={activeReward.rarity}
-                  size={108}
-                  autoSpin={false}
-                  className="w-24 h-24 rounded-2xl border-2 border-[#FFD400] shrink-0"
-                />
+                {activeItem.kind === 'bcoins' ? (
+                  <div className="w-24 h-24 rounded-2xl bg-[#1E293B] border-2 border-[#FACC15] flex items-center justify-center shrink-0">
+                    <Coins className="w-12 h-12 text-[#FACC15]" />
+                  </div>
+                ) : activeItem.imageUrl &&
+                  (activeItem.category === 'skin' || activeItem.category === 'loading_screen') ? (
+                  <img
+                    src={activeItem.imageUrl}
+                    alt={activeItem.label}
+                    className="w-24 h-24 rounded-2xl object-cover object-top border-2 border-[#FFD400] shrink-0"
+                  />
+                ) : (
+                  <CosmeticThumbnail
+                    previewKey={activeCosmetic ? activeCosmetic.id : 'bcoins'}
+                    rarity={activeItem.rarity}
+                    size={108}
+                    autoSpin={false}
+                    className="w-24 h-24 rounded-2xl border-2 border-[#FFD400] shrink-0"
+                  />
+                )}
                 <div className="min-w-0">
-                  <h3 className="font-hud text-xl sm:text-2xl font-black uppercase text-white fn-text-outline mb-1">
-                    {activeReward.label}
+                  <h3 className="font-hud text-xl font-black uppercase text-white fn-text-outline mb-1">
+                    {activeItem.label}
                   </h3>
-                  <p className="text-xs text-slate-200 leading-relaxed">
-                    {activeCosmetic
-                      ? activeCosmetic.description
-                      : 'Moedas oficiais do BOOM BATTLE para desbloquear itens na Loja ou Passe.'}
-                  </p>
+                  <p className="text-xs text-slate-200 leading-relaxed">{activeItem.description}</p>
                 </div>
               </div>
 
-              {isClaimed ? (
-                <div className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#38EF7D] to-[#16A34A] text-white fn-text-outline hud-btn-fn font-hud font-black text-base text-center">
+              {isSecretPage && midgardReady && activeItem.category === 'skin' ? (
+                <button
+                  onClick={onClaimMidgardSecret}
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] font-hud font-black text-sm uppercase cursor-pointer"
+                >
+                  RESGATAR MIDGÅRD ARCO-ÍRIS!
+                </button>
+              ) : isItemClaimed ? (
+                <div className="w-full py-3 rounded-2xl bg-[#16A34A] text-white font-hud font-black text-sm text-center">
                   RECOMPENSA RESGATADA
                 </div>
-              ) : canClaim ? (
+              ) : canClaimItem ? (
                 <button
-                  onClick={() => onClaimPassReward(activeTierObj.tier, selectedTrack)}
-                  className="fn-btn w-full py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
+                  onClick={() => onClaimPassItem?.(activeItem)}
+                  className="fn-btn w-full py-3 min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
                 >
-                  <span>RESGATAR RECOMPENSA</span>
+                  RESGATAR ITEM
                 </button>
-              ) : !isTierUnlocked ? (
+              ) : !isItemUnlocked ? (
                 <div className="w-full py-3 rounded-2xl bg-[#090D16] text-slate-300 border border-white/15 font-semibold text-xs text-center">
-                  Alcance o Nível {activeTierObj.tier} jogando partidas para desbloquear
+                  Alcance o Nível {activeItem.tierRequired} para desbloquear
                 </div>
               ) : (
                 <div className="space-y-2">
                   <button
                     onClick={() => {
-                      if (saveData.bcoins < BATTLE_PASS_PRICE) {
-                        setBuyCoinsModalOpen(true);
-                      } else {
-                        onBuyPremiumPass();
-                      }
+                      if (saveData.bcoins < BATTLE_PASS_PRICE) setBuyCoinsModalOpen(true);
+                      else onBuyPremiumPass();
                     }}
-                    className="fn-btn w-full py-3 min-h-[48px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-sm uppercase fn-text-outline cursor-pointer"
+                    className="fn-btn w-full py-2.5 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-xs uppercase fn-text-outline cursor-pointer"
                   >
-                    <span>
-                      PASSE - 15.000.000 B-Coins
-                    </span>
+                    PASSE - 15.000.000 B-Coins
                   </button>
                   <button
                     onClick={() => {
-                      if (saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) {
-                        setBuyCoinsModalOpen(true);
-                      } else {
-                        onBuyPassBundle50();
-                      }
+                      if (saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) setBuyCoinsModalOpen(true);
+                      else onBuyPassBundle50();
                     }}
-                    className="fn-btn w-full py-2.5 min-h-[44px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white fn-text-outline font-hud font-black text-xs uppercase cursor-pointer"
+                    className="fn-btn w-full py-2.5 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white font-hud font-black text-xs uppercase cursor-pointer"
                   >
-                    <span>
-                      COMPRAR PASSE NÍVEL 50 - 25.000.000 B-Coins
-                    </span>
+                    PASSE NÍVEL 50 - 25.000.000 B-Coins
                   </button>
-                  {saveData.bcoins < BATTLE_PASS_PRICE && (
-                    <div className="w-full py-2 px-3 rounded-xl bg-[#090D16] border border-[#FF3366] text-center font-hud font-black text-xs text-[#FF3366]">
-                      SALDO INSUFICIENTE · JOGUE PARA GANHAR MAIS B-COINS
-                    </div>
-                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
-
-        {/* Celebratory Confetti Burst on Pass Unlock */}
-        {passCelebration && (
-          <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
-            {Array.from({ length: 36 }, (_, idx) => {
-              const colors = ['#FFE600', '#00E5FF', '#FF2E88', '#2EE56B', '#FFFFFF'];
-              return (
-                <span
-                  key={idx}
-                  className="absolute w-3 h-3 border border-[#090D16] animate-bounce"
-                  style={{
-                    backgroundColor: colors[idx % colors.length],
-                    left: `${(idx * 29) % 97}%`,
-                    top: `${(idx * 17) % 85}%`,
-                    animationDelay: `${(idx % 7) * 0.11}s`,
-                  }}
-                />
-              );
-            })}
-            <div className="fixed top-20 left-1/2 -translate-x-1/2 px-6 py-3 bg-[#FFE600] text-[#090D16] comic-plate-lg -skew-x-6 font-display text-lg font-black">
-              <span className="skew-x-6 inline-block">PASSE PREMIUM DESBLOQUEADO!</span>
-            </div>
           </div>
-        )}
 
-        {/* Modal Saldo Insuficiente (Sem pacotes grátis de B-Coins) */}
-        {buyCoinsModalOpen && (
-          <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4">
-            <div className="boom-metal-bg comic-plate-lg max-w-md w-full p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#FF3366]/50">
-                <h3 className="font-display text-xl font-black italic text-[#FF3366] flex items-center gap-2">
-                  <Coins className="w-5 h-5" />
-                  SALDO INSUFICIENTE
-                </h3>
-                <button
-                  onClick={() => setBuyCoinsModalOpen(false)}
-                  className="px-3 py-1 bg-[#FF3366] text-white font-display text-xs font-black border-2 border-[#090D16] cursor-pointer"
-                >
-                  FECHAR
-                </button>
+          {passCelebration && (
+            <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center pt-20">
+              <div className="px-6 py-3 bg-[#FFE600] text-[#090D16] comic-plate-lg font-display text-lg font-black">
+                PASSE PREMIUM DESBLOQUEADO!
               </div>
-              <div className="space-y-2 text-xs text-slate-200 leading-relaxed">
-                <p>
-                  Seu saldo atual é de{' '}
+            </div>
+          )}
+
+          {buyCoinsModalOpen && (
+            <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4">
+              <div className="boom-metal-bg comic-plate-lg max-w-md w-full p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#FF3366]/50">
+                  <h3 className="font-display text-xl font-black italic text-[#FF3366] flex items-center gap-2">
+                    <Coins className="w-5 h-5" /> SALDO INSUFICIENTE
+                  </h3>
+                  <button
+                    onClick={() => setBuyCoinsModalOpen(false)}
+                    className="px-3 py-1 bg-[#FF3366] text-white font-display text-xs font-black border-2 border-[#090D16] cursor-pointer"
+                  >
+                    FECHAR
+                  </button>
+                </div>
+                <p className="text-xs text-slate-200 leading-relaxed">
+                  Saldo atual:{' '}
                   <strong className="text-[#FFE600] font-mono-num">
                     {saveData.bcoins.toLocaleString('pt-BR')} B-Coins
                   </strong>
-                  .
+                  . Jogue partidas e complete missões para acumular mais B-Coins!
                 </p>
-                <p>
-                  O Passe Temporada 1 custa{' '}
-                  <strong className="text-white">15.000.000 B-Coins</strong> (ou{' '}
-                  <strong className="text-[#00E5FF]">25.000.000 B-Coins</strong> para começar direto no Nível 50).
-                </p>
-                <p className="text-[#2EE56B] font-bold">
-                  Jogue partidas, elimine oponentes, vença na Ilha Royale e complete missões para ganhar mais B-Coins!
-                </p>
+                <button
+                  onClick={() => {
+                    setBuyCoinsModalOpen(false);
+                    onNavigateTab?.('play');
+                  }}
+                  className="w-full py-3 rounded-xl bg-[#FFE600] text-[#090D16] font-display text-sm font-black cursor-pointer"
+                >
+                  JOGAR AGORA
+                </button>
               </div>
-              <button
-                onClick={() => {
-                  setBuyCoinsModalOpen(false);
-                  onNavigateTab?.('play');
-                }}
-                className="w-full py-3 min-h-[46px] -skew-x-6 comic-plate boom-btn-cta font-display text-sm font-black cursor-pointer"
-              >
-                <span className="skew-x-6 inline-block">JOGAR PARA GANHAR B-COINS</span>
-              </button>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
       </BattlePassErrorBoundary>
     );
   }
@@ -1587,9 +1539,14 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                 ['backbling', 'Mochilas'],
                 ['pickaxe', 'Picaretas'],
                 ['glider', 'Planadores'],
-                ['wrap', 'Envelopamentos'],
+                ['weapon_skin', 'Armas'],
+                ['wrap', 'Wraps'],
                 ['emote', 'Emotes'],
                 ['spray', 'Sprays'],
+                ['music_track', 'Trilhas'],
+                ['loading_screen', 'Telas'],
+                ['banner', 'Banners'],
+                ['icon', 'Ícones'],
               ] as Array<[CosmeticType | 'pass_exclusive', string]>
             ).map(([k, label]) => (
               <button
@@ -1820,11 +1777,91 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
             </div>
           </div>
 
+          {/* NATAL FIXO ATÉ 29/12/2026 — 4 KITS COMPLETOS */}
+          <div className="mb-8 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg sm:text-xl font-black italic text-[#FDE047] flex items-center gap-2">
+                <Snowflake className="w-5 h-5 text-[#7DD3FC]" />
+                ESPECIAL DE NATAL · FIXO ATÉ {SEASON_1_END_LABEL}
+              </h3>
+              <span className="px-2.5 py-1 rounded-full bg-[#DC2626] border border-[#FDE047] text-[10px] font-black text-white uppercase">
+                NÃO SAI NA ROTAÇÃO DIÁRIA
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {CHRISTMAS_SHOP_KITS.map((kit) => {
+                const skinOwned = saveData.ownedCosmetics.includes(kit.skinId);
+                const fullOwned =
+                  skinOwned &&
+                  saveData.ownedCosmetics.includes(kit.pickaxeId) &&
+                  saveData.ownedCosmetics.includes(kit.backblingId) &&
+                  saveData.ownedCosmetics.includes(kit.emoteId);
+                const canAfford = saveData.bcoins >= kit.bundlePrice;
+                return (
+                  <div
+                    key={kit.id}
+                    data-testid={`shop-kit-${kit.id}`}
+                    className="fn-card rounded-2xl overflow-hidden flex flex-col justify-between border-2"
+                    style={{ borderColor: kit.accentColor }}
+                  >
+                    <div>
+                      <div className="h-44 relative bg-[#070E1E] overflow-hidden">
+                        <img
+                          src={kit.imageUrl}
+                          alt={kit.name}
+                          className="w-full h-full object-cover object-top"
+                        />
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#DC2626] text-white text-[9px] font-black uppercase">
+                          FIXO NATAL
+                        </span>
+                      </div>
+                      <div className="p-3.5 space-y-1.5">
+                        <h4 className="font-hud font-black text-lg text-white leading-none">
+                          {kit.name}
+                        </h4>
+                        <p className="text-[11px] font-bold text-[#7DD3FC]">
+                          Kit: Skin + Picareta + Mochila + Emote
+                        </p>
+                        <ul className="text-[10px] text-slate-300 space-y-0.5">
+                          <li>• {getCosmetic(kit.pickaxeId).name}</li>
+                          <li>• {getCosmetic(kit.backblingId).name}</li>
+                          <li>• {getCosmetic(kit.emoteId).name}</li>
+                        </ul>
+                      </div>
+                    </div>
+                    <div className="p-3.5 pt-0">
+                      {fullOwned ? (
+                        <button
+                          onClick={() => onEquipCosmetic(getCosmetic(kit.skinId))}
+                          className="w-full py-2.5 rounded-xl bg-[#16A34A] text-white font-hud font-black text-xs uppercase cursor-pointer"
+                        >
+                          {saveData.equippedSkin === kit.skinId ? 'KIT EQUIPADO' : 'EQUIPAR SKIN'}
+                        </button>
+                      ) : (
+                        <button
+                          disabled={!canAfford}
+                          onClick={() => {
+                            setBoughtConfettiAt(Date.now());
+                            onBuyChristmasKit?.(kit);
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-[#FFE600] hover:bg-[#FEF08A] disabled:opacity-45 text-[#090D16] font-hud font-black text-xs uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Coins className="w-4 h-4" />
+                          <span>COMPRAR KIT · {kit.bundlePrice}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* LOJA DE HOJE */}
           <div className="mb-8 space-y-6">
             <div>
               <h3 className="font-display text-lg font-black italic text-[#00E5FF] mb-3">
-                LOJA DE HOJE · 4 SKINS EXCLUSIVAS
+                ROTAÇÃO DIÁRIA (21:00) · 4 SKINS EXCLUSIVAS
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {todaySkins.map(renderShopCard)}
@@ -1833,7 +1870,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
 
             <div>
               <h3 className="font-display text-lg font-black italic text-[#FFE600] mb-3">
-                LOJA DE HOJE · 2 EMOTES & 2 PICARETAS EXCLUSIVAS
+                ROTAÇÃO DIÁRIA (21:00) · 2 EMOTES & 2 PICARETAS
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[...todayEmotes, ...todayPickaxes].map(renderShopCard)}

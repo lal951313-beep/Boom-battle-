@@ -459,9 +459,20 @@ export function sampleProceduralTerrain(x: number, z: number): ProceduralTerrain
   if (dFarm < 95) {
     h = lerp(h, 16.5, 1 - smoothstep(55, 95, dFarm));
   }
-  const snowNoise = fbm2D(x * 0.005, z * 0.005, 2, MAP_SEED + 709) * 35;
-  const dSnow = Math.hypot(x + 500, z - 475) + snowNoise;
-  const snowFactor = 1 - smoothstep(180, 275, dSnow);
+  const snowNoise = fbm2D(x * 0.0045, z * 0.0045, 2, MAP_SEED + 709) * 42;
+  const dSnowSW = Math.hypot(x + 480, z - 410) + snowNoise;
+  const dSnowWest = Math.hypot(x + 470, z + 20) + snowNoise * 0.85;
+  const dSnowNorth = Math.hypot(x + 120, z + 420) + snowNoise * 0.9;
+  const swSnow = 1 - smoothstep(260, 390, dSnowSW);
+  const westSnow = 1 - smoothstep(260, 390, dSnowWest);
+  const northSnow = 1 - smoothstep(230, 345, dSnowNorth);
+  // Keep volcano hot, cave peak rocky, and far southern sand beach warm
+  const volcanoKeepOut = smoothstep(140, 260, dVolcano);
+  const cavePeakKeepOut = smoothstep(90, 155, Math.hypot(x + 615, z + 555));
+  const southBeachKeepOut = 1 - smoothstep(590, 690, z);
+  const snowFactor = clamp01(
+    Math.max(swSnow, westSnow, northSnow * 0.95) * volcanoKeepOut * cavePeakKeepOut * (z > 620 && x > -260 ? southBeachKeepOut : 1)
+  );
 
   const dSwPond = Math.hypot(x - SW_POND_CENTER.x, z - SW_POND_CENTER.z);
   const swPondFactor = 1 - smoothstep(22, 42, dSwPond);

@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Coins, Crown, Lock, Mic, MicOff, Newspaper, Settings, Sparkles, UserCheck } from 'lucide-react';
+import { Bell, Clock, Coins, Crown, Gift, Lock, Mic, MicOff, Newspaper, Settings, Sparkles, UserCheck } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { shouldRequestMicrophoneCapture, voiceChat, VoiceStatus } from './audio/voiceChat';
+import { ChaleBoomTab } from './components/ChaleBoomTab';
 import { CosmeticThumbnail } from './components/CosmeticThumbnail';
 import { LobbyOverlays } from './components/LobbyOverlays';
 import { MatchHud } from './components/MatchHud';
+import {
+  CHALE_GIFTS,
+  NEWS_FEED,
+  SEASON_1_END_LABEL,
+  getLocalDateKey,
+  getSeasonCountdown,
+  getUnreadNewsCount,
+} from './data/season1Data';
 import {
   BATTLE_PASS_BUNDLE_PRICE,
   BATTLE_PASS_PRICE,
@@ -31,9 +40,11 @@ import { MODE_PARTY_LIMITS } from './game/rules';
 import { roomSync, RoomSyncStatus } from './state/roomSync';
 import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
 import {
+  BattlePassItemEntry,
   BattlePassReward,
   BuildPieceType,
   BuildRule,
+  ChristmasShopKit,
   CosmeticItem,
   DamagePopup,
   EmoteAnimType,
@@ -43,6 +54,7 @@ import {
   LobbyTab,
   MatchHudState,
   MatchSummary,
+  NpcDialogueState,
   PartyMember,
   PlayerSaveData,
   QuickChatMessage,
@@ -111,6 +123,17 @@ export default function App() {
   const [authUid, setAuthUid] = useState<string | null>(() => auth.currentUser?.uid ?? null);
   const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
     typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'
+  );
+  const [seasonCountdown, setSeasonCountdown] = useState(() => getSeasonCountdown());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setSeasonCountdown(getSeasonCountdown()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const unreadNewsCount = useMemo(
+    () => getUnreadNewsCount(saveData.newsReadIds ?? []),
+    [saveData.newsReadIds]
   );
 
   const logoClickRef = useRef<{ count: number; timer: number | null }>({ count: 0, timer: null });
@@ -599,8 +622,13 @@ export default function App() {
       equippedPickaxe: item.type === 'pickaxe' ? item.id : prev.equippedPickaxe,
       equippedGlider: item.type === 'glider' ? item.id : prev.equippedGlider,
       equippedWrap: item.type === 'wrap' ? item.id : prev.equippedWrap,
+      equippedWeaponSkin: item.type === 'weapon_skin' ? item.id : prev.equippedWeaponSkin,
       equippedEmote: item.type === 'emote' ? item.id : prev.equippedEmote,
       equippedSpray: item.type === 'spray' ? item.id : prev.equippedSpray,
+      equippedMusic: item.type === 'music_track' ? item.id : prev.equippedMusic,
+      equippedLoadingScreen: item.type === 'loading_screen' ? item.id : prev.equippedLoadingScreen,
+      equippedBanner: item.type === 'banner' ? item.id : prev.equippedBanner,
+      equippedIcon: item.type === 'icon' ? item.id : prev.equippedIcon,
     }));
     if (item.type === 'emote' && lobbyCtrlRef.current) {
       lobbyCtrlRef.current.triggerEmote(item.emoteAnim ?? 'dance');
@@ -620,10 +648,117 @@ export default function App() {
       equippedPickaxe: item.type === 'pickaxe' ? item.id : prev.equippedPickaxe,
       equippedGlider: item.type === 'glider' ? item.id : prev.equippedGlider,
       equippedWrap: item.type === 'wrap' ? item.id : prev.equippedWrap,
+      equippedWeaponSkin: item.type === 'weapon_skin' ? item.id : prev.equippedWeaponSkin,
       equippedEmote: item.type === 'emote' ? item.id : prev.equippedEmote,
       equippedSpray: item.type === 'spray' ? item.id : prev.equippedSpray,
+      equippedMusic: item.type === 'music_track' ? item.id : prev.equippedMusic,
+      equippedLoadingScreen: item.type === 'loading_screen' ? item.id : prev.equippedLoadingScreen,
+      equippedBanner: item.type === 'banner' ? item.id : prev.equippedBanner,
+      equippedIcon: item.type === 'icon' ? item.id : prev.equippedIcon,
     }));
     showToast(`Item comprado e equipado: ${item.name}!`);
+  };
+
+  const handleBuyChristmasKit = (kit: ChristmasShopKit) => {
+    if (saveData.bcoins < kit.bundlePrice) return;
+    soundEngine.playVictory();
+    setSaveData((prev) => ({
+      ...prev,
+      bcoins: prev.bcoins - kit.bundlePrice,
+      ownedCosmetics: Array.from(
+        new Set([...prev.ownedCosmetics, kit.skinId, kit.pickaxeId, kit.backblingId, kit.emoteId])
+      ),
+      equippedSkin: kit.skinId,
+      equippedPickaxe: kit.pickaxeId,
+      equippedBackBling: kit.backblingId,
+      equippedEmote: kit.emoteId,
+    }));
+    showToast(`Kit Natalino adquirido: ${kit.name}!`);
+  };
+
+  const handleClaimChaleGift = (day: number) => {
+    const gift = CHALE_GIFTS.find((g) => g.day === day);
+    if (!gift) return;
+    const todayKey = getLocalDateKey();
+    soundEngine.playVictory();
+    setSaveData((prev) => {
+      const prevClaimed = prev.chaleClaimedDays ?? [];
+      if (prevClaimed.includes(day) || prev.lastChaleClaimDate === todayKey) return prev;
+      const bcoins = prev.bcoins + (gift.kind === 'bcoins' ? gift.bcoinsAmount ?? 0 : 0);
+      const owned =
+        gift.kind === 'cosmetic' && gift.cosmeticId && !prev.ownedCosmetics.includes(gift.cosmeticId)
+          ? [...prev.ownedCosmetics, gift.cosmeticId]
+          : prev.ownedCosmetics;
+      return {
+        ...prev,
+        bcoins,
+        ownedCosmetics: owned,
+        chaleClaimedDays: [...prevClaimed, day],
+        lastChaleClaimDate: todayKey,
+      };
+    });
+    showToast(`Presente do Dia ${day} aberto: ${gift.title}!`);
+  };
+
+  const handleClaimPassItem = (item: BattlePassItemEntry) => {
+    soundEngine.playChestOpen();
+    setSaveData((prev) => {
+      const prevClaimed = prev.claimedBattlePassItemIds ?? [];
+      if (prevClaimed.includes(item.id)) return prev;
+      const bcoins = prev.bcoins + (item.kind === 'bcoins' ? item.amount ?? 0 : 0);
+      const owned =
+        item.kind === 'cosmetic' && item.cosmeticId && !prev.ownedCosmetics.includes(item.cosmeticId)
+          ? [...prev.ownedCosmetics, item.cosmeticId]
+          : prev.ownedCosmetics;
+      return {
+        ...prev,
+        bcoins,
+        ownedCosmetics: owned,
+        claimedBattlePassItemIds: [...prevClaimed, item.id],
+      };
+    });
+    showToast(`Recompensa resgatada: ${item.label}`);
+  };
+
+  const handleMarkNewsRead = (id: string) => {
+    setSaveData((prev) => {
+      const prevIds = prev.newsReadIds ?? [];
+      if (prevIds.includes(id)) return prev;
+      return { ...prev, newsReadIds: [...prevIds, id] };
+    });
+  };
+
+  const handleMarkAllNewsRead = () => {
+    setSaveData((prev) => ({
+      ...prev,
+      newsReadIds: NEWS_FEED.map((n) => n.id),
+    }));
+    showToast('Todas as notícias foram marcadas como lidas.');
+  };
+
+  const handleAcceptNpcQuest = (npc: NpcDialogueState) => {
+    setSaveData((prev) => {
+      const accepted = prev.npcQuestsAccepted ?? [];
+      if (accepted.includes(npc.questId)) return prev;
+      return { ...prev, npcQuestsAccepted: [...accepted, npc.questId] };
+    });
+    engineRef.current?.acceptNpcQuest(npc.questId);
+    showToast(`Missão aceita: ${npc.questTitle}`);
+  };
+
+  const handleBuyNpcItem = (npc: NpcDialogueState) => {
+    if (saveRef.current.bcoins < npc.shopPriceBcoins) {
+      showToast('B-Coins insuficientes para esta compra!');
+      return;
+    }
+    const ok = engineRef.current?.purchaseNpcItem(npc.shopItemType) ?? false;
+    if (ok) {
+      setSaveData((prev) => ({
+        ...prev,
+        bcoins: Math.max(0, prev.bcoins - npc.shopPriceBcoins),
+      }));
+      showToast(`Comprado de ${npc.name}: ${npc.shopItemLabel}`);
+    }
   };
 
   const handleBuyPremiumPass = () => {
@@ -787,6 +922,24 @@ export default function App() {
     showToast('SKIN EXTRA DESBLOQUEADA! MIDGÄRD ARCO-ÍRIS!');
   };
 
+  const mapPreviewableType = (
+    t: CosmeticItem['type']
+  ): 'skin' | 'backbling' | 'pickaxe' | 'glider' | 'wrap' | 'emote' | 'spray' | null => {
+    if (t === 'weapon_skin') return 'wrap';
+    if (
+      t === 'skin' ||
+      t === 'backbling' ||
+      t === 'pickaxe' ||
+      t === 'glider' ||
+      t === 'wrap' ||
+      t === 'emote' ||
+      t === 'spray'
+    ) {
+      return t;
+    }
+    return null;
+  };
+
   const handlePreviewBattlePassItem = useCallback(
     (reward: BattlePassReward, track: 'free' | 'premium') => {
       if (!lobbyCtrlRef.current) return;
@@ -796,8 +949,10 @@ export default function App() {
           lobbyCtrlRef.current.setBattlePassPreview(true, { type: 'bcoins' });
         } else if (item.cosmeticId) {
           const cos = getCosmetic(item.cosmeticId);
+          const previewType = mapPreviewableType(cos.type);
+          if (!previewType) return;
           lobbyCtrlRef.current.setBattlePassPreview(true, {
-            type: cos.type,
+            type: previewType,
             id: cos.id,
             skinId: saveRef.current.equippedSkin,
           });
@@ -812,8 +967,10 @@ export default function App() {
   const handlePreviewLockerItem = useCallback((item: CosmeticItem) => {
     if (!lobbyCtrlRef.current) return;
     try {
+      const previewType = mapPreviewableType(item.type);
+      if (!previewType) return;
       lobbyCtrlRef.current.setBattlePassPreview(true, {
-        type: item.type,
+        type: previewType,
         id: item.id,
         skinId: saveRef.current.equippedSkin,
       });
@@ -1025,6 +1182,7 @@ export default function App() {
                 [
                   ['play', 'Jogar'],
                   ['news', 'Notícias'],
+                  ['chale', 'Chalé Boom'],
                   ['battlepass', 'Passe'],
                   ['locker', 'Vestiário'],
                   ['shop', 'Loja'],
@@ -1035,21 +1193,34 @@ export default function App() {
               ).map(([tab, label]) => (
                 <button
                   key={tab}
+                  data-testid={`nav-tab-${tab}`}
                   onClick={() => {
                     soundEngine.unlock();
                     soundEngine.playClick();
                     setActiveTab(tab);
                   }}
-                  className={`fn-btn px-2 sm:px-3 lg:px-4 py-1 [@media(min-height:520px)]:py-1.5 lg:py-2 rounded-xl text-[11px] lg:text-sm font-hud font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer border-2 flex items-center gap-1 shadow-[0_4px_12px_rgba(0,0,0,0.38)] ${
+                  className={`relative fn-btn px-2 sm:px-3 lg:px-3.5 py-1 [@media(min-height:520px)]:py-1.5 lg:py-2 rounded-xl text-[11px] lg:text-xs font-hud font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer border-2 flex items-center gap-1 shadow-[0_4px_12px_rgba(0,0,0,0.38)] ${
                     activeTab === tab
                       ? 'bg-gradient-to-b from-[#FFE600] via-[#FFC400] to-[#FF9500] border-white/80 text-white fn-text-outline shadow-[0_6px_18px_rgba(255,196,0,0.45)]'
-                      : 'bg-[#102246]/80 text-white border-white/15 hover:border-[#38BDF8] hover:bg-[#173060] fn-text-outline'
+                      : tab === 'chale'
+                        ? 'bg-gradient-to-b from-[#DC2626] to-[#991B1B] text-[#FDE047] border-[#FDE047]/80 hover:brightness-110'
+                        : 'bg-[#102246]/80 text-white border-white/15 hover:border-[#38BDF8] hover:bg-[#173060] fn-text-outline'
                   }`}
                 >
                   {tab === 'news' && <Newspaper className="w-3 h-3 lg:w-3.5 lg:h-3.5 hud-icon-shadow" />}
+                  {tab === 'chale' && <Gift className="w-3 h-3 lg:w-3.5 lg:h-3.5" />}
                   {tab === 'account' && <UserCheck className="w-3 h-3 lg:w-3.5 lg:h-3.5 hud-icon-shadow" />}
                   {tab === 'settings' && <Settings className="w-3 h-3 lg:w-3.5 lg:h-3.5 hud-icon-shadow" />}
                   <span>{label}</span>
+                  {tab === 'news' && unreadNewsCount > 0 && (
+                    <span
+                      data-testid="news-bell-badge"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-[#FF2E88] text-white text-[9px] font-black leading-tight border border-white/70"
+                    >
+                      <Bell className="w-2.5 h-2.5" />
+                      {unreadNewsCount}
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -1089,6 +1260,26 @@ export default function App() {
               </div>
             </div>
           </header>
+
+          {/* Compact Live Season 1 Countdown Pill in Lobby */}
+          {activeTab === 'play' && (
+            <div
+              data-testid="lobby-season-countdown"
+              className="fixed top-12 [@media(min-height:520px)]:top-16 sm:[@media(min-height:520px)]:top-[68px] left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[#090D16]/92 border-2 border-[#FFE600] flex items-center gap-2 text-[10px] sm:text-xs font-hud font-black uppercase whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.5)]"
+            >
+              <Clock className="w-3.5 h-3.5 text-[#FFE600] shrink-0" />
+              <span className="text-[#FFE600]">TEMPORADA 1 TERMINA EM {SEASON_1_END_LABEL}</span>
+              <span className="font-mono-num text-white">{seasonCountdown.formatted}</span>
+            </div>
+          )}
+
+          {activeTab === 'chale' && (
+            <ChaleBoomTab
+              save={saveData}
+              onClaimNextGift={handleClaimChaleGift}
+              onClose={() => setActiveTab('play')}
+            />
+          )}
 
           <LobbyOverlays
             activeTab={activeTab}
@@ -1166,6 +1357,10 @@ export default function App() {
             onSaveAccount={handleSaveAccount}
             onGoogleSyncAccount={handleGoogleSyncAccount}
             onSignOutAccount={handleSignOutAccount}
+            onMarkNewsRead={handleMarkNewsRead}
+            onMarkAllNewsRead={handleMarkAllNewsRead}
+            onBuyChristmasKit={handleBuyChristmasKit}
+            onClaimPassItem={handleClaimPassItem}
           />
         </>
       ) : (
@@ -1220,6 +1415,10 @@ export default function App() {
               }}
               settings={saveData.settings}
               connectedPlayersCount={wsStatus.onlineCount}
+              playerBcoins={saveData.bcoins}
+              onCloseNpcDialogue={() => engineRef.current?.closeNpcDialogue()}
+              onAcceptNpcQuest={handleAcceptNpcQuest}
+              onBuyNpcItem={handleBuyNpcItem}
             />
           )}
         </>

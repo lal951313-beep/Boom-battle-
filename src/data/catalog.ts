@@ -7,6 +7,13 @@ import {
   Rarity,
   WeaponSpec,
 } from '../types/game';
+import {
+  CHALE_COSMETICS,
+  CHRISTMAS_SHOP_COSMETICS,
+  SEASON_1_PASS_COSMETICS,
+  SEASON_1_PASS_ITEMS,
+  SEASON_PORTRAITS,
+} from './season1Data';
 
 export const MAP_SIZE = 2200;
 export const MAP_HALF = MAP_SIZE / 2; // 1100m half-extent around 3D Battle Royale Map.glb
@@ -892,7 +899,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/recruta.glb',
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA5714_e971b90b.jpg',
+    portraitUrl: SEASON_PORTRAITS.recruta,
   },
   {
     id: 'skin_brit_cavaleiro',
@@ -912,7 +919,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/knight.glb',
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA0649_7a0a4cf7.jpg',
+    portraitUrl: SEASON_PORTRAITS.cavaleiro,
   },
   {
     id: 'skin_brit_arqueiro',
@@ -931,7 +938,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasFreckles: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA5976_9a749ef6.jpg',
+    portraitUrl: SEASON_PORTRAITS.arqueira,
   },
   {
     id: 'skin_torres',
@@ -950,7 +957,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA8625_7201f2ca.jpg',
+    portraitUrl: SEASON_PORTRAITS.lorde,
   },
   {
     id: 'skin_brit_rainha',
@@ -968,7 +975,7 @@ export const COSMETICS: CosmeticItem[] = [
     skinTone: '#F5CDB4',
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA7230_0a0bde2a.jpg',
+    portraitUrl: SEASON_PORTRAITS.rainha,
   },
   {
     id: 'skin_brit_magma',
@@ -987,7 +994,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA9244_639055b4.jpg',
+    portraitUrl: SEASON_PORTRAITS.magma,
   },
   {
     id: 'skin_brit_guardiao',
@@ -1006,7 +1013,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA3428_e0b3cc3b.jpg',
+    portraitUrl: SEASON_PORTRAITS.guardiao,
   },
   {
     id: 'skin_brit_sentinela',
@@ -1043,7 +1050,7 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA7992_cafd3b4c.jpg',
+    portraitUrl: SEASON_PORTRAITS.paladino,
   },
   {
     id: 'skin_brit_assassino',
@@ -1062,6 +1069,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
     glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/assassinoreal.glb',
+    portraitUrl: SEASON_PORTRAITS.assassino,
   },
   {
     id: 'skin_rei_britanico',
@@ -1080,12 +1088,12 @@ export const COSMETICS: CosmeticItem[] = [
     hasBeard: true,
     isBritishTheme: true,
     isBattlePassExclusive: true,
-    portraitUrl: '/assets/aistudio/IMG-20261209-WA0767_266d08db.jpg',
+    portraitUrl: SEASON_PORTRAITS.rei,
   },
   {
     id: 'skin_midgard',
-    name: 'Midgärd — Armadura de Prata',
-    description: 'SKIN EXTRA PÁGINA 11 SECRETA (EXCLUSIVA DO PASSE): armadura de prata polida, elmo com chifres e presença real.',
+    name: 'MIDGÅRD ARCO-ÍRIS',
+    description: 'SKIN SECRETA PÁGINA 11 (EXCLUSIVA DO PASSE): armadura de prata polida, capacete com chifres, olhos azuis, capa real e aura arco-íris.',
     type: 'skin',
     rarity: 'mythic',
     price: 0,
@@ -1098,6 +1106,7 @@ export const COSMETICS: CosmeticItem[] = [
     isBattlePassExclusive: true,
     isMidgardSecret: true,
     glbUrl: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/MIDGARD.glb',
+    portraitUrl: SEASON_PORTRAITS.midgard,
   },
 
   // =========================================================================
@@ -1689,6 +1698,9 @@ export const COSMETICS: CosmeticItem[] = [
     isBritishTheme: true,
     isBattlePassExclusive: true,
   },
+  ...SEASON_1_PASS_COSMETICS,
+  ...CHALE_COSMETICS,
+  ...CHRISTMAS_SHOP_COSMETICS,
 ];
 
 // ============================================================================
@@ -1790,91 +1802,29 @@ export const SHOP_FEATURED_IDS = SHOP_EXCLUSIVE_SKINS.slice(0, 4);
 export const SHOP_DAILY_IDS = [...SHOP_EXCLUSIVE_EMOTES.slice(0, 2), ...SHOP_EXCLUSIVE_PICKAXES.slice(0, 2)];
 
 // ============================================================================
-// PASSE DE BATALHA TEMPORADA 1: GUERREIROS BRITÂNICOS (100 NÍVEIS · 10 PÁGINAS)
+// PASSE DE BATALHA TEMPORADA 1: GUERREIROS BRITÂNICOS (150 ITENS ÚNICOS · 11 PÁGINAS)
 // ============================================================================
-const PAGE_SKINS: Array<{ tier: number; id: string; label: string; rarity: Rarity }> = [
-  { tier: 1, id: 'skin_brit_recruta', label: 'Guerreiro Branco Recruta', rarity: 'uncommon' },
-  { tier: 20, id: 'skin_brit_cavaleiro', label: 'Cavaleiro da Torre', rarity: 'rare' },
-  { tier: 30, id: 'skin_brit_arqueiro', label: 'Arqueira Verde', rarity: 'rare' },
-  { tier: 40, id: 'skin_torres', label: 'Lorde das Torres', rarity: 'epic' },
-  { tier: 50, id: 'skin_brit_rainha', label: 'Rainha Blindada', rarity: 'epic' },
-  { tier: 60, id: 'skin_brit_magma', label: 'Cavaleiro Magma Branco', rarity: 'epic' },
-  { tier: 70, id: 'skin_brit_guardiao', label: 'Guardião do Vulcão', rarity: 'epic' },
-  { tier: 80, id: 'skin_brit_paladino', label: 'Paladino da Coroa', rarity: 'legendary' },
-  { tier: 90, id: 'skin_brit_assassino', label: 'Assassino Ligeiro', rarity: 'epic' },
-  { tier: 100, id: 'skin_rei_britanico', label: 'Rei Britânico Dourado Branco', rarity: 'legendary' },
-];
-
-const PICKAXE_CYCLE = ['pick_brit_escudeiro', 'pick_brit_espada', 'pick_brit_cruzado'];
-const GLIDER_CYCLE = ['glider_brit_estandarte', 'glider_brit_coroa'];
-const EMOTE_CYCLE = ['emote_aceno', 'emote_danca', 'emote_vitoria'];
-const SPRAY_CYCLE = ['spray_escudo', 'spray_leao', 'spray_rei'];
-
-export const BATTLE_PASS_TIERS: BattlePassReward[] = Array.from({ length: 101 }, (_, tier) => {
-  const page = tier === 0 ? 1 : Math.min(10, Math.ceil(tier / 10));
-  const xpRequired = tier * 250;
-
-  const skinEntry = PAGE_SKINS.find((s) => s.tier === tier);
-  const posInPage = tier === 0 ? 0 : ((tier - 1) % 10) + 1;
-
-  let premItem: BattlePassReward['premiumReward'];
-  if (tier === 0) {
-    premItem = { kind: 'cosmetic', cosmeticId: 'spray_escudo', label: 'Spray Escudo Branco', rarity: 'common' };
-  } else if (skinEntry) {
-    premItem = { kind: 'cosmetic', cosmeticId: skinEntry.id, label: skinEntry.label, rarity: skinEntry.rarity };
-  } else if (posInPage === 2 || (page === 1 && tier === 3)) {
-    const pid = PICKAXE_CYCLE[(page - 1) % PICKAXE_CYCLE.length];
-    const cos = COSMETICS.find((c) => c.id === pid)!;
-    premItem = { kind: 'cosmetic', cosmeticId: cos.id, label: cos.name, rarity: cos.rarity };
-  } else if (posInPage === 4) {
-    const gid = GLIDER_CYCLE[(page - 1) % GLIDER_CYCLE.length];
-    const cos = COSMETICS.find((c) => c.id === gid)!;
-    premItem = { kind: 'cosmetic', cosmeticId: cos.id, label: cos.name, rarity: cos.rarity };
-  } else if (posInPage === 6) {
-    const eid = EMOTE_CYCLE[(page - 1) % EMOTE_CYCLE.length];
-    const cos = COSMETICS.find((c) => c.id === eid)!;
-    premItem = { kind: 'cosmetic', cosmeticId: cos.id, label: cos.name, rarity: cos.rarity };
-  } else if (posInPage === 8) {
-    const sid = SPRAY_CYCLE[(page - 1) % SPRAY_CYCLE.length];
-    const cos = COSMETICS.find((c) => c.id === sid)!;
-    premItem = { kind: 'cosmetic', cosmeticId: cos.id, label: cos.name, rarity: cos.rarity };
-  } else if (tier === 10) {
-    premItem = { kind: 'cosmetic', cosmeticId: 'pick_brit_espada', label: 'Espada Real Excalibur', rarity: 'rare' };
-  } else {
-    const amt = posInPage === 5 || posInPage === 9 ? 200 : 100;
-    premItem = {
-      kind: 'bcoins',
-      amount: amt,
-      label: `${amt} B-Coins`,
-      rarity: amt >= 200 ? 'epic' : 'rare',
-    };
-  }
-
-  let freeItem: BattlePassReward['freeReward'] = undefined;
-  if (tier === 0) {
-    freeItem = { kind: 'cosmetic', cosmeticId: 'emote_aceno', label: 'Saudação Real', rarity: 'common' };
-  } else if (tier === 1) {
-    freeItem = { kind: 'cosmetic', cosmeticId: 'skin_brit_recruta', label: 'Guerreiro Branco Recruta', rarity: 'uncommon' };
-  } else if (tier % 10 === 5) {
-    freeItem = { kind: 'bcoins', amount: 100, label: '100 B-Coins', rarity: 'uncommon' };
-  } else if (tier === 25) {
-    freeItem = { kind: 'cosmetic', cosmeticId: 'pick_brit_escudeiro', label: 'Alabarda de Aço Branco', rarity: 'uncommon' };
-  } else if (tier === 45) {
-    freeItem = { kind: 'cosmetic', cosmeticId: 'glider_brit_estandarte', label: 'Asas da Guarda Branca', rarity: 'rare' };
-  } else if (tier === 65) {
-    freeItem = { kind: 'cosmetic', cosmeticId: 'spray_leao', label: 'Spray Leão da Coroa', rarity: 'rare' };
-  } else if (tier === 85) {
-    freeItem = { kind: 'cosmetic', cosmeticId: 'emote_danca', label: 'Marcha da Vitória', rarity: 'rare' };
-  }
-
-  return {
-    tier,
-    page,
-    xpRequired,
-    freeReward: freeItem,
-    premiumReward: premItem,
-  };
-});
+export const BATTLE_PASS_TIERS: BattlePassReward[] = SEASON_1_PASS_ITEMS.map((item) => ({
+  tier: item.globalIndex,
+  page: item.page,
+  xpRequired: Math.max(0, (item.tierRequired - 1) * 250),
+  freeReward: item.free
+    ? {
+        kind: item.kind,
+        amount: item.amount,
+        cosmeticId: item.cosmeticId,
+        label: item.label,
+        rarity: item.rarity,
+      }
+    : undefined,
+  premiumReward: {
+    kind: item.kind,
+    amount: item.amount,
+    cosmeticId: item.cosmeticId,
+    label: item.label,
+    rarity: item.rarity,
+  },
+}));
 
 export const QUESTS: QuestDefinition[] = [
   {

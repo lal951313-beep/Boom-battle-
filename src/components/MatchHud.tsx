@@ -40,6 +40,7 @@ import {
   MatchSummary,
   MaterialType,
   MobileHudControlKey,
+  NpcDialogueState,
 } from '../types/game';
 import {
   BossSkullSvg,
@@ -92,6 +93,10 @@ interface MatchHudProps {
   onSelectEmote?: (anim: EmoteAnimType) => void;
   settings?: GameSettings;
   connectedPlayersCount?: number;
+  playerBcoins?: number;
+  onCloseNpcDialogue?: () => void;
+  onAcceptNpcQuest?: (npc: NpcDialogueState) => void;
+  onBuyNpcItem?: (npc: NpcDialogueState) => void;
 }
 
 const CALLOUTS = [
@@ -161,6 +166,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   onSelectEmote,
   settings,
   connectedPlayersCount = 1,
+  playerBcoins = 0,
+  onCloseNpcDialogue,
+  onAcceptNpcQuest,
+  onBuyNpcItem,
 }) => {
   const now = performance.now();
   const showHitmarker = now - hud.hitMarkerAt < 180;
@@ -248,7 +257,11 @@ export const MatchHud: React.FC<MatchHudProps> = ({
   const camAzimuthDeg = wrapAngleDeg((-hud.playerPos.yaw * 180) / Math.PI);
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none select-none overflow-hidden touch-none">
+    <div
+      className="fixed inset-0 z-20 pointer-events-none select-none overflow-hidden touch-none"
+      data-snow-active={String(Boolean(hud.snowCoverageActive))}
+      data-npc-count={String(hud.npcCount ?? 0)}
+    >
       {/* Full-Screen Touch Look Surface behind HUD controls */}
       {!mapOpen && !voiceWheelOpen && !emoteWheelOpen && hud.phase !== 'ended' && (
         <div
@@ -698,6 +711,7 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             {hud.eliminations}
           </div>
           <div
+            data-testid="storm-timer-badge"
             className={`flex items-center gap-1 font-mono-num font-black fn-text-outline ${
               hud.stormShrinking ? '!text-[#D8B4FE]' : '!text-[#FFE600]'
             }`}
@@ -706,6 +720,28 @@ export const MatchHud: React.FC<MatchHudProps> = ({
             {hud.stormTimer}s
           </div>
         </div>
+
+        {/* Storm Phase & Damage Display */}
+        <div
+          data-testid="storm-info-bar"
+          className={`px-2.5 py-1 rounded-xl border-2 text-[10px] font-hud font-black uppercase flex items-center gap-2 shadow-md ${
+            hud.inStorm
+              ? 'bg-[#581C87]/92 border-[#E879F9] text-white'
+              : 'bg-[#091224]/92 border-[#A855F7]/70 text-[#E9D5FF]'
+          }`}
+        >
+          <span>FASE {hud.stormPhase}/{hud.stormTotalPhases ?? 7}</span>
+          <span>·</span>
+          <span>{hud.stormShrinking ? 'FECHANDO' : 'ESPERA'}</span>
+          <span>·</span>
+          <span className="text-[#F87171]">{hud.stormDamagePerSec ?? 1} DANO/S</span>
+        </div>
+
+        {hud.isOutsideNextSafe && (hud.nextSafeDistance ?? 0) > 5 && (
+          <div className="px-2.5 py-0.5 rounded-full bg-[#091224]/92 border border-white/60 text-[10px] font-mono-num font-black text-white">
+            PRÓX. SAFE: {Math.round(hud.nextSafeDistance ?? 0)}m
+          </div>
+        )}
 
         <button
           onClick={onCycleTimeOfDay}
@@ -746,6 +782,81 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           </div>
         )}
       </div>
+
+      {/* NPC Interactive Dialogue / Quest / Shop Card */}
+      {hud.npcDialogue && (
+        <div
+          data-testid="npc-dialogue-modal"
+          className="fixed inset-x-0 bottom-20 z-40 flex justify-center px-3 pointer-events-none"
+        >
+          <div className="pointer-events-auto w-full max-w-lg rounded-2xl bg-[#0B1220]/96 border-2 border-[#FFE600] shadow-[0_12px_32px_rgba(0,0,0,0.75)] p-4 text-white space-y-3">
+            <div className="flex items-start gap-3">
+              <img
+                src={hud.npcDialogue.portraitUrl}
+                alt={hud.npcDialogue.name}
+                className="w-16 h-16 rounded-xl object-cover object-top border-2 shrink-0"
+                style={{ borderColor: hud.npcDialogue.accentColor }}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="text-[10px] font-hud font-black uppercase"
+                    style={{ color: hud.npcDialogue.accentColor }}
+                  >
+                    {hud.npcDialogue.title} · {hud.npcDialogue.poiName}
+                  </span>
+                  <button
+                    onClick={() => onCloseNpcDialogue?.()}
+                    className="px-2 py-0.5 rounded bg-[#1E293B] hover:bg-[#334155] text-[10px] font-black cursor-pointer"
+                  >
+                    FECHAR [ESC]
+                  </button>
+                </div>
+                <h3 className="font-display text-lg font-black italic leading-tight">
+                  {hud.npcDialogue.name}
+                </h3>
+                <p className="text-xs text-slate-200 mt-1 leading-snug">
+                  “{hud.npcDialogue.story}”
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                onClick={() => onAcceptNpcQuest?.(hud.npcDialogue!)}
+                disabled={hud.npcDialogue.questAccepted}
+                className="p-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-65 border-2 border-[#38BDF8] text-left cursor-pointer"
+              >
+                <div className="text-[10px] font-hud font-black text-[#38BDF8] uppercase">
+                  {hud.npcDialogue.questAccepted ? '✓ MISSÃO ACEITA' : 'MISSÃO DA TEMPORADA'}
+                </div>
+                <div className="text-xs font-bold text-white leading-tight mt-0.5">
+                  {hud.npcDialogue.questTitle}
+                </div>
+                <div className="text-[10px] font-mono-num text-[#FFE600] mt-1">
+                  +{hud.npcDialogue.questRewardXp} XP · +{hud.npcDialogue.questRewardBcoins} B-Coins
+                </div>
+              </button>
+
+              <button
+                onClick={() => onBuyNpcItem?.(hud.npcDialogue!)}
+                disabled={playerBcoins < hud.npcDialogue.shopPriceBcoins}
+                className="p-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-45 border-2 border-[#FACC15] text-left cursor-pointer"
+              >
+                <div className="text-[10px] font-hud font-black text-[#FACC15] uppercase">
+                  COMPRAR ITEM EM CAMPO
+                </div>
+                <div className="text-xs font-bold text-white leading-tight mt-0.5">
+                  {hud.npcDialogue.shopItemLabel}
+                </div>
+                <div className="text-[10px] font-mono-num text-[#4ADE80] mt-1">
+                  Preço: {hud.npcDialogue.shopPriceBcoins} B-Coins
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Center Crosshair */}
       {hud.phase === 'combat' && (() => {

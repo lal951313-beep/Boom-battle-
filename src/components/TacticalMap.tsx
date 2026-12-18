@@ -118,7 +118,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       {/* Ocean background */}
       <rect x="0" y="0" width="100" height="100" fill="#0369A1" />
 
-      {/* Top-down satellite terrain captured directly from 3D Battle Royale Map.glb */}
+      {/* Top-down satellite terrain captured directly from 3D island */}
       {hud.mapMinimapUrl ? (
         <image
           href={hud.mapMinimapUrl}
@@ -129,7 +129,21 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           preserveAspectRatio="none"
         />
       ) : (
-        <circle cx="50" cy="50" r="38" fill="#15803D" opacity="0.55" />
+        <g>
+          <path
+            d="M22,22 Q45,10 72,18 Q88,36 84,60 Q82,82 58,86 Q34,88 18,70 Q10,45 22,22 Z"
+            fill="#15803D"
+            stroke="#38BDF8"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M18,70 Q10,45 22,22 Q40,14 52,32 Q42,58 34,84 Z"
+            fill="#E0F2FE"
+            opacity="0.72"
+          />
+          <circle cx="74" cy="28" r="10" fill="#334155" />
+          <circle cx="74" cy="28" r="4" fill="#F97316" />
+        </g>
       )}
 
       {/* Battle Bus Route */}
@@ -165,16 +179,31 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         strokeWidth={fullscreen ? '1.0' : '1.4'}
       />
 
-      {/* Next Safe Zone (White Circle) */}
+      {/* Next Safe Zone (White Dashed Circle) */}
       <circle
         cx={ncx}
         cy={ncz}
         r={nr}
         fill="none"
         stroke="#FFFFFF"
-        strokeWidth={fullscreen ? '0.8' : '0.95'}
-        strokeDasharray="1.8 1.2"
+        strokeWidth={fullscreen ? '0.95' : '1.15'}
+        strokeDasharray="2.2 1.4"
       />
+
+      {/* White dashed guide line from player to next safe center when outside next safe */}
+      {Math.hypot(hud.playerPos.x - hud.nextStormCenter.x, hud.playerPos.z - hud.nextStormCenter.z) >
+        hud.nextStormRadius && (
+        <line
+          x1={px}
+          y1={pz}
+          x2={ncx}
+          y2={ncz}
+          stroke="#FFFFFF"
+          strokeWidth={fullscreen ? '0.65' : '0.85'}
+          strokeDasharray="1.8 1.4"
+          opacity="0.92"
+        />
+      )}
 
       {/* POI Labels */}
       {POIS.map((poi) => {
@@ -257,6 +286,30 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           );
         }
 
+        if (ally.kind === 'npc') {
+          return (
+            <g
+              key={`npc_${i}`}
+              transform={`translate(${worldToPct(ally.x)}, ${worldToPct(ally.z)})`}
+            >
+              <rect
+                x={fullscreen ? -1.8 : -2.1}
+                y={fullscreen ? -1.8 : -2.1}
+                width={fullscreen ? 3.6 : 4.2}
+                height={fullscreen ? 2.7 : 3.2}
+                rx="0.9"
+                fill="#FFFFFF"
+                stroke="#090D16"
+                strokeWidth="0.4"
+              />
+              <polygon points="-0.5,0.8 0.5,0.8 0,1.7" fill="#FFFFFF" stroke="#090D16" strokeWidth="0.3" />
+              <circle cx="-0.75" cy="-0.4" r="0.35" fill="#090D16" />
+              <circle cx="0" cy="-0.4" r="0.35" fill="#090D16" />
+              <circle cx="0.75" cy="-0.4" r="0.35" fill="#090D16" />
+            </g>
+          );
+        }
+
         return (
           <circle
             key={i}
@@ -291,8 +344,18 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   if (!fullscreen) {
     return (
-      <div className="w-full h-full overflow-hidden rounded-2xl bg-[#0369A1] border-2 border-white/30 shadow-[0_6px_18px_rgba(0,0,0,0.65)]">
+      <div
+        data-testid="minimap-box"
+        className="relative w-full h-full overflow-hidden rounded-2xl bg-[#0369A1] border-2 border-white/40 shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
+      >
         {mapSvg}
+        {/* Explicit North Indicator */}
+        <span
+          data-testid="minimap-north"
+          className="pointer-events-none absolute top-0.5 left-1/2 -translate-x-1/2 px-1.5 rounded bg-[#090D16]/90 border border-[#FFE600] text-[9px] font-black leading-tight text-[#FF4D6D]"
+        >
+          N
+        </span>
       </div>
     );
   }
@@ -333,6 +396,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         >
           {mapSvg}
 
+          {/* North Badge on Fullscreen Map */}
+          <span className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#090D16]/92 border-2 border-[#FFE600] text-xs font-black text-[#FF4D6D] z-10">
+            N · NORTE
+          </span>
+
           {/* Map Legend Strip */}
           <div className="absolute bottom-2.5 left-2.5 px-3 py-1.5 rounded-xl bg-[#091224]/92 border border-white/25 text-xs font-hud font-bold tracking-wide text-white flex flex-wrap items-center gap-3 pointer-events-none shadow-lg">
             <span className="flex items-center gap-1.5">
@@ -342,7 +410,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] inline-block" /> Time
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full border-2 border-white inline-block" /> Zona
+              <span className="w-2.5 h-2.5 rounded-full border-2 border-white border-dashed inline-block" /> Próx. Safe
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-white inline-block" /> NPCs
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#FACC15] inline-block" /> Chefões

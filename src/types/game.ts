@@ -2,7 +2,7 @@ export type GameMode = 'solo' | 'duo' | 'trio' | 'squad' | 'team_rumble';
 
 export type BuildRule = 'build' | 'no_build';
 
-export type LobbyTab = 'play' | 'news' | 'battlepass' | 'locker' | 'shop' | 'friends' | 'account' | 'settings';
+export type LobbyTab = 'play' | 'news' | 'chale' | 'battlepass' | 'locker' | 'shop' | 'friends' | 'account' | 'settings';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
@@ -104,8 +104,155 @@ export type CosmeticType =
   | 'pickaxe'
   | 'glider'
   | 'wrap'
+  | 'weapon_skin'
   | 'emote'
-  | 'spray';
+  | 'spray'
+  | 'music_track'
+  | 'loading_screen'
+  | 'banner'
+  | 'icon';
+
+export type NewsCategory = 'novidades' | 'balanceamento' | 'correcoes' | 'eventos';
+
+export interface NewsEntry {
+  id: string;
+  title: string;
+  category: NewsCategory;
+  dateIso: string;
+  displayDate: string;
+  displayTime: string;
+  added: string;
+  changed: string;
+  fixed: string;
+  imageUrl?: string;
+}
+
+export interface SeasonCountdown {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  formatted: string;
+  ended: boolean;
+}
+
+export interface ChaleGift {
+  day: number; // 1..10
+  title: string;
+  typeLabel: string;
+  kind: 'cosmetic' | 'bcoins';
+  cosmeticId?: string;
+  bcoinsAmount?: number;
+  rarity: Rarity;
+  imageUrl?: string;
+  boxColor: string;
+  ribbonColor: string;
+  description: string;
+}
+
+export interface ChristmasShopKit {
+  id: string;
+  name: string;
+  subtitle: string;
+  skinId: string;
+  pickaxeId: string;
+  backblingId: string;
+  emoteId: string;
+  bundlePrice: number;
+  imageUrl: string;
+  accentColor: string;
+}
+
+export interface NpcDefinition {
+  id: string;
+  name: string;
+  title: string;
+  skinId: string;
+  portraitUrl: string;
+  x: number;
+  z: number;
+  poiName: string;
+  accentColor: string;
+  story: string;
+  questId: string;
+  questTitle: string;
+  questRewardBcoins: number;
+  questRewardXp: number;
+  shopItemLabel: string;
+  shopItemType: 'heal_shield' | 'heal_hp' | 'weapon_epic' | 'materials';
+  shopPriceBcoins: number;
+}
+
+export interface NpcDialogueState {
+  npcId: string;
+  name: string;
+  title: string;
+  portraitUrl: string;
+  poiName: string;
+  accentColor: string;
+  story: string;
+  questId: string;
+  questTitle: string;
+  questRewardBcoins: number;
+  questRewardXp: number;
+  questAccepted: boolean;
+  shopItemLabel: string;
+  shopItemType: NpcDefinition['shopItemType'];
+  shopPriceBcoins: number;
+}
+
+export interface StormPhaseConfig {
+  phase: number;
+  waitTime: number;
+  shrinkTime: number;
+  targetRadius: number;
+  damagePerSec: number;
+}
+
+export type BattlePassItemCategory =
+  | 'skin'
+  | 'spray'
+  | 'pickaxe'
+  | 'glider'
+  | 'emote'
+  | 'weapon_skin'
+  | 'wrap'
+  | 'music_track'
+  | 'loading_screen'
+  | 'banner'
+  | 'icon'
+  | 'backbling'
+  | 'bcoins';
+
+export interface BattlePassItemEntry {
+  id: string;
+  page: number; // 1..11
+  slot: number; // sequential order within page
+  globalIndex: number; // 1..150
+  tierRequired: number;
+  free: boolean;
+  category: BattlePassItemCategory;
+  kind: 'cosmetic' | 'bcoins';
+  cosmeticId?: string;
+  amount?: number;
+  label: string;
+  rarity: Rarity;
+  description: string;
+  imageUrl?: string;
+  themeColor: string;
+}
+
+export interface BattlePassPageData {
+  page: number;
+  title: string;
+  subtitle: string;
+  skinId: string;
+  skinName: string;
+  portraitUrl: string;
+  themeColor: string;
+  isSecret?: boolean;
+  items: BattlePassItemEntry[];
+}
 
 export type HairStyle =
   | 'moicano'
@@ -297,7 +444,7 @@ export interface ActorScreenMarker {
 export interface MinimapMarker {
   x: number;
   z: number;
-  kind: 'player' | 'ally' | 'enemy' | 'chest' | 'ping' | 'boss';
+  kind: 'player' | 'ally' | 'enemy' | 'chest' | 'ping' | 'boss' | 'npc';
   label?: string;
 }
 
@@ -420,6 +567,14 @@ export interface MatchHudState {
   } | null;
   mapReady?: boolean;
   mapMinimapUrl?: string | null;
+  stormDamagePerSec?: number;
+  stormTotalPhases?: number;
+  nextSafeDistance?: number;
+  isOutsideNextSafe?: boolean;
+  nearbyNpcPrompt?: { id: string; name: string } | null;
+  npcDialogue?: NpcDialogueState | null;
+  snowCoverageActive?: boolean;
+  npcCount?: number;
 }
 
 export interface MatchSummary {
@@ -467,8 +622,18 @@ export interface PlayerSaveData {
   equippedPickaxe: string;
   equippedGlider: string;
   equippedWrap: string;
+  equippedWeaponSkin?: string;
   equippedEmote: string;
   equippedSpray: string;
+  equippedMusic?: string;
+  equippedLoadingScreen?: string;
+  equippedBanner?: string;
+  equippedIcon?: string;
+  chaleClaimedDays?: number[];
+  lastChaleClaimDate?: string | null;
+  newsReadIds?: string[];
+  npcQuestsAccepted?: string[];
+  claimedBattlePassItemIds?: string[];
   chestsOpened: number;
   midgardBossKills: number;
   shotgunElims: number;
