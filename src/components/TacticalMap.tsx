@@ -310,6 +310,59 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           );
         }
 
+        if (ally.kind === 'temple') {
+          return (
+            <g
+              key={`temple_${i}`}
+              transform={`translate(${worldToPct(ally.x)}, ${worldToPct(ally.z)})`}
+            >
+              <polygon
+                points="-2.4,-0.8 0,-2.6 2.4,-0.8"
+                fill="#FDE68A"
+                stroke="#090D16"
+                strokeWidth="0.4"
+              />
+              <rect
+                x="-2.0"
+                y="-0.8"
+                width="4.0"
+                height="2.4"
+                fill="#F8FAFC"
+                stroke="#090D16"
+                strokeWidth="0.4"
+              />
+              <line x1="-1.1" y1="-0.8" x2="-1.1" y2="1.6" stroke="#94A3B8" strokeWidth="0.4" />
+              <line x1="0" y1="-0.8" x2="0" y2="1.6" stroke="#94A3B8" strokeWidth="0.4" />
+              <line x1="1.1" y1="-0.8" x2="1.1" y2="1.6" stroke="#94A3B8" strokeWidth="0.4" />
+            </g>
+          );
+        }
+
+        if (ally.kind === 'house') {
+          return (
+            <g
+              key={`house_${i}`}
+              transform={`translate(${worldToPct(ally.x)}, ${worldToPct(ally.z)})`}
+            >
+              <polygon
+                points="-1.6,-0.2 0,-1.8 1.6,-0.2"
+                fill="#EA580C"
+                stroke="#090D16"
+                strokeWidth="0.35"
+              />
+              <rect
+                x="-1.25"
+                y="-0.2"
+                width="2.5"
+                height="1.7"
+                fill="#FDE68A"
+                stroke="#090D16"
+                strokeWidth="0.35"
+              />
+            </g>
+          );
+        }
+
         return (
           <circle
             key={i}
@@ -417,6 +470,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#FACC15] inline-block" /> Chefões
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#EA580C] inline-block" /> Casas
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#FDE68A] inline-block" /> Templo Grego
             </span>
             {hud.teamRumble && (
               <span className="px-2 py-0.5 rounded-full bg-[#FF2E88] text-white font-black text-[10px]">

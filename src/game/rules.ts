@@ -123,6 +123,7 @@ export function tickTeamRumbleTimer(state: TeamRumbleState, dt: number): TeamRum
 
 export interface ResolvedGraphicsConfig {
   quality: GraphicsQuality;
+  performanceMode: boolean;
   fpsLimit: FpsLimitOption;
   frameIntervalMs: number;
   pixelRatio: number;
@@ -130,6 +131,8 @@ export interface ResolvedGraphicsConfig {
   shadowMapSize: number;
   lodMaxDistance: number;
   particlesEnabled: boolean;
+  particleRatio: number;
+  anisotropyCap: number;
   fov: number;
   cameraDistance: number;
 }
@@ -150,8 +153,30 @@ export function resolveGraphicsConfig(
   devicePixelRatio: number,
   isSoftwareGl: boolean
 ): ResolvedGraphicsConfig {
-  const quality: GraphicsQuality = settings.graphicsQuality ?? 'high';
+  const performanceMode = Boolean(settings.performanceMode) || settings.graphicsQuality === 'performance';
+  const quality: GraphicsQuality = performanceMode ? 'performance' : (settings.graphicsQuality ?? 'high');
   const safeDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+
+  if (performanceMode) {
+    const fpsLimit: FpsLimitOption = settings.fpsLimit === 30 ? 30 : 60;
+    const fov = Math.max(60, Math.min(110, settings.fov ?? 75));
+    const cameraDistance = Math.max(3.8, Math.min(7.5, settings.cameraDistance ?? 5.4));
+    return {
+      quality: 'performance',
+      performanceMode: true,
+      fpsLimit,
+      frameIntervalMs: resolveFrameIntervalMs(fpsLimit),
+      pixelRatio: isSoftwareGl ? 1 : Math.max(0.6, Math.min(1.0, safeDpr * 0.68)),
+      shadowsEnabled: false,
+      shadowMapSize: 256,
+      lodMaxDistance: 420,
+      particlesEnabled: false,
+      particleRatio: 0.2,
+      anisotropyCap: 1,
+      fov,
+      cameraDistance,
+    };
+  }
 
   let baseScale = 1.0;
   let shadowsEnabled = quality !== 'low';
@@ -192,6 +217,7 @@ export function resolveGraphicsConfig(
 
   return {
     quality,
+    performanceMode: false,
     fpsLimit,
     frameIntervalMs: resolveFrameIntervalMs(fpsLimit),
     pixelRatio,
@@ -199,6 +225,8 @@ export function resolveGraphicsConfig(
     shadowMapSize,
     lodMaxDistance: LOD_DISTANCES[lodOption],
     particlesEnabled,
+    particleRatio: particlesEnabled ? 1.0 : 0.25,
+    anisotropyCap: 16,
     fov,
     cameraDistance,
   };

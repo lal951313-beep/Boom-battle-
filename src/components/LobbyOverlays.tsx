@@ -2150,6 +2150,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   if (activeTab === 'settings') {
     const s = saveData.settings;
     const qualities: Array<{ id: GraphicsQuality; label: string; desc: string }> = [
+      { id: 'performance', label: 'Desempenho', desc: 'Sem sombras/partículas · 30/60 FPS estável' },
       { id: 'low', label: 'Baixa', desc: 'FPS máximo, sombras reduzidas' },
       { id: 'medium', label: 'Média', desc: 'Equilíbrio ideal para qualquer tela' },
       { id: 'high', label: 'Alta', desc: 'Sombras nítidas e alta resolução' },
@@ -2336,7 +2337,20 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                       <button
                         key={q.id}
                         type="button"
-                        onClick={() => onUpdateSettings({ graphicsQuality: q.id })}
+                        onClick={() =>
+                          onUpdateSettings(
+                            q.id === 'performance'
+                              ? {
+                                  graphicsQuality: 'performance',
+                                  performanceMode: true,
+                                  shadowsEnabled: false,
+                                  particlesEnabled: false,
+                                  lodDistance: 'short',
+                                  fpsLimit: (s.fpsLimit ?? 60) >= 60 ? 60 : 30,
+                                }
+                              : { graphicsQuality: q.id, performanceMode: false }
+                          )
+                        }
                         className={`fn-btn p-2.5 rounded-xl border-2 text-left cursor-pointer ${
                           active
                             ? 'bg-gradient-to-b from-[#FFE600] to-[#FF9500] text-white border-white shadow-md'
@@ -2351,6 +2365,51 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     );
                   })}
                 </div>
+
+                {/* MODO DESEMPENHO Toggle */}
+                <button
+                  type="button"
+                  data-testid="toggle-performance-mode"
+                  onClick={() => {
+                    const nextPerf = !(s.performanceMode || s.graphicsQuality === 'performance');
+                    onUpdateSettings(
+                      nextPerf
+                        ? {
+                            performanceMode: true,
+                            graphicsQuality: 'performance',
+                            shadowsEnabled: false,
+                            particlesEnabled: false,
+                            lodDistance: 'short',
+                            fpsLimit: 30,
+                          }
+                        : {
+                            performanceMode: false,
+                            graphicsQuality: 'medium',
+                            shadowsEnabled: true,
+                            particlesEnabled: true,
+                            lodDistance: 'medium',
+                            fpsLimit: 60,
+                          }
+                    );
+                  }}
+                  className={`fn-btn w-full p-3 rounded-xl border-2 flex items-center justify-between gap-2 text-left cursor-pointer ${
+                    s.performanceMode || s.graphicsQuality === 'performance'
+                      ? 'bg-gradient-to-r from-[#16A34A] to-[#22C55E] border-white text-white shadow-md'
+                      : 'bg-[#081226] border-[#22C55E]/50 text-slate-200 hover:border-[#22C55E]'
+                  }`}
+                >
+                  <div>
+                    <div className="font-hud text-sm font-black uppercase">
+                      MODO DESEMPENHO: {s.performanceMode || s.graphicsQuality === 'performance' ? 'LIGADO' : 'DESLIGADO'}
+                    </div>
+                    <div className="text-[10px] text-slate-100/90">
+                      Desliga sombras/partículas, reduz grama/árvores e trava em 30/60 FPS estável (auto em celulares fracos)
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#090D16]/70 border border-white/40 text-[10px] font-black uppercase shrink-0">
+                    {s.performanceMode || s.graphicsQuality === 'performance' ? 'ON' : 'OFF'}
+                  </span>
+                </button>
 
                 {/* FPS Limit Selector */}
                 <div className="space-y-1.5">

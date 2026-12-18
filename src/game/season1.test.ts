@@ -19,7 +19,20 @@ import {
   SEASON_1_PASS_PAGES,
   SEASON_NPCS,
 } from '../data/season1Data';
+import { POIS } from '../data/catalog';
+import {
+  getMaxVisibleGrass,
+  getMaxVisibleTrees,
+  HOUSE_LOAD_DIST,
+  MAX_VISIBLE_HOUSES,
+  selectNearestIndices,
+  shouldLoadTemple,
+  shouldUnloadDistance,
+  TEMPLE_LOAD_DIST,
+  TEMPLE_UNLOAD_DIST,
+} from '../engine/lazyWorldStreamer';
 import { sampleProceduralTerrain } from '../engine/proceduralTerrain';
+import { resolveGraphicsConfig } from './rules';
 import type { BattlePassItemCategory } from '../types/game';
 
 test('Battle Pass has exactly 150 unique items across 11 pages with no repeats', () => {
@@ -89,9 +102,9 @@ test('Season 1 countdown and winter event end cleanly on 29/12/2026', () => {
   assert.equal(isWinterEventActive(afterEnd), false);
 });
 
-test('Chalé Boom has 10 exact gifts and enforces 1/day claim with catch-up', () => {
+test('Chalé Boom has 10 exact gifts (Day 1 = 1000 B-Coins, Day 10 = NEVADINHO) and enforces 1/day claim', () => {
   assert.equal(CHALE_GIFTS.length, 10);
-  assert.equal(CHALE_GIFTS[0].title, 'NEVADINHO');
+  assert.equal(CHALE_GIFTS[0].bcoinsAmount, 1000);
   assert.equal(CHALE_GIFTS[1].title, 'CENOURA DE GELO');
   assert.equal(CHALE_GIFTS[2].title, 'MOCHILA NEVADA');
   assert.equal(CHALE_GIFTS[3].title, 'MINI NEVADINHO');
@@ -100,7 +113,8 @@ test('Chalé Boom has 10 exact gifts and enforces 1/day claim with catch-up', ()
   assert.equal(CHALE_GIFTS[6].title, 'GÉLIDA DOCE');
   assert.equal(CHALE_GIFTS[7].title, 'JÓIA NEVADO');
   assert.equal(CHALE_GIFTS[8].title, 'CHRISTMAS BOOM');
-  assert.equal(CHALE_GIFTS[9].bcoinsAmount, 1000);
+  assert.equal(CHALE_GIFTS[9].title, 'NEVADINHO');
+  assert.equal(CHALE_GIFTS[9].rarity, 'mythic');
 
   const today = getLocalDateKey(new Date('2026-12-18T12:00:00-03:00'));
   assert.equal(canClaimChaleToday([], null, new Date('2026-12-18T12:00:00-03:00')), true);
@@ -176,4 +190,59 @@ test('Procedural island terrain covers roughly 40% snow during winter event', ()
     ratio >= 0.30 && ratio <= 0.52,
     `Expected ~40% snow coverage on dry land, got ${(ratio * 100).toFixed(1)}% (${snowy}/${dryLand})`
   );
+});
+
+test('Templo Grego exists as a POI with npc_paladino inside', () => {
+  const temple = POIS.find((p) => p.id === 'templo_grego');
+  assert.ok(temple, 'Missing templo_grego POI');
+  const paladino = SEASON_NPCS.find((n) => n.id === 'npc_paladino');
+  assert.ok(paladino, 'Missing npc_paladino');
+  assert.ok(Math.hypot(paladino.x - temple.x, paladino.z - temple.z) < 12);
+});
+
+test('Lazy world streamer enforces distance rules and object caps', () => {
+  const player = { x: 0, z: 0 };
+  assert.equal(shouldLoadTemple(player, { x: TEMPLE_LOAD_DIST - 10, z: 0 }), true);
+  assert.equal(shouldLoadTemple(player, { x: TEMPLE_LOAD_DIST + 10, z: 0 }), false);
+  assert.equal(shouldUnloadDistance(player, { x: TEMPLE_UNLOAD_DIST + 5, z: 0 }, TEMPLE_UNLOAD_DIST), true);
+
+  const houses = [
+    { x: 120, z: 0 },
+    { x: 20, z: 0 },
+    { x: 50, z: 0 },
+    { x: 80, z: 0 },
+    { x: 250, z: 0 },
+  ];
+  const nearest = selectNearestIndices(player, houses, MAX_VISIBLE_HOUSES, HOUSE_LOAD_DIST);
+  assert.deepEqual(nearest, [1, 2, 3]);
+
+  assert.equal(getMaxVisibleTrees(false, false), 30);
+  assert.equal(getMaxVisibleTrees(true, false), 12);
+  assert.equal(getMaxVisibleTrees(false, true), 8);
+
+  assert.equal(getMaxVisibleGrass(false, false), 200);
+  assert.equal(getMaxVisibleGrass(true, false), 40);
+  assert.equal(getMaxVisibleGrass(false, true), 0);
+});
+
+test('Performance mode disables shadows/particles and caps FPS cleanly', () => {
+  const cfg = resolveGraphicsConfig(
+    {
+      adsSensitivity: 1,
+      cameraSensitivity: 1,
+      buildSensitivity: 1,
+      graphicsQuality: 'performance',
+      performanceMode: true,
+      fpsLimit: 30,
+      sfxVolume: 0.8,
+      musicVolume: 0.4,
+      voiceVolume: 0.8,
+    },
+    2,
+    false
+  );
+  assert.equal(cfg.performanceMode, true);
+  assert.equal(cfg.shadowsEnabled, false);
+  assert.equal(cfg.particlesEnabled, false);
+  assert.equal(cfg.fpsLimit, 30);
 });

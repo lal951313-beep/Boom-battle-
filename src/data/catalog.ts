@@ -153,6 +153,16 @@ export const POIS: POIDefinition[] = [
     themeColor: '#EAB308',
     groundColor: '#64748B',
   },
+  {
+    id: 'templo_grego',
+    name: 'Templo Grego',
+    subtitle: 'Antigo santuário de colunas e ânforas quebráveis com loot e NPC do Passe',
+    x: 210,
+    z: -260,
+    radius: 105,
+    themeColor: '#FDE68A',
+    groundColor: '#E2E8F0',
+  },
 ];
 
 export const WEAPONS: Record<string, WeaponSpec> = {

@@ -1,25 +1,29 @@
 import { DEFAULT_FRIENDS } from '../data/catalog';
+import { detectWeakMobileDevice } from '../engine/lazyWorldStreamer';
 import { FriendProfile, GameSettings, PlayerSaveData } from '../types/game';
 import { sanitizeEquippedSkinId, sanitizeOwnedCosmetics } from './accountLogic';
 
 const STORAGE_KEY = 'ilha_royale_save_v1';
 
+const AUTO_WEAK_MOBILE = detectWeakMobileDevice();
+
 export const DEFAULT_SETTINGS: GameSettings = {
   adsSensitivity: 1.0,
   cameraSensitivity: 1.0,
   buildSensitivity: 1.0,
-  graphicsQuality: 'high',
+  graphicsQuality: AUTO_WEAK_MOBILE ? 'performance' : 'high',
   musicVolume: 0.7,
   sfxVolume: 0.85,
   voiceVolume: 0.85,
-  fpsLimit: 60,
-  resolutionScale: 1.0,
+  fpsLimit: AUTO_WEAK_MOBILE ? 30 : 60,
+  resolutionScale: AUTO_WEAK_MOBILE ? 0.72 : 1.0,
   enable4K: false,
+  performanceMode: AUTO_WEAK_MOBILE,
   fov: 75,
   cameraDistance: 5.4,
-  shadowsEnabled: true,
-  lodDistance: 'far',
-  particlesEnabled: true,
+  shadowsEnabled: !AUTO_WEAK_MOBILE,
+  lodDistance: AUTO_WEAK_MOBILE ? 'short' : 'far',
+  particlesEnabled: !AUTO_WEAK_MOBILE,
   showFpsCounter: true,
   teamRumbleScoreLimit: 50,
   mobileHudLayout: {},

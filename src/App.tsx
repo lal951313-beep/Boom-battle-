@@ -173,6 +173,18 @@ export default function App() {
     roomSync.identify(saveData.playerName, saveData.equippedSkin);
   }, [saveData, screen, mode, activeRoom]);
 
+  // Auto-save progress every 10 seconds to prevent losing items or match state
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      try {
+        persistSaveData(saveRef.current);
+      } catch {
+        // Ignore storage quota errors silently
+      }
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   useEffect(() => {
     return voiceChat.subscribe(setVoiceStatus);
   }, []);
@@ -1405,7 +1417,7 @@ export default function App() {
               onSetReviveHeld={(held) => engineRef.current?.setReviveHeld(held)}
               onHonkVehicle={() => engineRef.current?.honkVehicle()}
               onToggleHeadlights={() => engineRef.current?.toggleHeadlights()}
-              onCycleTimeOfDay={() => engineRef.current?.cycleTimeOfDay()}
+              onCycleTimeOfDay={() => {}}
               emoteWheelOpen={emoteWheelOpen}
               unlockedEmotes={unlockedEmotes}
               onCloseEmoteWheel={() => setEmoteWheelOpen(false)}

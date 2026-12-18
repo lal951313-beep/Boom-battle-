@@ -29,6 +29,7 @@ export const ChaleBoomTab: React.FC<ChaleBoomTabProps> = ({ save, onClaimNextGif
 
   const [selectedDay, setSelectedDay] = useState<number>(nextDay ?? 10);
   const [countdown, setCountdown] = useState(() => getSeasonCountdown());
+  const [nevadinhoEffect, setNevadinhoEffect] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setCountdown(getSeasonCountdown()), 1000);
@@ -58,6 +59,10 @@ export const ChaleBoomTab: React.FC<ChaleBoomTabProps> = ({ save, onClaimNextGif
     if (!nextDay || !canClaim) return;
     onClaimNextGift(nextDay);
     setSelectedDay(nextDay);
+    if (nextDay === 10) {
+      setNevadinhoEffect(true);
+      window.setTimeout(() => setNevadinhoEffect(false), 4500);
+    }
   };
 
   return (
@@ -213,6 +218,31 @@ export const ChaleBoomTab: React.FC<ChaleBoomTabProps> = ({ save, onClaimNextGif
           </div>
         </div>
       </div>
+
+      {nevadinhoEffect && (
+        <div
+          data-testid="nevadinho-unlock-overlay"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4 pointer-events-auto"
+          onClick={() => setNevadinhoEffect(false)}
+        >
+          <div className="max-w-sm w-full rounded-2xl bg-gradient-to-b from-[#1E3A8A] via-[#0F172A] to-[#111827] border-4 border-[#38BDF8] shadow-[0_0_50px_rgba(56,189,248,0.55)] p-6 text-center space-y-3">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#38BDF8] text-[#090D16] text-[10px] font-black uppercase tracking-wider">
+              <Snowflake className="w-3.5 h-3.5" /> Recompensa Final · Mítica
+            </div>
+            <h2 className="font-display text-3xl tracking-wider text-[#FFE600]">NEVADINHO!</h2>
+            <p className="text-xs text-sky-100 leading-relaxed">
+              Você abriu todos os 10 presentes do Chalé Boom e desbloqueou a skin natalina mais rara da Temporada 1!
+            </p>
+            <button
+              type="button"
+              onClick={() => setNevadinhoEffect(false)}
+              className="w-full py-2.5 rounded-xl bg-[#FFE600] text-[#090D16] font-black text-xs uppercase cursor-pointer"
+            >
+              Celebrar!
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -10,7 +10,7 @@ export type MaterialType = 'wood' | 'stone' | 'metal';
 
 export type BuildPieceType = 'wall' | 'floor' | 'ramp' | 'roof';
 
-export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
+export type GraphicsQuality = 'performance' | 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 
 export type FpsLimitOption = 30 | 60 | 90 | 120 | 144 | 165 | 200;
 
@@ -45,6 +45,7 @@ export interface GameSettings {
   fpsLimit?: FpsLimitOption;
   resolutionScale?: number;
   enable4K?: boolean;
+  performanceMode?: boolean;
   fov?: number;
   cameraDistance?: number;
   shadowsEnabled?: boolean;
@@ -444,7 +445,7 @@ export interface ActorScreenMarker {
 export interface MinimapMarker {
   x: number;
   z: number;
-  kind: 'player' | 'ally' | 'enemy' | 'chest' | 'ping' | 'boss' | 'npc';
+  kind: 'player' | 'ally' | 'enemy' | 'chest' | 'ping' | 'boss' | 'npc' | 'house' | 'temple';
   label?: string;
 }
 
@@ -566,6 +567,8 @@ export interface MatchHudState {
     respawningIn: number;
   } | null;
   mapReady?: boolean;
+  mapLoadingProgress?: number;
+  mapLoadingLabel?: string;
   mapMinimapUrl?: string | null;
   stormDamagePerSec?: number;
   stormTotalPhases?: number;

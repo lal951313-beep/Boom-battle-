@@ -261,7 +261,41 @@ export const MatchHud: React.FC<MatchHudProps> = ({
       className="fixed inset-0 z-20 pointer-events-none select-none overflow-hidden touch-none"
       data-snow-active={String(Boolean(hud.snowCoverageActive))}
       data-npc-count={String(hud.npcCount ?? 0)}
+      data-map-ready={String(Boolean(hud.mapReady))}
     >
+      {/* Match Loading Screen with Progress Bar (prevents broken/gray screen while streaming GLBs) */}
+      {!hud.mapReady && (
+        <div
+          data-testid="match-loading-screen"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#0B1933] via-[#0E254B] to-[#071022] text-white p-6 pointer-events-auto"
+        >
+          <div className="max-w-md w-full rounded-2xl bg-[#0F244A]/92 border-2 border-[#FFE600] p-6 text-center space-y-4 shadow-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFE600] text-[#090D16] text-[11px] font-hud font-black uppercase tracking-wider">
+              <Sparkles className="w-3.5 h-3.5" /> Temporada 1 · Guerreiros Britânicos
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-black italic tracking-wide text-white">
+              CARREGANDO PARTIDA...
+            </h2>
+            <p className="text-xs text-sky-200 font-semibold">
+              {hud.mapLoadingLabel ?? 'Preparando terreno e streaming otimizado...'}
+            </p>
+            <div className="w-full h-4 rounded-full bg-[#060D1A] border-2 border-[#38BDF8]/70 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#00E5FF] via-[#FFE600] to-[#22C55E] transition-all duration-300"
+                style={{ width: `${Math.max(8, Math.min(100, Math.round(hud.mapLoadingProgress ?? 18)))}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] font-mono-num font-black text-[#FFE600]">
+              <span>Carregando...</span>
+              <span>{Math.max(8, Math.min(100, Math.round(hud.mapLoadingProgress ?? 18)))}%</span>
+            </div>
+            <p className="text-[10px] text-slate-300 leading-snug">
+              Modelos pesados (casas, templo, árvores e grama) carregam por proximidade para evitar travamentos.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Full-Screen Touch Look Surface behind HUD controls */}
       {!mapOpen && !voiceWheelOpen && !emoteWheelOpen && hud.phase !== 'ended' && (
         <div
@@ -743,10 +777,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           </div>
         )}
 
-        <button
-          onClick={onCycleTimeOfDay}
-          className="fn-btn px-3 py-1 rounded-full hud-panel-fn text-[10px] sm:text-[11px] font-hud font-black tracking-wide text-white flex items-center gap-1.5 cursor-pointer hover:border-[#FFE600]/80 [@media(max-height:460px)]:hidden"
-          title="Alternar Hora do Dia [N]"
+        <div
+          data-testid="match-time-fixed"
+          className="px-3 py-1 rounded-full hud-panel-fn text-[10px] sm:text-[11px] font-hud font-black tracking-wide text-white flex items-center gap-1.5 [@media(max-height:460px)]:hidden"
+          title="Horário sincronizado automaticamente com o sistema"
         >
           {hud.timeOfDay === 'morning' ? (
             <Sunrise className="w-3.5 h-3.5 text-[#FFE600] hud-icon-shadow" />
@@ -759,14 +793,14 @@ export const MatchHud: React.FC<MatchHudProps> = ({
           )}
           <span className="fn-text-outline">
             {hud.timeOfDay === 'morning'
-              ? 'MANHÃ [N]'
+              ? 'MANHÃ'
               : hud.timeOfDay === 'noon'
-                ? 'MEIO-DIA [N]'
+                ? 'MEIO-DIA'
                 : hud.timeOfDay === 'afternoon'
-                  ? 'TARDE [N]'
-                  : 'NOITE [N]'}
+                  ? 'TARDE'
+                  : 'NOITE'}
           </span>
-        </button>
+        </div>
 
         {(settings?.showFpsCounter ?? true) && (
           <div className="px-2.5 py-0.5 rounded-full hud-panel-fn text-[10px] font-mono-num font-black text-[#4ADE80] flex items-center gap-1.5">
