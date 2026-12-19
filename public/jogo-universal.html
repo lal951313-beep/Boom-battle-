@@ -1,0 +1,2708 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BOOM BATTLE — Jogo 3D Universal (Single File)</title>
+
+  <!--
+  ==============================================================================
+  GUIA RÁPIDO PARA TROCAR O BONECO OU ADICIONAR ATUALIZAÇÕES
+  ------------------------------------------------------------------------------
+  1. Para ADICIONAR UMA NOVA ATUALIZAÇÃO na aba NOTÍCIAS:
+     Procure a constante "const UPDATES = [" logo no início do <script>.
+     Adicione um novo objeto no topo (ou com versão mais recente).
+     Ele aparece AUTOMATICAMENTE na aba Notícias com selo "NOVO" e bolinha
+     vermelha no botão NOTÍCIAS até o jogador abrir a aba!
+
+  2. Para TROCAR O BONECO POR QUALQUER .GLB:
+     - Chame no código (ou no console):  loadPersonagem("URL_DO_SEU_MODELO.glb")
+     - Ou use o botão PERSONAGEM dentro do lobby para colar uma URL ou escolher
+       um arquivo .glb direto do computador.
+     - O sistema procura os ossos por nome aproximado (PT-BR, EN, Mixamo, etc.).
+       Se não achar os ossos, ele anima o grupo inteiro automaticamente!
+  ==============================================================================
+  -->
+
+  <style>
+    :root {
+      --navy: #071226;
+      --navy-panel: rgba(9, 21, 46, 0.88);
+      --gold: #ffd400;
+      --amber: #ff9500;
+      --cyan: #38bdf8;
+      --red: #ff3366;
+      --green: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--navy);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvas-host {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: #071226;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* ================== TOP BAR (LOBBY) ================== */
+    .topbar {
+      position: fixed;
+      top: 0;
+      inset-x: 0;
+      left: 0;
+      right: 0;
+      height: 62px;
+      z-index: 30;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 22px;
+      background: linear-gradient(180deg, rgba(6, 14, 34, 0.94) 0%, rgba(6, 14, 34, 0.45) 100%);
+      border-bottom: 2px solid rgba(255, 212, 0, 0.65);
+    }
+
+    .brand {
+      font-weight: 900;
+      font-size: 22px;
+      font-style: italic;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+      white-space: nowrap;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .nav-btn {
+      position: relative;
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(15, 31, 66, 0.76);
+      color: #fff;
+      padding: 9px 18px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .nav-btn:hover {
+      border-color: var(--gold);
+      transform: translateY(-1px);
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(180deg, #ffe600 0%, #ff9500 100%);
+      color: #090d16;
+      border-color: #fff;
+    }
+
+    .badge-dot {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--red);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #071226;
+      box-shadow: 0 2px 8px rgba(255, 51, 102, 0.65);
+    }
+
+    .coins-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(9, 21, 46, 0.9);
+      border: 2px solid var(--gold);
+      color: var(--gold);
+      font-weight: 900;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* ================== LOBBY OVERLAY ================== */
+    #lobby-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .lobby-left {
+      position: fixed;
+      left: 24px;
+      bottom: 28px;
+      max-width: 310px;
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(7, 18, 38, 0.72), rgba(7, 18, 38, 0.92));
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      backdrop-filter: blur(8px);
+    }
+
+    .lobby-kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+
+    .lobby-char-name {
+      font-size: 28px;
+      font-weight: 900;
+      font-style: italic;
+      line-height: 1;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .lobby-char-sub {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+
+    .idle-state-line {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cyan);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .lobby-right {
+      position: fixed;
+      right: 24px;
+      bottom: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .play-cta {
+      appearance: none;
+      border: 2px solid #fff;
+      background: linear-gradient(180deg, #ffe600 0%, #ff9500 100%);
+      color: #090d16;
+      font-size: 26px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 14px 44px;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(255, 196, 0, 0.35);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    .play-cta:hover { transform: translateY(-2px) scale(1.02); filter: brightness(1.06); }
+    .play-cta:active { transform: translateY(1px) scale(0.98); }
+
+    .rotate-hint {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.8);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      letter-spacing: 0.04em;
+    }
+
+    /* ================== DRAWERS (PERSONAGEM / LOJA / NOTÍCIAS) ================== */
+    .drawer {
+      position: fixed;
+      top: 76px;
+      left: 24px;
+      bottom: 24px;
+      width: min(440px, calc(100vw - 48px));
+      z-index: 25;
+      pointer-events: auto;
+      background: var(--navy-panel);
+      border: 1px solid rgba(255, 212, 0, 0.45);
+      border-radius: 10px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-title {
+      font-size: 20px;
+      font-weight: 900;
+      font-style: italic;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .close-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .drawer-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .card.selected {
+      border-color: var(--gold);
+      background: rgba(255, 212, 0, 0.12);
+    }
+
+    .char-grid, .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .char-btn {
+      appearance: none;
+      text-align: left;
+      cursor: pointer;
+      color: #fff;
+      background: rgba(11, 26, 56, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .char-btn:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .char-btn.active { border: 2px solid var(--gold); background: rgba(255, 212, 0, 0.14); }
+
+    .swatch {
+      width: 100%;
+      height: 44px;
+      border-radius: 5px;
+      margin-bottom: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .char-btn-name { font-weight: 800; font-size: 13px; margin-bottom: 2px; }
+    .char-btn-sub { font-size: 11px; color: var(--muted); }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(4, 9, 22, 0.85);
+      color: #fff;
+      font-size: 12px;
+    }
+
+    .action-btn {
+      appearance: none;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      background: var(--gold);
+      color: #090d16;
+      font-size: 12px;
+      font-weight: 900;
+      text-transform: uppercase;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .action-btn.secondary {
+      background: rgba(56, 189, 248, 0.2);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+    }
+
+    .bone-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px 10px;
+      font-size: 11px;
+      margin-top: 6px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+
+    .bone-ok { color: #4ade80; }
+    .bone-fb { color: #facc15; }
+
+    /* ================== NOTÍCIAS ================== */
+    .news-card {
+      background: rgba(11, 26, 56, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .news-card.latest {
+      border-color: var(--gold);
+      background: linear-gradient(155deg, rgba(255, 212, 0, 0.14), rgba(11, 26, 56, 0.92));
+    }
+
+    .news-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+
+    .badge-new {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--red);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-left: 6px;
+    }
+
+    .news-title { font-size: 16px; font-weight: 900; color: #fff; margin-bottom: 4px; }
+    .news-desc { font-size: 12px; color: #cbd5e1; line-height: 1.45; margin-bottom: 8px; }
+    .news-items { padding-left: 16px; font-size: 12px; color: #e2e8f0; line-height: 1.55; }
+
+    /* ================== IN-GAME HUD ================== */
+    #match-hud {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .hud-top-left {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .hud-top-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      text-align: right;
+      background: rgba(7, 18, 38, 0.72);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+
+    .crosshair.hip { opacity: 0.55; transform: translate(-50%, -50%) scale(0.7); }
+    .crosshair.aim { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+
+    .crosshair::before, .crosshair::after {
+      content: "";
+      position: absolute;
+      background: #ffe600;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 6px rgba(0, 0, 0, 0.9);
+    }
+
+    .crosshair::before { left: 11px; top: 0; width: 2px; height: 24px; }
+    .crosshair::after { top: 11px; left: 0; height: 2px; width: 24px; }
+
+    .crosshair-dot {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #ff3366;
+    }
+
+    .hotbar {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .slot {
+      min-width: 112px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(7, 18, 38, 0.84);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.12s ease, transform 0.12s ease;
+    }
+
+    .slot.active {
+      border-color: var(--gold);
+      background: rgba(9, 21, 46, 0.95);
+      box-shadow: 0 0 18px rgba(255, 212, 0, 0.42);
+      transform: translateY(-4px);
+    }
+
+    .slot-key { font-size: 10px; color: var(--gold); font-weight: 900; letter-spacing: 0.08em; }
+    .slot-name { font-size: 13px; font-weight: 800; text-transform: uppercase; margin-top: 2px; }
+
+    .controls-bar {
+      position: fixed;
+      bottom: 20px;
+      left: 18px;
+      font-size: 11px;
+      color: #e2e8f0;
+      background: rgba(7, 18, 38, 0.72);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 6px;
+      line-height: 1.5;
+    }
+
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--gold);
+      color: #090d16;
+      padding: 9px 18px;
+      border-radius: 6px;
+      font-weight: 900;
+      font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 720px) {
+      .topbar { padding: 0 10px; gap: 8px; }
+      .brand { font-size: 16px; }
+      .nav-btn { padding: 7px 11px; font-size: 11px; }
+      .coins-box { padding: 6px 10px; font-size: 12px; }
+      .lobby-left { left: 12px; bottom: 86px; max-width: calc(100vw - 24px); padding: 12px; }
+      .lobby-right { right: 12px; bottom: 16px; }
+      .play-cta { font-size: 20px; padding: 12px 28px; }
+      .rotate-hint { display: none; }
+      .controls-bar { display: none; }
+      .hotbar { bottom: 14px; }
+      .slot { min-width: 96px; padding: 8px 10px; }
+    }
+  </style>
+
+  <!-- Three.js ES Modules via CDN (zero external images!) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-host" aria-label="Cena 3D do jogo"></div>
+
+  <!-- ============================ LOBBY UI ============================ -->
+  <div id="lobby-ui">
+    <header class="topbar">
+      <div class="brand">BOOM BATTLE</div>
+
+      <nav class="nav-tabs" aria-label="Menu principal">
+        <button class="nav-btn active" data-tab="jogar" id="tab-jogar">Jogar</button>
+        <button class="nav-btn" data-tab="personagem" id="tab-personagem">Personagem</button>
+        <button class="nav-btn" data-tab="loja" id="tab-loja">Loja</button>
+        <button class="nav-btn" data-tab="noticias" id="tab-noticias">
+          Notícias
+          <span class="badge-dot hidden" id="news-badge" aria-label="Novas atualizações">1</span>
+        </button>
+      </nav>
+
+      <div class="coins-box" id="coins-display">15.000 B-Coins</div>
+    </header>
+
+    <div class="lobby-left" id="lobby-char-panel">
+      <div class="lobby-kicker">Boneco selecionado</div>
+      <div class="lobby-char-name" id="lobby-char-name">Cavaleiro Britânico</div>
+      <div class="lobby-char-sub" id="lobby-char-sub">Esqueleto universal ativo · pronto para qualquer .GLB</div>
+      <div class="idle-state-line" id="idle-state-line">Animação: Respirando</div>
+    </div>
+
+    <div class="rotate-hint">Arraste para girar o boneco 360°</div>
+
+    <div class="lobby-right">
+      <button class="play-cta" id="btn-play">Jogar</button>
+    </div>
+
+    <!-- Drawer: PERSONAGEM -->
+    <aside class="drawer hidden" id="drawer-personagem" aria-label="Selecionar personagem">
+      <div class="drawer-header">
+        <div class="drawer-title">Personagem (.GLB Universal)</div>
+        <button class="close-btn" data-close="personagem" aria-label="Fechar">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div class="card">
+          <div style="font-size:12px;font-weight:800;color:var(--gold);margin-bottom:4px;">
+            Carregar qualquer modelo .GLB
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">
+            Cole um link direto .glb ou envie um arquivo do seu aparelho. Todas as animações adaptam sozinhas!
+          </div>
+          <div class="input-row">
+            <input class="text-input" id="glb-url-input" placeholder="https://.../seu_boneco.glb" />
+            <button class="action-btn" id="btn-load-url">Carregar</button>
+          </div>
+          <div class="input-row">
+            <label class="action-btn secondary" style="display:inline-flex;align-items:center;justify-content:center;flex:1;">
+              Escolher arquivo .GLB local
+              <input type="file" id="glb-file-input" accept=".glb,.gltf" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);">
+          Bonecos procedurais prontos (sem depender de arquivo)
+        </div>
+        <div class="char-grid" id="char-grid"></div>
+
+        <div class="card">
+          <div style="font-size:11px;font-weight:800;color:var(--cyan);text-transform:uppercase;">
+            Ossos detectados automaticamente
+          </div>
+          <div class="bone-list" id="bone-debug-list"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Drawer: LOJA -->
+    <aside class="drawer hidden" id="drawer-loja" aria-label="Loja de itens">
+      <div class="drawer-header">
+        <div class="drawer-title">Loja da Temporada</div>
+        <button class="close-btn" data-close="loja" aria-label="Fechar">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div class="shop-grid" id="shop-grid"></div>
+      </div>
+    </aside>
+
+    <!-- Drawer: NOTÍCIAS (Gerado 100% pelo objeto UPDATES!) -->
+    <aside class="drawer hidden" id="drawer-noticias" aria-label="Notícias e atualizações">
+      <div class="drawer-header">
+        <div class="drawer-title">Notícias & Atualizações</div>
+        <button class="close-btn" data-close="noticias" aria-label="Fechar">✕</button>
+      </div>
+      <div class="drawer-body" id="news-list"></div>
+    </aside>
+  </div>
+
+  <!-- ============================ IN-MATCH HUD ============================ -->
+  <div id="match-hud" class="hidden">
+    <div class="hud-top-left">
+      <button class="nav-btn" id="btn-back-lobby">← Lobby</button>
+      <div class="coins-box" style="font-size:12px;padding:7px 12px;" id="hud-char-badge">Cavaleiro</div>
+    </div>
+
+    <div class="hud-top-right">
+      <div style="color:var(--gold);font-size:15px;" id="hud-hits">Alvos acertados: 0</div>
+      <div style="color:var(--muted);font-size:11px;" id="hud-pose">Parado</div>
+    </div>
+
+    <div class="crosshair hip" id="crosshair">
+      <span class="crosshair-dot"></span>
+    </div>
+
+    <div class="controls-bar">
+      <strong>WASD</strong> Mover · <strong>Shift</strong> Correr · <strong>Espaço</strong> Pular · <strong>C</strong> Agachar<br />
+      <strong>1</strong> Picareta · <strong>2</strong> Arma · <strong>Botão Direito</strong> Mirar · <strong>Clique</strong> Ação · <strong>Mouse</strong> Girar
+    </div>
+
+    <div class="hotbar">
+      <button class="slot active" id="slot-1">
+        <div class="slot-key">[1] PICARETA</div>
+        <div class="slot-name">Picareta</div>
+      </button>
+      <button class="slot" id="slot-2">
+        <div class="slot-key">[2] ARMA</div>
+        <div class="slot-name">Rifle Tático</div>
+      </button>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // =========================================================================
+    // 1. ATUALIZAÇÕES DO JOGO (ABASTECE A ABA NOTÍCIAS EM TEMPO REAL!)
+    //    Basta adicionar um novo objeto neste array para aparecer no topo
+    //    com o selo "NOVO" e ponto vermelho no botão NOTÍCIAS!
+    // =========================================================================
+    const UPDATES = [
+      {
+        versao: 'v1.01',
+        data: '19/12/2026',
+        titulo: 'Novo boneco no lobby + animação de braços cruzados',
+        descricao: 'Agora o boneco no lobby ganha vida com ciclo completo estilo Battle Royale e carregamento universal de .GLB.',
+        itens: [
+          'Plataforma giratória 3D com câmera lenta orbital no lobby.',
+          'Ciclo de IDLE completo: respiração, olhar em volta (4s), braços cruzados (8s) e piscar.',
+          'Detector inteligente de ossos: funciona com qualquer modelo .GLB sem travar nomes.',
+          'Aba Notícias alimentada automaticamente pelo objeto UPDATES.'
+        ]
+      },
+      {
+        versao: 'v1.00',
+        data: '11/12/2026',
+        titulo: 'Lançamento Cavaleiros Britânicos',
+        descricao: 'Primeira versão jogável do mapa 3D com controles completos de combate e exploração.',
+        itens: [
+          'Mapa verde iluminado com ônibus de batalha azul no spawn.',
+          'Movimentação WASD, corrida (Shift), pulo com gravidade (Espaço) e agachar (C).',
+          'Picareta (tecla 1) com animação de machadada e Rifle (tecla 2) com mira e tiro.',
+          'Som procedural de tiro, pulo e impacto via Web Audio API.'
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. PRESETS DE BONECOS PROCEDURAIS (USADOS SE NENHUM .GLB FOR CARREGADO)
+    // =========================================================================
+    const PERSONAGEM_PRESETS = [
+      {
+        id: 'cavaleiro',
+        nome: 'Cavaleiro Britânico',
+        subtitulo: 'Armadura branca real · espada nas costas',
+        style: 'knight',
+        primary: '#e2e8f0',
+        secondary: '#1e3a8a',
+        accent: '#facc15',
+        skin: '#f3c6a5',
+        urlGLB: ''
+      },
+      {
+        id: 'pirata_noel',
+        nome: 'Papai Noel Pirata',
+        subtitulo: 'Casaco carmesim · chapéu pirata de inverno',
+        style: 'pirate',
+        primary: '#b91c1c',
+        secondary: '#1e293b',
+        accent: '#fbbf24',
+        skin: '#f2c19d',
+        urlGLB: ''
+      },
+      {
+        id: 'boneco_neve',
+        nome: 'Boneco de Neve',
+        subtitulo: 'Cachecol laranja · nariz de cenoura',
+        style: 'snowman',
+        primary: '#f1f5f9',
+        secondary: '#f97316',
+        accent: '#38bdf8',
+        skin: '#f8fafc',
+        urlGLB: ''
+      },
+      {
+        id: 'guardiao_dourado',
+        nome: 'Guardião Dourado',
+        subtitulo: 'Placas metálicas · brilho real',
+        style: 'guardian',
+        primary: '#f59e0b',
+        secondary: '#0f172a',
+        accent: '#38bdf8',
+        skin: '#e0b08a',
+        urlGLB: ''
+      }
+    ];
+
+    const SHOP_ITEMS = [
+      { id: 'shop_pirata', nome: 'Papai Noel Pirata', tipo: 'Skin', preco: 2500, color: '#b91c1c', presetId: 'pirata_noel' },
+      { id: 'shop_guardiao', nome: 'Guardião Dourado', tipo: 'Skin', preco: 4000, color: '#f59e0b', presetId: 'guardiao_dourado' },
+      { id: 'shop_pic_ouro', nome: 'Picareta Real Ouro', tipo: 'Picareta', preco: 1800, color: '#ffd400', pickaxeColor: '#ffd400' },
+      { id: 'shop_pic_gelo', nome: 'Picareta Ártica', tipo: 'Picareta', preco: 1500, color: '#38bdf8', pickaxeColor: '#38bdf8' }
+    ];
+
+    // =========================================================================
+    // 3. ESTADO PERSISTENTE (MOEDAS, ÚLTIMO UPDATE LIDO, ITENS)
+    // =========================================================================
+    const STORAGE_KEY = 'boom_battle_universal_v1';
+    const state = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        return {
+          bcoins: typeof saved.bcoins === 'number' ? saved.bcoins : 15000,
+          owned: Array.isArray(saved.owned) ? saved.owned : [],
+          lastSeenUpdate: saved.lastSeenUpdate || '',
+          pickaxeColor: saved.pickaxeColor || '#94a3b8'
+        };
+      } catch {
+        return { bcoins: 15000, owned: [], lastSeenUpdate: '', pickaxeColor: '#94a3b8' };
+      }
+    })();
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    // =========================================================================
+    // 4. SÍNTESE DE ÁUDIO PROCEDURAL (TIRO, MACHADADA, PULO, IMPACTO)
+    // =========================================================================
+    const AudioFX = {
+      ctx: null,
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      shoot() {
+        this.ensure();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Ruído curto (estampido)
+        const bufLen = Math.floor(this.ctx.sampleRate * 0.14);
+        const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.22));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1100, now);
+        filter.frequency.exponentialRampToValueAtTime(220, now + 0.12);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        noise.connect(filter).connect(gain).connect(this.ctx.destination);
+        noise.start(now);
+
+        // Subgrave de recuo
+        const osc = this.ctx.createOscillator();
+        const og = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+        og.gain.setValueAtTime(0.28, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(og).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      },
+      swing() {
+        this.ensure();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.16);
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      },
+      jump() {
+        this.ensure();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(390, now + 0.14);
+        g.gain.setValueAtTime(0.12, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      },
+      hit() {
+        this.ensure();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(820, now);
+        osc.frequency.exponentialRampToValueAtTime(1240, now + 0.08);
+        g.gain.setValueAtTime(0.11, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+    };
+
+    // =========================================================================
+    // 5. SETUP THREE.JS (DETECÇÃO SOFTWARE GL + ROOM ENVIRONMENT + CÉU)
+    // =========================================================================
+    const isSoftwareGl = (() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      if (!gl) return true;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    })();
+
+    const host = document.getElementById('canvas-host');
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance'
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2('#0d2254', 0.032);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 600);
+
+    // Céu em degradê (sem imagem externa)
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color('#09142b') },
+        midColor: { value: new THREE.Color('#132d63') },
+        horizonColor: { value: new THREE.Color('#1d4ed8') }
+      },
+      vertexShader: `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 horizonColor;
+        varying vec3 vWorld;
+        void main() {
+          float h = clamp(normalize(vWorld).y, 0.0, 1.0);
+          vec3 c = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
+          c = mix(c, topColor, smoothstep(0.28, 0.85, h));
+          gl_FragColor = vec4(c, 1.0);
+        }
+      `
+    });
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), skyMat);
+    scene.add(skyMesh);
+
+    // Iluminação quente de sol + preenchimento + luz de recorte do lobby
+    const hemiLight = new THREE.HemisphereLight('#f0f9ff', '#3f6212', 0.95);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fff7dc', 2.0);
+    sunLight.position.set(22, 34, 24);
+    sunLight.castShadow = !isSoftwareGl;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 120;
+    const d = 38;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.025;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight('#38bdf8', 0.9);
+    rimLight.position.set(-18, 12, -20);
+    scene.add(rimLight);
+
+    // =========================================================================
+    // 6. CENÁRIOS: LOBBY (PLATAFORMA GIRATÓRIA) + MAPA (CHÃO VERDE + ÔNIBUS)
+    // =========================================================================
+    const lobbyStage = new THREE.Group();
+    scene.add(lobbyStage);
+
+    // Plataforma giratória do lobby (estilo Fortnite)
+    const turntableGroup = new THREE.Group();
+    lobbyStage.add(turntableGroup);
+
+    const pedBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.62, 1.98, 0.28, 40),
+      new THREE.MeshStandardMaterial({ color: '#0b1224', roughness: 0.26, metalness: 0.78 })
+    );
+    pedBase.position.y = -0.14;
+    pedBase.receiveShadow = true;
+    turntableGroup.add(pedBase);
+
+    const pedTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.48, 0.08, 40),
+      new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.32, metalness: 0.6 })
+    );
+    pedTop.position.y = 0.01;
+    pedTop.receiveShadow = true;
+    turntableGroup.add(pedTop);
+
+    const pedRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.52, 0.042, 12, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#ffd400',
+        emissive: '#ff9500',
+        emissiveIntensity: 0.85,
+        roughness: 0.18,
+        metalness: 0.85
+      })
+    );
+    pedRing.rotation.x = Math.PI / 2;
+    pedRing.position.y = 0.05;
+    turntableGroup.add(pedRing);
+
+    const pedInnerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.05, 0.016, 8, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#38bdf8',
+        emissive: '#0ea5e9',
+        emissiveIntensity: 1.0,
+        roughness: 0.2
+      })
+    );
+    pedInnerRing.rotation.x = Math.PI / 2;
+    pedInnerRing.position.y = 0.055;
+    turntableGroup.add(pedInnerRing);
+
+    // Marcadores luminosos na borda para deixar o giro bem visível
+    const tickMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#38bdf8', emissiveIntensity: 1.1 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.22), tickMat);
+      tick.position.set(Math.sin(a) * 1.28, 0.055, Math.cos(a) * 1.28);
+      tick.rotation.y = a;
+      turntableGroup.add(tick);
+    }
+
+    const lobbyBackFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(42, 64),
+      new THREE.MeshStandardMaterial({ color: '#081229', roughness: 0.48, metalness: 0.45 })
+    );
+    lobbyBackFloor.rotation.x = -Math.PI / 2;
+    lobbyBackFloor.position.y = -0.28;
+    lobbyStage.add(lobbyBackFloor);
+
+    // Halo de luz no chão ao redor da plataforma
+    const floorGlow = new THREE.Mesh(
+      new THREE.RingGeometry(2.05, 4.4, 48),
+      new THREE.MeshBasicMaterial({ color: '#1d4ed8', transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+    );
+    floorGlow.rotation.x = -Math.PI / 2;
+    floorGlow.position.y = -0.26;
+    lobbyStage.add(floorGlow);
+
+    // Torres simétricas laterais de palco (enquadram o boneco sem ficar atrás da cabeça!)
+    const lobbyArcGroup = new THREE.Group();
+    lobbyStage.add(lobbyArcGroup);
+    const towerMat = new THREE.MeshStandardMaterial({ color: '#10214a', roughness: 0.35, metalness: 0.72 });
+    const stripMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 1.4 });
+    const goldStripMat = new THREE.MeshStandardMaterial({ color: '#ffd400', emissive: '#f59e0b', emissiveIntensity: 1.1 });
+
+    for (const side of [-1, 1]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 7.2, 0.95), towerMat);
+      tower.position.set(side * 5.8, 3.2, -5.8);
+      tower.rotation.y = side * -0.45;
+      lobbyArcGroup.add(tower);
+
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 6.4, 1.0), stripMat);
+      led.position.set(side * 5.8, 3.2, -5.8);
+      led.rotation.y = side * -0.45;
+      lobbyArcGroup.add(led);
+
+      const outerTower = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.0, 0.65), towerMat);
+      outerTower.position.set(side * 8.6, 2.1, -3.5);
+      lobbyArcGroup.add(outerTower);
+
+      const outerLed = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.3, 0.7), goldStripMat);
+      outerLed.position.set(side * 8.6, 2.1, -3.5);
+      lobbyArcGroup.add(outerLed);
+    }
+
+    // Arco luminoso elevado ao fundo do palco (dá profundidade AAA)
+    const stageHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(4.8, 0.08, 12, 64, Math.PI),
+      stripMat
+    );
+    stageHalo.position.set(0, 0.2, -6.4);
+    lobbyArcGroup.add(stageHalo);
+
+    // Partículas sutis circulares (bokeh) flutuando no ar do lobby
+    function createSoftDotTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(224,242,254,1)');
+      g.addColorStop(0.4, 'rgba(125,211,252,0.55)');
+      g.addColorStop(1, 'rgba(125,211,252,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+    const moteCount = 90;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * 14;
+      motePos[i * 3 + 1] = Math.random() * 5.5 + 0.2;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * 10 - 1.5;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const lobbyMotes = new THREE.Points(
+      moteGeo,
+      new THREE.PointsMaterial({
+        color: '#e0f2fe',
+        map: createSoftDotTexture(),
+        size: 0.16,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
+      })
+    );
+    lobbyStage.add(lobbyMotes);
+
+    // ---- MAPA DE PARTIDA (Chão verde procedural + Ônibus Azul + Árvores + Alvos) ----
+    const worldGroup = new THREE.Group();
+    worldGroup.visible = false;
+    scene.add(worldGroup);
+
+    function createGrassTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4d9b34';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        ctx.fillStyle = Math.random() > 0.5 ? '#5cb83f' : '#3d7d29';
+        ctx.fillRect(x, y, 3 + Math.random() * 4, 3 + Math.random() * 5);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(32, 32);
+      return tex;
+    }
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(180, 64),
+      new THREE.MeshStandardMaterial({ map: createGrassTexture(), roughness: 0.92, metalness: 0.0 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    worldGroup.add(ground);
+
+    // Estrada de terra no spawn
+    const spawnPad = new THREE.Mesh(
+      new THREE.CylinderGeometry(11, 11.5, 0.04, 32),
+      new THREE.MeshStandardMaterial({ color: '#c29b61', roughness: 0.95 })
+    );
+    spawnPad.position.set(0, 0.01, -4);
+    spawnPad.receiveShadow = true;
+    worldGroup.add(spawnPad);
+
+    // ---- ÔNIBUS DE BATALHA AZUL (composto por múltiplas peças!) ----
+    function buildBattleBus() {
+      const bus = new THREE.Group();
+      const blueMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.36, metalness: 0.35 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.32, metalness: 0.45 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.12, metalness: 0.85 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.8 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.9, 8.2), blueMat);
+      chassis.position.y = 1.65;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      bus.add(chassis);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.32, 7.9), blueMat);
+      roof.position.y = 2.75;
+      bus.add(roof);
+
+      const stripeL = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.22, 8.22), stripeMat);
+      stripeL.position.y = 1.4;
+      bus.add(stripeL);
+
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.82, 0.12), glassMat);
+      windshield.position.set(0, 2.05, 4.1);
+      bus.add(windshield);
+
+      for (let s = -1; s <= 1; s += 2) {
+        for (let w = -2.4; w <= 2.4; w += 1.6) {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.65, 1.2), glassMat);
+          win.position.set(s * 1.62, 2.05, w);
+          bus.add(win);
+        }
+        const headlight = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.22, 0.12, 12),
+          new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#fde047', emissiveIntensity: 1.1 })
+        );
+        headlight.rotation.x = Math.PI / 2;
+        headlight.position.set(s * 1.0, 1.05, 4.12);
+        bus.add(headlight);
+      }
+
+      const wheelCoords = [[-1.55, 2.5], [1.55, 2.5], [-1.55, -2.5], [1.55, -2.5]];
+      for (const [wx, wz] of wheelCoords) {
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.44, 16), wheelMat);
+        tire.rotation.z = Math.PI / 2;
+        tire.position.set(wx, 0.62, wz);
+        tire.castShadow = true;
+        bus.add(tire);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.48, 12), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        rim.position.set(wx, 0.62, wz);
+        bus.add(rim);
+      }
+
+      // Balão gigante acima do ônibus
+      const balloon = new THREE.Mesh(
+        new THREE.SphereGeometry(2.85, 22, 16),
+        new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.42, metalness: 0.1 })
+      );
+      balloon.scale.set(1, 1.18, 1);
+      balloon.position.y = 7.4;
+      balloon.castShadow = true;
+      bus.add(balloon);
+
+      const balloonStripe = new THREE.Mesh(
+        new THREE.TorusGeometry(2.82, 0.14, 10, 32),
+        stripeMat
+      );
+      balloonStripe.rotation.x = Math.PI / 2;
+      balloonStripe.position.y = 7.4;
+      bus.add(balloonStripe);
+
+      for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const cable = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 3.0, 6),
+          wheelMat
+        );
+        cable.position.set(cx * 0.9, 4.1, cz * 1.1);
+        bus.add(cable);
+      }
+
+      return bus;
+    }
+
+    const battleBus = buildBattleBus();
+    battleBus.position.set(-9.5, 0, -15.5);
+    battleBus.rotation.y = 0.58;
+    worldGroup.add(battleBus);
+
+    // Árvores estilizadas espalhadas em volta da arena
+    function buildTree(scale = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.44, 2.8, 8),
+        new THREE.MeshStandardMaterial({ color: '#713f12', roughness: 0.95 })
+      );
+      trunk.position.y = 1.4;
+      trunk.castShadow = true;
+      g.add(trunk);
+      const greens = ['#15803d', '#16a34a', '#22c55e'];
+      for (let i = 0; i < 3; i++) {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(2.1 - i * 0.45, 2.4 - i * 0.2, 8),
+          new THREE.MeshStandardMaterial({ color: greens[i], roughness: 0.85 })
+        );
+        cone.position.y = 3.1 + i * 1.35;
+        cone.castShadow = true;
+        g.add(cone);
+      }
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    const treeCoords = [
+      [-18, 12, 1.1], [18, 10, 0.95], [-22, -20, 1.2], [22, -18, 1.05],
+      [0, -34, 1.15], [-30, 0, 1.3], [30, 4, 1.0], [-14, 28, 1.1],
+      [14, 26, 0.9], [26, 22, 1.2], [-28, -32, 1.0], [28, -30, 1.15]
+    ];
+    for (const [tx, tz, sc] of treeCoords) {
+      const t = buildTree(sc);
+      t.position.set(tx, 0, tz);
+      worldGroup.add(t);
+    }
+
+    // Alvos de treino (ótimos para testar tiro e picareta!)
+    const targets = [];
+    function buildTarget(x, z) {
+      const g = new THREE.Group();
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.16, 1.6, 8),
+        new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.9 })
+      );
+      post.position.y = 0.8;
+      g.add(post);
+
+      const boardMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 });
+      const board = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.14, 20), boardMat);
+      board.rotation.x = Math.PI / 2;
+      board.position.y = 1.95;
+      board.castShadow = true;
+      g.add(board);
+
+      const inner = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.16, 20),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 })
+      );
+      inner.rotation.x = Math.PI / 2;
+      inner.position.y = 1.95;
+      g.add(inner);
+
+      const bull = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.18, 16),
+        new THREE.MeshStandardMaterial({ color: '#ffd400', roughness: 0.35 })
+      );
+      bull.rotation.x = Math.PI / 2;
+      bull.position.y = 1.95;
+      g.add(bull);
+
+      g.position.set(x, 0, z);
+      g.userData = { hitTimer: 0, boardMat };
+      worldGroup.add(g);
+      targets.push(g);
+    }
+
+    [[9, -8], [13, -15], [2, -20], [-2, -26], [10, -24]].forEach(([x, z]) => buildTarget(x, z));
+
+    // =========================================================================
+    // 7. EQUIPAMENTOS NA MÃO (PICARETA E ARMA — PROCEDURAIS)
+    // =========================================================================
+    // Textura procedural listrada laranja/amarelo natalina (zero imagem externa!)
+    function createFestiveStripeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.save();
+      ctx.rotate(-Math.PI / 5);
+      for (let i = -256; i < 512; i += 44) {
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(i, -256, 20, 768);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(i + 20, -256, 12, 768);
+      }
+      ctx.restore();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPickaxeMesh(bladeColor = '#94a3b8', style = 'default') {
+      const g = new THREE.Group();
+      const isSnow = style === 'snowman';
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.036, 0.92, 10),
+        new THREE.MeshStandardMaterial(
+          isSnow
+            ? { map: createFestiveStripeTexture(), roughness: 0.68 }
+            : { color: '#78350f', roughness: 0.82 }
+        )
+      );
+      handle.position.y = 0.25;
+      g.add(handle);
+
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.1, 10),
+        new THREE.MeshStandardMaterial({ color: isSnow ? '#15803d' : '#1e293b', roughness: 0.35, metalness: 0.65 })
+      );
+      collar.position.y = 0.68;
+      g.add(collar);
+
+      if (isSnow) {
+        const bladeMat = new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.24, metalness: 0.35 });
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.08), bladeMat);
+        blade.position.y = 0.7;
+        g.add(blade);
+        const carrotTop = new THREE.Mesh(
+          new THREE.ConeGeometry(0.055, 0.24, 10),
+          new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.65 })
+        );
+        carrotTop.position.y = 0.86;
+        g.add(carrotTop);
+        const snowball = new THREE.Mesh(
+          new THREE.SphereGeometry(0.075, 10, 10),
+          new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.82 })
+        );
+        snowball.position.y = -0.22;
+        g.add(snowball);
+      } else {
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(0.58, 0.09, 0.08),
+          new THREE.MeshStandardMaterial({ color: bladeColor, roughness: 0.25, metalness: 0.85 })
+        );
+        blade.position.y = 0.7;
+        g.add(blade);
+        const tip = new THREE.Mesh(
+          new THREE.ConeGeometry(0.065, 0.22, 6),
+          new THREE.MeshStandardMaterial({ color: '#ffd400', roughness: 0.25, metalness: 0.85 })
+        );
+        tip.rotation.z = Math.PI / 2;
+        tip.position.set(-0.36, 0.7, 0);
+        g.add(tip);
+      }
+
+      g.rotation.x = Math.PI / 2;
+      return g;
+    }
+
+    function createRifleMesh(style = 'default') {
+      const g = new THREE.Group();
+      const isSnow = style === 'snowman';
+      const bodyMat = isSnow
+        ? new THREE.MeshStandardMaterial({ map: createFestiveStripeTexture(), roughness: 0.42, metalness: 0.25 })
+        : new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35, metalness: 0.78 });
+      const accent = new THREE.MeshStandardMaterial({ color: isSnow ? '#f97316' : '#facc15', roughness: 0.28, metalness: 0.55 });
+      const dark = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35, metalness: 0.78 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.58), bodyMat);
+      body.position.set(0, 0.02, 0.18);
+      g.add(body);
+
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.24), bodyMat);
+      stock.position.set(0, -0.02, -0.18);
+      g.add(stock);
+
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.44, 8), accent);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0.04, 0.62);
+      g.add(barrel);
+
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.11), isSnow ? bodyMat : accent);
+      mag.position.set(0, -0.14, 0.26);
+      mag.rotation.x = 0.2;
+      g.add(mag);
+
+      const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.2, 10), dark);
+      scope.rotation.x = Math.PI / 2;
+      scope.position.set(0, 0.14, 0.16);
+      g.add(scope);
+
+      return g;
+    }
+
+    // =========================================================================
+    // 8. CONSTRUTOR DE BONECO PROCEDURAL (PLACEHOLDER / QUALQUER PRESET)
+    // =========================================================================
+    function buildProceduralCharacter(preset) {
+      const root = new THREE.Group();
+      root.name = 'ProceduralRoot';
+
+      const isSnow = preset.style === 'snowman';
+      const primMat = new THREE.MeshStandardMaterial({ color: preset.primary, roughness: isSnow ? 0.85 : 0.34, metalness: preset.style === 'knight' || preset.style === 'guardian' ? 0.68 : 0.08 });
+      const secMat = new THREE.MeshStandardMaterial({ color: preset.secondary, roughness: 0.52, metalness: isSnow ? 0.05 : 0.25 });
+      const accMat = new THREE.MeshStandardMaterial({ color: preset.accent, roughness: 0.26, metalness: 0.8 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: preset.skin, roughness: isSnow ? 0.84 : 0.7, metalness: 0.0 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2 });
+      const coalMat = new THREE.MeshStandardMaterial({ color: '#1f1b18', roughness: 0.92 });
+      const scarfMat = new THREE.MeshStandardMaterial({ map: createFestiveStripeTexture(), roughness: 0.88 });
+      const mittenMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.86 });
+      const packMat = new THREE.MeshStandardMaterial({ color: '#2f6f4e', roughness: 0.78 });
+
+      const hips = new THREE.Group();
+      hips.name = 'Hips';
+      hips.position.y = 0.92;
+      root.add(hips);
+
+      const torso = new THREE.Group();
+      torso.name = 'Torso';
+      hips.add(torso);
+
+      if (isSnow) {
+        const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.30, 18, 14), primMat);
+        pelvis.scale.set(1.06, 0.95, 0.88);
+        pelvis.position.y = -0.02;
+        pelvis.castShadow = true;
+        torso.add(pelvis);
+
+        const chest = new THREE.Mesh(new THREE.SphereGeometry(0.33, 20, 16), primMat);
+        chest.scale.set(1.12, 1.08, 0.92);
+        chest.position.y = 0.34;
+        chest.castShadow = true;
+        torso.add(chest);
+
+        // Dois botões de carvão
+        for (const by of [0.43, 0.28]) {
+          const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.052, 0.03, 14), coalMat);
+          btn.rotation.x = Math.PI / 2;
+          btn.position.set(0, by, 0.30);
+          torso.add(btn);
+        }
+
+        // Cachecol listrado laranja/amarelo com pontas penduradas
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 10, 22), scarfMat);
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 0.62;
+        torso.add(scarf);
+        const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.045), scarfMat);
+        tail1.position.set(0.12, 0.45, 0.28);
+        tail1.rotation.z = -0.25;
+        tail1.rotation.x = -0.2;
+        torso.add(tail1);
+        const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.22, 0.045), scarfMat);
+        tail2.position.set(0.21, 0.47, 0.25);
+        tail2.rotation.z = -0.5;
+        torso.add(tail2);
+
+        // Mochila verde de explorador nas costas (alças ajustadas para não atravessar o peito!)
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.46, 0.24), packMat);
+        pack.position.set(0, 0.33, -0.34);
+        pack.castShadow = true;
+        torso.add(pack);
+        for (const sx of [-1, 1]) {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.24), packMat);
+          strap.position.set(sx * 0.24, 0.38, -0.18);
+          torso.add(strap);
+        }
+      } else {
+        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.32), primMat);
+        chest.position.y = 0.29;
+        chest.castShadow = true;
+        torso.add(chest);
+
+        const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.08, 0.35), accMat);
+        trimTop.position.y = 0.56;
+        torso.add(trimTop);
+
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.11, 0.36), secMat);
+        belt.position.y = 0.02;
+        torso.add(belt);
+        const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.06), accMat);
+        buckle.position.set(0, 0.02, 0.18);
+        torso.add(buckle);
+
+        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.05), secMat);
+        shield.position.set(0, 0.33, 0.17);
+        torso.add(shield);
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.065), accMat);
+        crossH.position.set(0, 0.34, 0.175);
+        torso.add(crossH);
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.22, 0.065), accMat);
+        crossV.position.set(0, 0.33, 0.175);
+        torso.add(crossV);
+
+        // Capa traseira estilosa para cavaleiro/pirata/guardião
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, 0.04), secMat);
+        cape.position.set(0, 0.18, -0.20);
+        cape.rotation.x = 0.12;
+        cape.castShadow = true;
+        torso.add(cape);
+      }
+
+      // Cabeça
+      const head = new THREE.Group();
+      head.name = 'Head';
+      head.position.y = 0.68;
+      torso.add(head);
+
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), skinMat);
+      skull.position.y = 0.16;
+      skull.castShadow = true;
+      head.add(skull);
+
+      // Olhos + pálpebras para piscar!
+      const eyelids = [];
+      for (const sx of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(isSnow ? 0.036 : 0.032, 10, 10), isSnow ? coalMat : eyeMat);
+        eye.position.set(sx * 0.088, 0.175, 0.215);
+        head.add(eye);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+        glint.position.set(sx * 0.088 + 0.011, 0.186, 0.242);
+        if (!isSnow) head.add(glint);
+
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.03), skinMat);
+        lid.position.set(sx * 0.088, 0.20, 0.22);
+        lid.scale.y = 0.05;
+        head.add(lid);
+        eyelids.push(lid);
+
+        if (!isSnow) {
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.022, 0.03), eyeMat);
+          brow.position.set(sx * 0.088, 0.23, 0.222);
+          brow.rotation.z = sx * -0.14;
+          head.add(brow);
+        }
+      }
+
+      if (isSnow) {
+        const carrot = new THREE.Mesh(
+          new THREE.ConeGeometry(0.042, 0.22, 10),
+          new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.65 })
+        );
+        carrot.rotation.x = Math.PI / 2;
+        carrot.position.set(0, 0.135, 0.30);
+        head.add(carrot);
+
+        // Sorriso de pedrinhas de carvão
+        for (let i = -2; i <= 2; i++) {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 6), coalMat);
+          dot.position.set(i * 0.042, 0.068 + (i * i) * 0.008, 0.215);
+          head.add(dot);
+        }
+
+        // Protetores de orelha fofos
+        for (const sx of [-1, 1]) {
+          const muff = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), primMat);
+          muff.scale.set(0.65, 1.0, 1.0);
+          muff.position.set(sx * 0.235, 0.16, 0.0);
+          head.add(muff);
+        }
+
+        // Balde de metal inclinado no topo da cabeça!
+        const bucketMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.3, metalness: 0.85 });
+        const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.145, 0.19, 16), bucketMat);
+        bucket.position.set(-0.07, 0.40, 0.02);
+        bucket.rotation.z = 0.24;
+        bucket.castShadow = true;
+        head.add(bucket);
+        const bucketRim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.016, 8, 20), bucketMat);
+        bucketRim.rotation.x = Math.PI / 2;
+        bucketRim.position.set(-0.09, 0.31, 0.02);
+        bucketRim.rotation.y = 0.24;
+        head.add(bucketRim);
+      } else if (preset.style === 'pirate') {
+        const hat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.16, 0.36), secMat);
+        hat.position.set(0, 0.36, 0);
+        head.add(hat);
+        const hatTrim = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.04, 0.38), accMat);
+        hatTrim.position.set(0, 0.29, 0);
+        head.add(hatTrim);
+        const beard = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 }));
+        beard.scale.set(1.12, 0.82, 0.78);
+        beard.position.set(0, 0.03, 0.15);
+        head.add(beard);
+      } else {
+        // Elmo medieval elevado — mantém rosto e olhos 100% visíveis!
+        const helm = new THREE.Mesh(new THREE.SphereGeometry(0.258, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), primMat);
+        helm.position.y = 0.18;
+        head.add(helm);
+        const visorRim = new THREE.Mesh(new THREE.TorusGeometry(0.248, 0.026, 8, 24), accMat);
+        visorRim.rotation.x = Math.PI / 2;
+        visorRim.position.y = 0.255;
+        head.add(visorRim);
+        const crest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.36), accMat);
+        crest.position.set(0, 0.45, -0.02);
+        head.add(crest);
+        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 0.02), eyeMat);
+        mouth.position.set(0, 0.075, 0.22);
+        head.add(mouth);
+      }
+
+      // Braços (ombro -> antebraço -> mão)
+      function makeArm(side, label) {
+        const upper = new THREE.Group();
+        upper.name = label === 'R' ? 'RightArm' : 'LeftArm';
+        upper.position.set(side * (isSnow ? 0.38 : 0.40), 0.52, 0);
+        torso.add(upper);
+
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(isSnow ? 0.105 : 0.125, 12, 12), isSnow ? primMat : accMat);
+        upper.add(shoulder);
+
+        const uMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.23, 6, 10), primMat);
+        uMesh.position.y = -0.18;
+        uMesh.castShadow = true;
+        upper.add(uMesh);
+
+        const forearm = new THREE.Group();
+        forearm.name = label === 'R' ? 'RightForeArm' : 'LeftForeArm';
+        forearm.position.y = -0.34;
+        upper.add(forearm);
+
+        const fMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.22, 6, 10), isSnow ? primMat : secMat);
+        fMesh.position.y = -0.15;
+        fMesh.castShadow = true;
+        forearm.add(fMesh);
+
+        const hand = new THREE.Group();
+        hand.name = label === 'R' ? 'RightHand' : 'LeftHand';
+        hand.position.y = -0.32;
+        forearm.add(hand);
+
+        if (isSnow) {
+          const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.095, 0.07, 10), mittenMat);
+          cuff.position.y = 0.05;
+          hand.add(cuff);
+          const palm = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), mittenMat);
+          palm.scale.set(0.95, 1.12, 0.85);
+          hand.add(palm);
+        } else {
+          const palm = new THREE.Mesh(new THREE.SphereGeometry(0.076, 10, 10), skinMat);
+          hand.add(palm);
+        }
+
+        return upper;
+      }
+
+      // Em coordenadas destras (rosto em +Z), o lado DIREITO real do personagem é -X!
+      makeArm(-1, 'R');
+      makeArm(1, 'L');
+
+      // Pernas
+      function makeLeg(side, label) {
+        const leg = new THREE.Group();
+        leg.name = label === 'R' ? 'RightLeg' : 'LeftLeg';
+        leg.position.set(side * 0.16, -0.02, 0);
+        hips.add(leg);
+
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(isSnow ? 0.11 : 0.095, 0.34, 6, 10), isSnow ? primMat : secMat);
+        thigh.position.y = -0.26;
+        thigh.castShadow = true;
+        leg.add(thigh);
+
+        const shin = new THREE.Mesh(new THREE.CapsuleGeometry(isSnow ? 0.095 : 0.082, 0.3, 6, 10), primMat);
+        shin.position.y = -0.62;
+        shin.castShadow = true;
+        leg.add(shin);
+
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.31), isSnow ? primMat : accMat);
+        boot.position.set(0, -0.84, 0.06);
+        boot.castShadow = true;
+        leg.add(boot);
+        return leg;
+      }
+
+      makeLeg(-1, 'R');
+      makeLeg(1, 'L');
+
+      root.userData.eyelids = eyelids;
+      return root;
+    }
+
+    // =========================================================================
+    // 9. MAPEADOR UNIVERSAL DE OSSOS (SEM TRAVAR NOMES!)
+    //    Procura ossos / nós por palavras aproximadas (PT-BR, EN, Mixamo, etc.)
+    // =========================================================================
+    const BONE_PATTERNS = {
+      hips: [/hips/i, /pelvis/i, /quadril/i, /rootbone/i, /^root$/i],
+      torso: [/upperchest/i, /chest/i, /spine2/i, /spine1/i, /spine/i, /torso/i, /peito/i, /tronco/i],
+      head: [/head/i, /cabe[cç]a/i, /skull/i],
+      rightArm: [/rightupperarm/i, /rightarm/i, /arm[_\s.-]*r$/i, /upperarm[_\s.-]*r/i, /bra[cç]o[_\s.-]*direit/i, /r[_\s.-]*upperarm/i, /r[_\s.-]*arm/i],
+      leftArm: [/leftupperarm/i, /leftarm/i, /arm[_\s.-]*l$/i, /upperarm[_\s.-]*l/i, /bra[cç]o[_\s.-]*esquerd/i, /l[_\s.-]*upperarm/i, /l[_\s.-]*arm/i],
+      rightForearm: [/rightforearm/i, /rightlowerarm/i, /forearm[_\s.-]*r/i, /antebra[cç]o[_\s.-]*direit/i, /r[_\s.-]*forearm/i],
+      leftForearm: [/leftforearm/i, /leftlowerarm/i, /forearm[_\s.-]*l/i, /antebra[cç]o[_\s.-]*esquerd/i, /l[_\s.-]*forearm/i],
+      rightHand: [/righthand/i, /hand[_\s.-]*r/i, /m[aã]o[_\s.-]*direit/i, /r[_\s.-]*hand/i],
+      leftHand: [/lefthand/i, /hand[_\s.-]*l/i, /m[aã]o[_\s.-]*esquerd/i, /l[_\s.-]*hand/i],
+      rightLeg: [/rightupleg/i, /rightthigh/i, /rightleg/i, /thigh[_\s.-]*r/i, /leg[_\s.-]*r$/i, /perna[_\s.-]*direit/i, /r[_\s.-]*thigh/i, /r[_\s.-]*leg/i],
+      leftLeg: [/leftupleg/i, /leftthigh/i, /leftleg/i, /thigh[_\s.-]*l/i, /leg[_\s.-]*l$/i, /perna[_\s.-]*esquerd/i, /l[_\s.-]*thigh/i, /l[_\s.-]*leg/i]
+    };
+
+    function mapCharacterBones(root) {
+      const candidates = [];
+      root.traverse((obj) => {
+        if (obj.name) candidates.push(obj);
+      });
+
+      const bones = {};
+      const restRot = {};
+      const restPos = {};
+
+      for (const [key, regexList] of Object.entries(BONE_PATTERNS)) {
+        let found = null;
+        for (const rx of regexList) {
+          found = candidates.find((c) => rx.test(c.name));
+          if (found) break;
+        }
+        bones[key] = found || null;
+        if (found) {
+          restRot[key] = found.rotation.clone();
+          restPos[key] = found.position.clone();
+        }
+      }
+      return { bones, restRot, restPos };
+    }
+
+    function applyBoneOffset(charObj, key, rx = 0, ry = 0, rz = 0) {
+      const bone = charObj.bones[key];
+      const base = charObj.restRot[key];
+      if (!bone || !base) return false;
+      bone.rotation.set(base.x + rx, base.y + ry, base.z + rz);
+      return true;
+    }
+
+    // =========================================================================
+    // 10. PLAYER UNIVERSAL: loadPersonagem(urlGLB) + AnimationMixer
+    // =========================================================================
+    const playerContainer = new THREE.Group();
+    scene.add(playerContainer);
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setCrossOrigin('anonymous');
+
+    const activeCharacter = {
+      root: null,
+      mixer: null,
+      clips: {},
+      activeClip: null,
+      bones: {},
+      restRot: {},
+      restPos: {},
+      weaponSocket: null,
+      pickaxeMesh: null,
+      rifleMesh: null,
+      eyelids: [],
+      name: 'Cavaleiro Britânico',
+      isGLB: false,
+      presetId: 'cavaleiro'
+    };
+
+    function clearCurrentCharacter() {
+      if (activeCharacter.mixer) {
+        activeCharacter.mixer.stopAllAction();
+        activeCharacter.mixer = null;
+      }
+      while (playerContainer.children.length > 0) {
+        playerContainer.remove(playerContainer.children[0]);
+      }
+      activeCharacter.root = null;
+      activeCharacter.clips = {};
+      activeCharacter.activeClip = null;
+      activeCharacter.bones = {};
+      activeCharacter.restRot = {};
+      activeCharacter.restPos = {};
+      activeCharacter.eyelids = [];
+    }
+
+    function attachToolsToCharacter() {
+      // Coloca picareta e rifle na mão direita se existir, senão em um ponto lateral do boneco!
+      const socket = new THREE.Group();
+      const hand = activeCharacter.bones.rightHand || activeCharacter.bones.rightForearm || activeCharacter.bones.rightArm;
+      if (hand) {
+        hand.add(socket);
+        socket.position.set(0, 0, 0);
+      } else {
+        // Fallback universal se o GLB não tiver ossos!
+        activeCharacter.root.add(socket);
+        socket.position.set(0.45, 1.05, 0.25);
+      }
+      const toolStyle = activeCharacter.presetId === 'boneco_neve' ? 'snowman' : 'default';
+      activeCharacter.weaponSocket = socket;
+      activeCharacter.pickaxeMesh = createPickaxeMesh(state.pickaxeColor, toolStyle);
+      activeCharacter.rifleMesh = createRifleMesh(toolStyle);
+      activeCharacter.pickaxeMesh.visible = game.mode === 'match' && game.slot === 1;
+      activeCharacter.rifleMesh.visible = game.mode === 'match' && game.slot === 2;
+      socket.add(activeCharacter.pickaxeMesh);
+      socket.add(activeCharacter.rifleMesh);
+    }
+
+    function setupAnimationMixer(root, gltfAnimations = []) {
+      const mixer = new THREE.AnimationMixer(root);
+      activeCharacter.mixer = mixer;
+      activeCharacter.clips = {};
+
+      if (gltfAnimations.length > 0) {
+        gltfAnimations.forEach((clip) => {
+          const n = clip.name.toLowerCase();
+          if (/idle|stand|breath|parado/.test(n)) activeCharacter.clips.idle = mixer.clipAction(clip);
+          else if (/run|sprint|corr/.test(n)) activeCharacter.clips.run = mixer.clipAction(clip);
+          else if (/walk|move|anda/.test(n)) activeCharacter.clips.walk = mixer.clipAction(clip);
+          else if (/jump|pul/.test(n)) activeCharacter.clips.jump = mixer.clipAction(clip);
+          else if (/crouch|agach/.test(n)) activeCharacter.clips.crouch = mixer.clipAction(clip);
+        });
+      } else {
+        // Cria um AnimationClip procedural básico no mixer (respiração suave no root)
+        const track = new THREE.VectorKeyframeTrack(
+          '.scale',
+          [0, 1.2, 2.4],
+          [1, 1, 1, 1.01, 1.018, 1.01, 1, 1, 1]
+        );
+        const clip = new THREE.AnimationClip('idle_breath', 2.4, [track]);
+        const action = mixer.clipAction(clip);
+        action.play();
+        activeCharacter.clips.idle = action;
+      }
+    }
+
+    function normalizeAndGroundModel(model, targetHeight = 1.85) {
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(0.01, size.y);
+      const s = targetHeight / maxDim;
+      model.scale.setScalar(s);
+
+      // Re-mede para alinhar perfeitamente os pés em y = 0
+      const box2 = new THREE.Box3().setFromObject(model);
+      const c2 = new THREE.Vector3();
+      box2.getCenter(c2);
+      model.position.x -= c2.x;
+      model.position.z -= c2.z;
+      model.position.y -= box2.min.y;
+    }
+
+    function finalizeCharacter(root, displayName, isGLB, presetId, animations = []) {
+      clearCurrentCharacter();
+      const wrapper = new THREE.Group();
+      wrapper.add(root);
+      wrapper.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+      playerContainer.add(wrapper);
+
+      const mapped = mapCharacterBones(root);
+      activeCharacter.root = wrapper;
+      activeCharacter.bones = mapped.bones;
+      activeCharacter.restRot = mapped.restRot;
+      activeCharacter.restPos = mapped.restPos;
+      activeCharacter.eyelids = root.userData?.eyelids || [];
+      activeCharacter.name = displayName;
+      activeCharacter.isGLB = isGLB;
+      activeCharacter.presetId = presetId;
+
+      setupAnimationMixer(wrapper, animations);
+      attachToolsToCharacter();
+      updateCharacterUI();
+    }
+
+    /**
+     * FUNÇÃO PRINCIPAL UNIVERSAL: loadPersonagem(urlGLB, presetId)
+     * Carrega QUALQUER .GLB e aplica todas as animações automaticamente.
+     * Se não houver URL ou falhar, carrega o boneco procedural placeholder.
+     */
+    async function loadPersonagem(urlGLB = '', presetId = 'cavaleiro') {
+      const preset = PERSONAGEM_PRESETS.find((p) => p.id === presetId) || PERSONAGEM_PRESETS[0];
+
+      if (!urlGLB || !urlGLB.trim()) {
+        const proc = buildProceduralCharacter(preset);
+        finalizeCharacter(proc, preset.nome, false, preset.id, []);
+        return { ok: true, mode: 'procedural' };
+      }
+
+      showToast('Carregando modelo .GLB...');
+      return new Promise((resolve) => {
+        gltfLoader.load(
+          urlGLB.trim(),
+          (gltf) => {
+            const model = gltf.scene || gltf.scenes[0];
+            normalizeAndGroundModel(model, 1.85);
+            const cleanName = urlGLB.split('/').pop()?.replace(/\.(glb|gltf).*$/i, '') || 'Boneco .GLB';
+            finalizeCharacter(model, cleanName, true, preset.id, gltf.animations || []);
+            showToast(`Boneco carregado: ${cleanName}!`);
+            resolve({ ok: true, mode: 'glb' });
+          },
+          undefined,
+          (err) => {
+            console.warn('[loadPersonagem] Falhou ao carregar GLB, usando placeholder:', err);
+            const proc = buildProceduralCharacter(preset);
+            finalizeCharacter(proc, `${preset.nome} (Placeholder)`, false, preset.id, []);
+            showToast('Não foi possível carregar o .GLB — usando boneco placeholder!');
+            resolve({ ok: false, mode: 'fallback' });
+          }
+        );
+      });
+    }
+
+    // Expõe globalmente para facilitar testes ou trocas rápidas pelo console!
+    window.loadPersonagem = loadPersonagem;
+    window.UPDATES = UPDATES;
+
+    // =========================================================================
+    // 11. SISTEMA DE PARTIDA, CONTROLES, PROJÉTEIS E CÂMERA 3ª PESSOA
+    // =========================================================================
+    const game = {
+      mode: 'lobby', // 'lobby' | 'match'
+      slot: 1, // 1 = picareta, 2 = arma
+      pos: new THREE.Vector3(0, 0, 0),
+      velY: 0,
+      grounded: true,
+      yaw: Math.PI, // olha para o spawn/alvos
+      camYaw: Math.PI,
+      camPitch: 0.16,
+      crouching: false,
+      aiming: false,
+      swingTimer: 0,
+      recoilTimer: 0,
+      landingSquash: 0,
+      hits: 0,
+      walkPhase: 0,
+      lobbyOrbitYaw: 0.35,
+      lobbyDragging: false,
+      lobbyLastX: 0
+    };
+
+    const keys = new Set();
+    const projectiles = [];
+    const sparks = [];
+
+    function spawnSparks(pos, color = '#ffd400', count = 10) {
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.11, 0.11, 0.11),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        mesh.position.copy(pos);
+        scene.add(mesh);
+        sparks.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * 8,
+            Math.random() * 6 + 1.5,
+            (Math.random() - 0.5) * 8
+          ),
+          life: 0.42
+        });
+      }
+    }
+
+    function setSlot(slotNum) {
+      game.slot = slotNum;
+      document.getElementById('slot-1').classList.toggle('active', slotNum === 1);
+      document.getElementById('slot-2').classList.toggle('active', slotNum === 2);
+      if (activeCharacter.pickaxeMesh) activeCharacter.pickaxeMesh.visible = game.mode === 'match' && slotNum === 1;
+      if (activeCharacter.rifleMesh) activeCharacter.rifleMesh.visible = game.mode === 'match' && slotNum === 2;
+      updateCrosshair();
+    }
+
+    function updateCrosshair() {
+      const ch = document.getElementById('crosshair');
+      if (game.mode !== 'match' || game.slot !== 2) {
+        ch.className = 'crosshair';
+        return;
+      }
+      ch.className = game.aiming ? 'crosshair aim' : 'crosshair hip';
+    }
+
+    function performPrimaryAction() {
+      if (game.mode !== 'match') return;
+      if (game.slot === 1) {
+        if (game.swingTimer > 0.12) return;
+        game.swingTimer = 0.36;
+        AudioFX.swing();
+        // Checa impacto da picareta nos alvos próximos
+        const fwd = new THREE.Vector3(Math.sin(game.yaw), 0, Math.cos(game.yaw));
+        const reachPos = game.pos.clone().addScaledVector(fwd, 2.2);
+        reachPos.y += 1.2;
+        for (const t of targets) {
+          if (t.position.distanceTo(new THREE.Vector3(reachPos.x, 0, reachPos.z)) < 2.1) {
+            onTargetHit(t);
+          }
+        }
+      } else {
+        if (game.recoilTimer > 0.05) return;
+        game.recoilTimer = 0.22;
+        AudioFX.shoot();
+        // Dispara projétil na direção da câmera
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        dir.normalize();
+        const origin = game.pos.clone().add(new THREE.Vector3(0, game.crouching ? 1.1 : 1.48, 0));
+        origin.addScaledVector(dir, 0.9);
+        const bullet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.12, 8, 8),
+          new THREE.MeshBasicMaterial({ color: '#ffe600' })
+        );
+        bullet.position.copy(origin);
+        scene.add(bullet);
+        projectiles.push({ mesh: bullet, vel: dir.multiplyScalar(58), life: 1.6 });
+        spawnSparks(origin, '#fff7aa', 4);
+      }
+    }
+
+    function onTargetHit(target) {
+      game.hits += 1;
+      document.getElementById('hud-hits').textContent = `Alvos acertados: ${game.hits}`;
+      target.userData.hitTimer = 0.45;
+      target.userData.boardMat.color.set('#facc15');
+      spawnSparks(target.position.clone().add(new THREE.Vector3(0, 1.9, 0)), '#ffd400', 12);
+      AudioFX.hit();
+    }
+
+    function setGameMode(mode) {
+      game.mode = mode;
+      const inMatch = mode === 'match';
+      lobbyStage.visible = !inMatch;
+      worldGroup.visible = inMatch;
+      document.getElementById('lobby-ui').classList.toggle('hidden', inMatch);
+      document.getElementById('match-hud').classList.toggle('hidden', !inMatch);
+      scene.fog.color.set(inMatch ? '#7cc4fa' : '#0d2254');
+      scene.fog.density = inMatch ? 0.0065 : 0.032;
+      if (inMatch) {
+        skyMat.uniforms.topColor.value.set('#1d4ed8');
+        skyMat.uniforms.midColor.value.set('#38bdf8');
+        skyMat.uniforms.horizonColor.value.set('#dbeafe');
+        hemiLight.groundColor.set('#3f6212');
+      } else {
+        skyMat.uniforms.topColor.value.set('#09142b');
+        skyMat.uniforms.midColor.value.set('#132d63');
+        skyMat.uniforms.horizonColor.value.set('#1d4ed8');
+        hemiLight.groundColor.set('#0f172a');
+      }
+
+      if (inMatch) {
+        game.pos.set(0, 0, 2);
+        game.velY = 0;
+        game.grounded = true;
+        game.yaw = Math.PI;
+        game.camYaw = Math.PI;
+        game.camPitch = 0.14;
+        game.crouching = false;
+        game.aiming = false;
+        setSlot(game.slot);
+        document.getElementById('hud-char-badge').textContent = activeCharacter.name;
+      } else {
+        playerContainer.position.set(0, 0.05, 0);
+        playerContainer.rotation.set(0, 0, 0);
+        if (activeCharacter.pickaxeMesh) activeCharacter.pickaxeMesh.visible = false;
+        if (activeCharacter.rifleMesh) activeCharacter.rifleMesh.visible = false;
+        game.aiming = false;
+        updateCrosshair();
+        document.exitPointerLock?.();
+      }
+    }
+
+    // ---- Eventos de teclado e mouse ----
+    window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        if (game.mode === 'match') e.preventDefault();
+      }
+      keys.add(e.code);
+      if (game.mode !== 'match') return;
+      if (e.code === 'Digit1') setSlot(1);
+      if (e.code === 'Digit2') setSlot(2);
+      if (e.code === 'KeyC') game.crouching = !game.crouching;
+      if (e.code === 'Space' && game.grounded) {
+        game.velY = 9.2;
+        game.grounded = false;
+        AudioFX.jump();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (game.mode === 'lobby') {
+        game.lobbyDragging = true;
+        game.lobbyLastX = e.clientX;
+        return;
+      }
+      if (e.button === 2) {
+        game.aiming = true;
+        updateCrosshair();
+      } else if (e.button === 0) {
+        performPrimaryAction();
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (game.mode === 'lobby') {
+        if (game.lobbyDragging) {
+          const dx = e.clientX - game.lobbyLastX;
+          game.lobbyLastX = e.clientX;
+          game.lobbyOrbitYaw -= dx * 0.008;
+        }
+        return;
+      }
+      if (document.pointerLockElement === renderer.domElement || e.buttons === 1 || e.buttons === 2) {
+        game.camYaw -= e.movementX * 0.0045;
+        game.camPitch = THREE.MathUtils.clamp(game.camPitch + e.movementY * 0.0032, -0.25, 0.85);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      game.lobbyDragging = false;
+      if (e.button === 2) {
+        game.aiming = false;
+        updateCrosshair();
+      }
+    });
+
+    // =========================================================================
+    // 12. ANIMAÇÃO DE IDLE DO LOBBY (ESTILO FORTNITE) + GAMEPLAY
+    // =========================================================================
+    function updateLobbyIdleAnimation(t, dt) {
+      // 1. Respiração contínua (nunca parece estátua!)
+      const breath = Math.sin(t * 2.1);
+      // 2. Olhando em volta a cada 4 segundos
+      const lookCycle = t % 4.0;
+      let headYaw = 0;
+      if (lookCycle > 1.2 && lookCycle < 2.2) headYaw = Math.sin(((lookCycle - 1.2) / 1.0) * Math.PI) * 0.48;
+      else if (lookCycle > 2.4 && lookCycle < 3.4) headYaw = -Math.sin(((lookCycle - 2.4) / 1.0) * Math.PI) * 0.42;
+
+      // 3. Braços cruzados a cada 8 segundos por 2 segundos!
+      const crossCycle = t % 8.0;
+      let crossAmt = 0;
+      if (crossCycle >= 5.2 && crossCycle <= 7.4) {
+        const p = (crossCycle - 5.2) / 2.2;
+        if (p < 0.2) crossAmt = p / 0.2;
+        else if (p > 0.8) crossAmt = (1 - p) / 0.2;
+        else crossAmt = 1;
+      }
+
+      // 4. Piscar a cada ~3.4 segundos
+      const blinkCycle = (t * 0.29) % 1;
+      const blinkScale = blinkCycle > 0.94 ? 0.95 : 0.05;
+      for (const lid of activeCharacter.eyelids) {
+        lid.scale.y = blinkScale;
+      }
+
+      // Atualiza texto de estado discreto no painel esquerdo
+      const lineEl = document.getElementById('idle-state-line');
+      if (crossAmt > 0.25) lineEl.textContent = 'Animação: Braços cruzados (Confiante)';
+      else if (Math.abs(headYaw) > 0.14) lineEl.textContent = 'Animação: Olhando em volta';
+      else lineEl.textContent = 'Animação: Respirando';
+
+      // Aplica nos ossos detectados (ou faz fallback no grupo inteiro!)
+      const hasTorso = applyBoneOffset(activeCharacter, 'torso', breath * 0.032, Math.sin(t * 0.7) * 0.04, Math.sin(t * 1.05) * 0.025);
+      applyBoneOffset(activeCharacter, 'head', breath * 0.022, headYaw, Math.sin(t * 0.9) * 0.02);
+
+      // Braços: pose relaxada + transição suave para braços cruzados
+      const rArmX = THREE.MathUtils.lerp(0.06 + breath * 0.03, -0.78, crossAmt);
+      const rArmZ = THREE.MathUtils.lerp(-0.14, 0.58, crossAmt);
+      const lArmX = THREE.MathUtils.lerp(0.06 + breath * 0.03, -0.82, crossAmt);
+      const lArmZ = THREE.MathUtils.lerp(0.14, -0.58, crossAmt);
+
+      applyBoneOffset(activeCharacter, 'rightArm', rArmX, THREE.MathUtils.lerp(0, -0.45, crossAmt), rArmZ);
+      applyBoneOffset(activeCharacter, 'leftArm', lArmX, THREE.MathUtils.lerp(0, 0.45, crossAmt), lArmZ);
+      applyBoneOffset(activeCharacter, 'rightForearm', THREE.MathUtils.lerp(-0.15, -1.2, crossAmt), 0, 0);
+      applyBoneOffset(activeCharacter, 'leftForearm', THREE.MathUtils.lerp(-0.15, -1.15, crossAmt), 0, 0);
+      applyBoneOffset(activeCharacter, 'rightLeg', 0, 0, -0.04);
+      applyBoneOffset(activeCharacter, 'leftLeg', 0, 0, 0.04);
+
+      if (!hasTorso && activeCharacter.root) {
+        // Fallback para GLB sem ossos: balanço e respiração suaves no grupo inteiro
+        activeCharacter.root.rotation.y = headYaw * 0.35 + Math.sin(t * 0.8) * 0.05;
+        activeCharacter.root.position.y = Math.sin(t * 2.1) * 0.02;
+      }
+
+      // Plataforma giratória lenta + câmera lenta ao redor
+      turntableGroup.rotation.y += dt * 0.25;
+      lobbyMotes.rotation.y += dt * 0.04;
+      if (!game.lobbyDragging) game.lobbyOrbitYaw += dt * 0.1;
+      const dist = window.innerWidth < 720 ? 5.2 : 3.95;
+      const drawerOpen = Object.values(drawers).some((el) => !el.classList.contains('hidden'));
+      const offsetAmt = drawerOpen && window.innerWidth >= 720 ? -0.95 : 0;
+      const lookX = Math.cos(game.lobbyOrbitYaw) * offsetAmt;
+      const lookZ = -Math.sin(game.lobbyOrbitYaw) * offsetAmt;
+      camera.position.set(
+        Math.sin(game.lobbyOrbitYaw) * dist + lookX * 0.25,
+        1.52,
+        Math.cos(game.lobbyOrbitYaw) * dist + lookZ * 0.25
+      );
+      camera.lookAt(lookX, 1.0, lookZ);
+      playerContainer.position.set(0, 0.05, 0);
+      playerContainer.rotation.y = Math.sin(t * 0.35) * 0.15;
+    }
+
+    function updateMatchGameplay(t, dt) {
+      let mx = 0, mz = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) mz += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) mz -= 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx += 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) mx -= 1;
+
+      const moving = mx !== 0 || mz !== 0;
+      const sprinting = moving && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !game.crouching && !game.aiming;
+      const speed = game.crouching ? 3.2 : sprinting ? 10.5 : 6.2;
+
+      if (moving) {
+        const len = Math.hypot(mx, mz);
+        mx /= len;
+        mz /= len;
+        const fwd = new THREE.Vector3(Math.sin(game.camYaw), 0, Math.cos(game.camYaw));
+        const right = new THREE.Vector3(Math.cos(game.camYaw), 0, -Math.sin(game.camYaw));
+        const moveVec = new THREE.Vector3()
+          .addScaledVector(fwd, mz)
+          .addScaledVector(right, mx)
+          .normalize();
+        game.pos.addScaledVector(moveVec, speed * dt);
+        const targetYaw = Math.atan2(moveVec.x, moveVec.z);
+        let diff = targetYaw - game.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        game.yaw += diff * Math.min(1, dt * 11);
+      }
+
+      if (game.aiming) {
+        game.yaw = game.camYaw;
+      }
+
+      // Gravidade e pulo
+      game.velY -= 22 * dt;
+      game.pos.y += game.velY * dt;
+      if (game.pos.y <= 0) {
+        if (!game.grounded && game.velY < -3) game.landingSquash = 0.22;
+        game.pos.y = 0;
+        game.velY = 0;
+        game.grounded = true;
+      }
+
+      // Limite suave dentro da ilha
+      const distOrigin = Math.hypot(game.pos.x, game.pos.z);
+      if (distOrigin > 140) {
+        game.pos.x *= 140 / distOrigin;
+        game.pos.z *= 140 / distOrigin;
+      }
+
+      if (game.swingTimer > 0) game.swingTimer = Math.max(0, game.swingTimer - dt);
+      if (game.recoilTimer > 0) game.recoilTimer = Math.max(0, game.recoilTimer - dt);
+      if (game.landingSquash > 0) game.landingSquash = Math.max(0, game.landingSquash - dt);
+
+      const crouchDrop = game.crouching ? -0.34 : 0;
+      const squashDrop = game.landingSquash > 0 ? -Math.sin((game.landingSquash / 0.22) * Math.PI) * 0.2 : 0;
+
+      playerContainer.position.set(game.pos.x, game.pos.y + crouchDrop + squashDrop, game.pos.z);
+      playerContainer.rotation.y = game.yaw;
+
+      // Animação dos ossos (Andar / Correr / Pular / Agachar / Picareta / Mirar / Recuo)
+      const strideRate = sprinting ? 13 : 8.5;
+      if (moving && game.grounded) game.walkPhase += dt * strideRate;
+      const swing = moving && game.grounded ? Math.sin(game.walkPhase) * (sprinting ? 0.85 : 0.55) : 0;
+
+      const pickaxeSwing = game.swingTimer > 0 ? Math.sin((game.swingTimer / 0.36) * Math.PI) : 0;
+      const recoilKick = game.recoilTimer > 0 ? Math.sin((game.recoilTimer / 0.22) * Math.PI) : 0;
+
+      const airLeg = !game.grounded ? 0.55 : 0;
+      applyBoneOffset(activeCharacter, 'rightLeg', -swing - airLeg, 0, 0);
+      applyBoneOffset(activeCharacter, 'leftLeg', swing - airLeg * 0.7, 0, 0);
+
+      const leanFwd = sprinting ? 0.16 : game.crouching ? 0.28 : 0;
+      applyBoneOffset(activeCharacter, 'torso', leanFwd + Math.sin(t * 2.2) * 0.025, 0, 0);
+      applyBoneOffset(activeCharacter, 'head', -leanFwd * 0.4, 0, 0);
+
+      // Braço direito: Picareta (machadada), Arma (mira + recuo), ou balanço normal
+      if (game.slot === 1 && pickaxeSwing > 0) {
+        applyBoneOffset(activeCharacter, 'rightArm', -2.2 + pickaxeSwing * 2.6, 0, -0.15);
+        applyBoneOffset(activeCharacter, 'rightForearm', -0.4, 0, 0);
+      } else if (game.slot === 2 && (game.aiming || recoilKick > 0)) {
+        applyBoneOffset(activeCharacter, 'rightArm', -1.48 - recoilKick * 0.24, -0.08, 0);
+        applyBoneOffset(activeCharacter, 'rightForearm', -0.18 + recoilKick * 0.14, 0, 0);
+      } else if (game.slot === 2) {
+        applyBoneOffset(activeCharacter, 'rightArm', -0.78 + swing * 0.18, 0, 0);
+        applyBoneOffset(activeCharacter, 'rightForearm', -0.35, 0, 0);
+      } else {
+        applyBoneOffset(activeCharacter, 'rightArm', swing * 0.75, 0, -0.12);
+        applyBoneOffset(activeCharacter, 'rightForearm', -0.22, 0, 0);
+      }
+
+      applyBoneOffset(activeCharacter, 'leftArm', -swing * 0.75, 0, 0.12);
+      applyBoneOffset(activeCharacter, 'leftForearm', -0.22, 0, 0);
+
+      // HUD de estado atual
+      const poseLabel = !game.grounded
+        ? 'Pulando'
+        : game.aiming
+          ? 'Mirando'
+          : game.swingTimer > 0
+            ? 'Machadada!'
+            : game.crouching
+              ? 'Agachado'
+              : sprinting
+                ? 'Correndo'
+                : moving
+                  ? 'Andando'
+                  : 'Parado';
+      document.getElementById('hud-pose').textContent = poseLabel;
+
+      // Câmera em 3ª pessoa atrás do boneco (aproxima ao mirar!)
+      const camDist = game.aiming ? 2.6 : sprinting ? 6.1 : 5.2;
+      const shoulderOffset = game.aiming ? 0.92 : 0.45;
+      const targetFov = game.aiming ? 38 : sprinting ? 58 : 50;
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+      camera.updateProjectionMatrix();
+
+      const lookTarget = game.pos.clone().add(new THREE.Vector3(
+        -Math.cos(game.camYaw) * shoulderOffset,
+        game.crouching ? 1.25 : 1.62,
+        Math.sin(game.camYaw) * shoulderOffset
+      ));
+      const desiredCam = lookTarget.clone().add(new THREE.Vector3(
+        -Math.sin(game.camYaw) * Math.cos(game.camPitch) * camDist,
+        Math.sin(game.camPitch) * camDist + 0.55,
+        -Math.cos(game.camYaw) * Math.cos(game.camPitch) * camDist
+      ));
+      camera.position.lerp(desiredCam, Math.min(1, dt * 12));
+      camera.lookAt(lookTarget);
+
+      // Atualiza projéteis
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.life -= dt;
+        let remove = p.life <= 0 || p.mesh.position.y < 0;
+        if (!remove) {
+          for (const trg of targets) {
+            const center = trg.position.clone().add(new THREE.Vector3(0, 1.95, 0));
+            if (p.mesh.position.distanceTo(center) < 0.95) {
+              onTargetHit(trg);
+              remove = true;
+              break;
+            }
+          }
+        }
+        if (remove) {
+          scene.remove(p.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // Atualiza faíscas
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.vel.y -= 18 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        s.life -= dt;
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          sparks.splice(i, 1);
+        }
+      }
+
+      // Efeito nos alvos acertados
+      for (const trg of targets) {
+        if (trg.userData.hitTimer > 0) {
+          trg.userData.hitTimer = Math.max(0, trg.userData.hitTimer - dt);
+          trg.rotation.x = Math.sin(trg.userData.hitTimer * 24) * 0.28;
+          if (trg.userData.hitTimer === 0) trg.userData.boardMat.color.set('#ef4444');
+        } else {
+          trg.rotation.x = 0;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 13. UI DO LOBBY: ABAS, NOTÍCIAS EM TEMPO REAL, PERSONAGEM E LOJA
+    // =========================================================================
+    function renderNews() {
+      const list = document.getElementById('news-list');
+      list.innerHTML = '';
+      // Ordena mais recente primeiro (mantém ordem de UPDATES se já vier mais recente no topo)
+      UPDATES.forEach((upd, idx) => {
+        const isLatest = idx === 0;
+        const card = document.createElement('article');
+        card.className = `news-card ${isLatest ? 'latest' : ''}`;
+        const itemsHtml = (upd.itens || []).map((it) => `<li>${it}</li>`).join('');
+        card.innerHTML = `
+          <div class="news-meta">
+            <span>${upd.versao}${isLatest ? '<span class="badge-new">NOVO</span>' : ''}</span>
+            <span>${upd.data}</span>
+          </div>
+          <div class="news-title">${upd.titulo}</div>
+          <div class="news-desc">${upd.descricao}</div>
+          <ul class="news-items">${itemsHtml}</ul>
+        `;
+        list.appendChild(card);
+      });
+
+      // Verifica selo vermelho no botão NOTÍCIAS
+      const latestVersion = UPDATES[0]?.versao || '';
+      const badge = document.getElementById('news-badge');
+      badge.classList.toggle('hidden', !latestVersion || state.lastSeenUpdate === latestVersion);
+    }
+
+    function updateCharacterUI() {
+      document.getElementById('lobby-char-name').textContent = activeCharacter.name;
+      document.getElementById('lobby-char-sub').textContent = activeCharacter.isGLB
+        ? 'Modelo .GLB externo ativo · ossos mapeados automaticamente'
+        : 'Boneco procedural ativo · compatível com qualquer .GLB';
+      document.getElementById('hud-char-badge').textContent = activeCharacter.name;
+
+      // Lista de bonecos prontos
+      const grid = document.getElementById('char-grid');
+      grid.innerHTML = '';
+      for (const p of PERSONAGEM_PRESETS) {
+        const btn = document.createElement('button');
+        btn.className = `char-btn ${activeCharacter.presetId === p.id && !activeCharacter.isGLB ? 'active' : ''}`;
+        btn.innerHTML = `
+          <div class="swatch" style="background:linear-gradient(135deg, ${p.primary} 0%, ${p.secondary} 65%, ${p.accent} 100%)"></div>
+          <div class="char-btn-name">${p.nome}</div>
+          <div class="char-btn-sub">${p.subtitulo}</div>
+        `;
+        btn.onclick = () => loadPersonagem(p.urlGLB, p.id);
+        grid.appendChild(btn);
+      }
+
+      // Mostra diagnóstico de ossos detectados
+      const dbg = document.getElementById('bone-debug-list');
+      dbg.innerHTML = '';
+      const labels = {
+        torso: 'Torso', head: 'Cabeça', rightArm: 'Braço D', leftArm: 'Braço E',
+        rightHand: 'Mão D', rightLeg: 'Perna D', leftLeg: 'Perna E', hips: 'Quadril'
+      };
+      for (const [k, label] of Object.entries(labels)) {
+        const node = activeCharacter.bones[k];
+        const row = document.createElement('div');
+        row.className = node ? 'bone-ok' : 'bone-fb';
+        row.textContent = node ? `✓ ${label}` : `• ${label} (fallback)`;
+        dbg.appendChild(row);
+      }
+    }
+
+    function renderShop() {
+      document.getElementById('coins-display').textContent = `${state.bcoins.toLocaleString('pt-BR')} B-Coins`;
+      const grid = document.getElementById('shop-grid');
+      grid.innerHTML = '';
+      for (const item of SHOP_ITEMS) {
+        const owned = state.owned.includes(item.id);
+        const card = document.createElement('div');
+        card.className = `card ${owned ? 'selected' : ''}`;
+        card.innerHTML = `
+          <div class="swatch" style="background:${item.color}"></div>
+          <div style="font-size:10px;font-weight:800;color:var(--cyan);text-transform:uppercase;">${item.tipo}</div>
+          <div style="font-size:13px;font-weight:900;margin:2px 0 8px;">${item.nome}</div>
+        `;
+        const btn = document.createElement('button');
+        btn.className = owned ? 'action-btn secondary' : 'action-btn';
+        btn.style.width = '100%';
+        btn.textContent = owned ? 'Equipar' : `${item.preco.toLocaleString('pt-BR')} B-Coins`;
+        btn.onclick = () => {
+          if (!owned) {
+            if (state.bcoins < item.preco) { showToast('B-Coins insuficientes!'); return; }
+            state.bcoins -= item.preco;
+            state.owned.push(item.id);
+            saveState();
+            showToast(`Comprado: ${item.nome}!`);
+          }
+          if (item.presetId) loadPersonagem('', item.presetId);
+          if (item.pickaxeColor) {
+            state.pickaxeColor = item.pickaxeColor;
+            saveState();
+            attachToolsToCharacter();
+            showToast(`Picareta equipada: ${item.nome}!`);
+          }
+          renderShop();
+        };
+        card.appendChild(btn);
+        grid.appendChild(card);
+      }
+    }
+
+    // Controle de abas do lobby
+    const drawers = {
+      personagem: document.getElementById('drawer-personagem'),
+      loja: document.getElementById('drawer-loja'),
+      noticias: document.getElementById('drawer-noticias')
+    };
+
+    function openTab(tab) {
+      document.querySelectorAll('.nav-btn[data-tab]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+      for (const [key, el] of Object.entries(drawers)) {
+        el.classList.toggle('hidden', key !== tab);
+      }
+      if (tab === 'noticias' && UPDATES[0]) {
+        state.lastSeenUpdate = UPDATES[0].versao;
+        saveState();
+        document.getElementById('news-badge').classList.add('hidden');
+      }
+    }
+
+    document.querySelectorAll('.nav-btn[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => openTab(btn.dataset.tab));
+    });
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => openTab('jogar'));
+    });
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      AudioFX.ensure();
+      setGameMode('match');
+    });
+    document.getElementById('btn-back-lobby').addEventListener('click', () => setGameMode('lobby'));
+    document.getElementById('slot-1').addEventListener('click', () => setSlot(1));
+    document.getElementById('slot-2').addEventListener('click', () => setSlot(2));
+
+    document.getElementById('btn-load-url').addEventListener('click', () => {
+      const url = document.getElementById('glb-url-input').value.trim();
+      loadPersonagem(url, activeCharacter.presetId);
+    });
+
+    document.getElementById('glb-file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const objUrl = URL.createObjectURL(file);
+      loadPersonagem(objUrl, activeCharacter.presetId);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.render(scene, camera);
+    });
+
+    // =========================================================================
+    // 14. LOOP PRINCIPAL (COM PACING SEGUNDO afterDraw PARA SOFTWARE WEBGL)
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let frameId = 0;
+
+    function afterDraw(cb) {
+      const gl = renderer.getContext();
+      if (!gl || !gl.fenceSync) { frameId = window.setTimeout(cb, 80); return; }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        const st = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+        if (st === gl.UNSIGNALED) frameId = window.setTimeout(poll, 5);
+        else { if (sync) gl.deleteSync(sync); frameId = window.setTimeout(cb, 80); }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    function tick() {
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
+
+      if (activeCharacter.mixer) activeCharacter.mixer.update(dt);
+
+      if (game.mode === 'lobby') updateLobbyIdleAnimation(t, dt);
+      else updateMatchGameplay(t, dt);
+
+      renderer.render(scene, camera);
+      if (isSoftwareGl) afterDraw(tick);
+      else frameId = requestAnimationFrame(tick);
+    }
+
+    // ---- Inicialização ----
+    renderNews();
+    renderShop();
+    loadPersonagem('', 'cavaleiro').then(() => tick());
+  </script>
+</body>
+</html>
