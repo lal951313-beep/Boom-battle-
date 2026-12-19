@@ -23,6 +23,15 @@ test('battle pass preview framing keeps character centered on narrow viewports a
   assert.ok(desktop.position[2] >= 5.8);
 });
 
+test('centered battle pass showcase places character dead center and pulls camera closer', () => {
+  const centeredDesktop = getLobbyCameraFraming(16 / 9, true, 1, true);
+  const lockerDesktop = getLobbyCameraFraming(16 / 9, true, 1, false);
+  assert.equal(centeredDesktop.pedestalX, 0);
+  assert.equal(centeredDesktop.position[0], 0);
+  assert.equal(centeredDesktop.lookAt[0], 0);
+  assert.ok(centeredDesktop.position[2] < lockerDesktop.position[2]);
+});
+
 test('applyDragRotation updates yaw strictly by drag delta and stays fixed when delta is 0', () => {
   const start = 0;
   const rotated = applyDragRotation(start, 150, 0.01);

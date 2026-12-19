@@ -9,12 +9,25 @@ export interface CameraFraming {
  * Ensures the full-body character (head to feet + pedestal/nameplate) fits comfortably inside the viewport
  * across both wide desktop and narrow mobile aspect ratios.
  */
-export function getLobbyCameraFraming(aspect: number, previewMode: boolean, squadCount = 1): CameraFraming {
+export function getLobbyCameraFraming(
+  aspect: number,
+  previewMode: boolean,
+  squadCount = 1,
+  centerPreview = false
+): CameraFraming {
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
 
   if (previewMode) {
-    // Portrait / narrow layout shifts preview slightly toward center and pulls back so full body fits
+    // Portrait / narrow layout shifts preview toward center and pulls back so full body fits
     const isNarrow = safeAspect < 1.05;
+    if (centerPreview) {
+      const zPull = isNarrow ? Math.min(7.8, 5.75 / Math.max(0.58, safeAspect)) : 5.05;
+      return {
+        position: [0, isNarrow ? 1.56 : 1.46, zPull],
+        lookAt: [0, isNarrow ? 0.28 : 1.02, 0],
+        pedestalX: 0,
+      };
+    }
     const zPull = isNarrow ? Math.min(8.6, 6.2 / Math.max(0.58, safeAspect)) : 6.1;
     const pedestalX = isNarrow ? 0 : 1.25;
     const camX = isNarrow ? 0 : 0.25;

@@ -36,11 +36,13 @@ import {
   subscribeLobbyAccountListen,
 } from './state/firebaseClient';
 import { shouldKeepLobbyListenActive } from './state/firestoreResilience';
+import { getBuyLevelsQuote } from './game/battlePassMath';
 import { MODE_PARTY_LIMITS } from './game/rules';
 import { roomSync, RoomSyncStatus } from './state/roomSync';
 import { loadSaveData, persistSaveData, getLevelFromXp } from './state/storage';
 import {
   BattlePassItemEntry,
+  BattlePassPageData,
   BattlePassReward,
   BuildPieceType,
   BuildRule,
@@ -828,6 +830,49 @@ export default function App() {
     showToast('Passe + Nível 50 ativado! Todas as recompensas até o Nível 50 liberadas!');
   };
 
+  const handleBuyLevels = (requestedLevels: number): boolean => {
+    const s = saveRef.current;
+    const quote = getBuyLevelsQuote(s.xp, s.bcoins, requestedLevels);
+    if (!quote.canBuy) {
+      if (quote.reason === 'max_level') {
+        showToast('Você já alcançou o Nível 100 do Passe!');
+      } else {
+        showToast('B-Coins insuficientes para comprar esses níveis.');
+      }
+      return false;
+    }
+    soundEngine.playVictory();
+    setSaveData((prev) => {
+      const q = getBuyLevelsQuote(prev.xp, prev.bcoins, requestedLevels);
+      if (!q.canBuy) return prev;
+      return {
+        ...prev,
+        bcoins: prev.bcoins - q.costBcoins,
+        xp: q.newXp,
+      };
+    });
+    showToast(`+${quote.actualLevels} ${quote.actualLevels === 1 ? 'nível' : 'níveis'}! Agora você está no Nível ${quote.targetLevel}!`);
+    return true;
+  };
+
+  const handleGiftPass = (friendName: string): boolean => {
+    const s = saveRef.current;
+    if (s.bcoins < BATTLE_PASS_PRICE) {
+      showToast('B-Coins insuficientes para presentear o Passe.');
+      return false;
+    }
+    soundEngine.playVictory();
+    setSaveData((prev) => {
+      if (prev.bcoins < BATTLE_PASS_PRICE) return prev;
+      return {
+        ...prev,
+        bcoins: prev.bcoins - BATTLE_PASS_PRICE,
+      };
+    });
+    showToast(`Passe de Batalha presenteado para ${friendName}!`);
+    return true;
+  };
+
   const handleLogoSecretClick = () => {
     const tracker = logoClickRef.current;
     tracker.count += 1;
@@ -976,6 +1021,67 @@ export default function App() {
     []
   );
 
+  const handlePreviewPassEntry = useCallback(
+    (item: BattlePassItemEntry, pageData: BattlePassPageData) => {
+      if (!lobbyCtrlRef.current) return;
+      try {
+        if (item.kind === 'bcoins') {
+          lobbyCtrlRef.current.setBattlePassPreview(true, {
+            type: 'bcoins',
+            centered: true,
+          });
+          return;
+        }
+        if (item.category === 'skin') {
+          lobbyCtrlRef.current.setBattlePassPreview(true, {
+            type: 'skin',
+            id: item.cosmeticId ?? pageData.skinId,
+            skinId: pageData.skinId,
+            centered: true,
+          });
+          return;
+        }
+        if (item.category === 'emote') {
+          lobbyCtrlRef.current.setBattlePassPreview(true, {
+            type: 'emote',
+            id: item.cosmeticId,
+            skinId: pageData.skinId,
+            centered: true,
+          });
+          lobbyCtrlRef.current.triggerEmote('dance');
+          return;
+        }
+        if (
+          item.category === 'pickaxe' ||
+          item.category === 'glider' ||
+          item.category === 'spray' ||
+          item.category === 'backbling' ||
+          item.category === 'wrap' ||
+          item.category === 'weapon_skin'
+        ) {
+          const previewType = item.category === 'weapon_skin' ? 'wrap' : item.category;
+          lobbyCtrlRef.current.setBattlePassPreview(true, {
+            type: previewType,
+            id: item.cosmeticId,
+            skinId: pageData.skinId,
+            centered: true,
+          });
+          return;
+        }
+        // Music tracks, loading screens, banners & icons showcase the page's featured hero skin in 3D
+        lobbyCtrlRef.current.setBattlePassPreview(true, {
+          type: 'skin',
+          id: pageData.skinId,
+          skinId: pageData.skinId,
+          centered: true,
+        });
+      } catch (err) {
+        console.warn('[BattlePassPreview] Erro ao exibir item da página:', err);
+      }
+    },
+    []
+  );
+
   const handlePreviewLockerItem = useCallback((item: CosmeticItem) => {
     if (!lobbyCtrlRef.current) return;
     try {
@@ -985,6 +1091,7 @@ export default function App() {
         type: previewType,
         id: item.id,
         skinId: saveRef.current.equippedSkin,
+        centered: false,
       });
     } catch (err) {
       console.warn('[LockerPreview] Erro ao exibir item no palco 3D:', err);
@@ -1328,8 +1435,11 @@ export default function App() {
             onEquipCosmetic={handleEquipCosmetic}
             onBuyPremiumPass={handleBuyPremiumPass}
             onBuyPassBundle50={handleBuyPassBundle50}
+            onBuyLevels={handleBuyLevels}
+            onGiftPass={handleGiftPass}
             onClaimPassReward={handleClaimPassReward}
             onPreviewBattlePassItem={handlePreviewBattlePassItem}
+            onPreviewPassEntry={handlePreviewPassEntry}
             onPreviewLockerItem={handlePreviewLockerItem}
             onAddFriend={handleAddFriend}
             onInviteFriend={handleInviteFriend}

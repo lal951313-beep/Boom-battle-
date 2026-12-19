@@ -125,6 +125,9 @@ export class LobbySceneController {
   private emoteTimeLeft = 0;
   private emoteKind: EmoteAnimType = 'wave';
   private previewMode = false;
+  private previewCentered = false;
+  private previewRimLight: THREE.PointLight | null = null;
+  private previewBackLight: THREE.PointLight | null = null;
   private previewSeq = 0;
   private squadCount = 1;
   private fpsLimit = 60;
@@ -245,6 +248,16 @@ export class LobbySceneController {
     royalAccent.position.set(0, 11.5, -36);
     this.scene.add(royalAccent);
 
+    const previewRimLight = new THREE.PointLight('#FFE600', 0, 12, 1.4);
+    previewRimLight.position.set(1.8, 2.4, -2.1);
+    this.scene.add(previewRimLight);
+    this.previewRimLight = previewRimLight;
+
+    const previewBackLight = new THREE.PointLight('#38BDF8', 0, 11, 1.5);
+    previewBackLight.position.set(-2.1, 2.1, -1.8);
+    this.scene.add(previewBackLight);
+    this.previewBackLight = previewBackLight;
+
     this.buildLobbyEnvironment();
     this.scene.add(this.partyGroup);
     this.scene.add(this.previewGroup);
@@ -298,7 +311,12 @@ export class LobbySceneController {
   }
 
   private applyCameraFraming(aspect: number) {
-    const framing = getLobbyCameraFraming(aspect, this.previewMode, this.squadCount);
+    const framing = getLobbyCameraFraming(
+      aspect,
+      this.previewMode,
+      this.squadCount,
+      this.previewCentered
+    );
     this.camera.position.set(...framing.position);
     this.camera.lookAt(...framing.lookAt);
     this.previewPedestalX = framing.pedestalX;
@@ -306,6 +324,14 @@ export class LobbySceneController {
       this.previewGroup.children.forEach((child) => {
         child.position.x = framing.pedestalX;
       });
+    }
+    if (this.previewRimLight) {
+      this.previewRimLight.position.set(framing.pedestalX + 1.8, 2.5, -2.1);
+      this.previewRimLight.intensity = this.previewMode ? 2.4 : 0;
+    }
+    if (this.previewBackLight) {
+      this.previewBackLight.position.set(framing.pedestalX - 2.1, 2.1, -1.9);
+      this.previewBackLight.intensity = this.previewMode ? 1.8 : 0;
     }
   }
 
@@ -870,9 +896,11 @@ export class LobbySceneController {
       type: 'skin' | 'pickaxe' | 'glider' | 'emote' | 'spray' | 'backbling' | 'wrap' | 'bcoins';
       id?: string;
       skinId?: string;
+      centered?: boolean;
     }
   ) {
-    const previewVisualKey = active && cosmetic ? `${cosmetic.type}:${cosmetic.id ?? ''}:${cosmetic.skinId ?? ''}` : '';
+    const nextCentered = Boolean(active && cosmetic?.centered);
+    const previewVisualKey = active && cosmetic ? `${cosmetic.type}:${cosmetic.id ?? ''}:${cosmetic.skinId ?? ''}:${nextCentered ? 'c' : 'o'}` : '';
     if (active && previewVisualKey === this.lastPreviewVisualKey && this.previewGroup.children.length > 0) {
       return;
     }
@@ -883,6 +911,7 @@ export class LobbySceneController {
 
     const seq = ++this.previewSeq;
     this.previewMode = active;
+    this.previewCentered = nextCentered;
     this.previewYaw = 0;
     this.partyGroup.visible = !active;
     this.previewGroup.visible = active;
@@ -932,17 +961,27 @@ export class LobbySceneController {
 
     const px = this.previewPedestalX;
 
-    // Offset to the right half of screen on desktop (centered on narrow mobile)
-    const ped = createStylizedMesh(new THREE.CylinderGeometry(1.1, 1.25, 0.2, 24), '#0F1E3A', {
+    // Pedestal base with gold rim accent (centered for Battle Pass, right-offset for Locker)
+    const ped = createStylizedMesh(new THREE.CylinderGeometry(1.12, 1.32, 0.2, 28), '#0C1A36', {
       roughness: 0.22,
-      metalness: 0.75,
+      metalness: 0.78,
     });
     ped.position.set(px, 0.1, 0);
     this.previewGroup.add(ped);
 
+    const pedRing = createStylizedMesh(new THREE.TorusGeometry(1.16, 0.032, 10, 48), '#FFD400', {
+      roughness: 0.18,
+      metalness: 0.85,
+      emissive: '#FF9500',
+      emissiveIntensity: nextCentered ? 0.65 : 0.35,
+    });
+    pedRing.rotation.x = Math.PI / 2;
+    pedRing.position.set(px, 0.205, 0);
+    this.previewGroup.add(pedRing);
+
     const showNoModelFallback = () => {
       if (this.disposed || seq !== this.previewSeq) return;
-      for (let i = this.previewGroup.children.length - 1; i >= 1; i--) {
+      for (let i = this.previewGroup.children.length - 1; i >= 2; i--) {
         const child = this.previewGroup.children[i];
         this.previewGroup.remove(child);
         disposeObject3D(child);
@@ -1044,6 +1083,10 @@ export class LobbySceneController {
             disposeObject3D(rig.root);
             return;
           }
+          // Keep full-body skin & emote showcase clean without the horizontal default pickaxe bar
+          if (rig.pickaxeGroup) {
+            rig.pickaxeGroup.visible = false;
+          }
           rig.root.position.set(px, 0.2, 0);
           this.previewGroup.add(rig.root);
           this.previewRig = rig;
@@ -1067,10 +1110,14 @@ export class LobbySceneController {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    if (w <= 0 || h <= 0) return;
     this.camera.aspect = w / h;
     this.applyCameraFraming(w / h);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (!this.contextLost) {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private afterDraw(cb: () => void) {
@@ -1179,7 +1226,7 @@ export class LobbySceneController {
 
     if (this.previewMode) {
       this.previewGroup.children.forEach((child, idx) => {
-        if (idx > 0) {
+        if (idx > 1) {
           child.rotation.y = this.previewYaw;
         }
       });

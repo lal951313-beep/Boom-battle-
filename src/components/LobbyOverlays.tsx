@@ -42,7 +42,6 @@ import { VoiceStatus } from '../audio/voiceChat';
 import {
   BATTLE_PASS_BUNDLE_PRICE,
   BATTLE_PASS_PRICE,
-  BATTLE_PASS_TIERS,
   COSMETICS,
   DEFAULT_META,
   getCosmetic,
@@ -53,8 +52,6 @@ import {
 import {
   CHRISTMAS_SHOP_KITS,
   SEASON_1_END_LABEL,
-  SEASON_1_PASS_ITEMS,
-  SEASON_1_PASS_PAGES,
   getSeasonCountdown,
   getSortedNews,
   getUnreadNewsCount,
@@ -84,7 +81,9 @@ import {
   RoomState,
   ChristmasShopKit,
   BattlePassItemEntry,
+  BattlePassPageData,
 } from '../types/game';
+import { BattlePassScreen } from './BattlePassScreen';
 import { CosmeticThumbnail } from './CosmeticThumbnail';
 
 const MODE_LABELS: Record<GameMode, string> = {
@@ -139,8 +138,11 @@ interface LobbyOverlaysProps {
   onEquipCosmetic: (item: CosmeticItem) => void;
   onBuyPremiumPass: () => void;
   onBuyPassBundle50: () => void;
+  onBuyLevels?: (levels: number) => boolean;
+  onGiftPass?: (friendName: string) => boolean;
   onClaimPassReward: (tier: number, track: 'free' | 'premium') => void;
   onPreviewBattlePassItem: (reward: BattlePassReward, track: 'free' | 'premium') => void;
+  onPreviewPassEntry?: (item: BattlePassItemEntry, pageData: BattlePassPageData) => void;
   onPreviewLockerItem?: (item: CosmeticItem) => void;
   onAddFriend: (name: string) => void;
   onInviteFriend: (friendId: string) => void;
@@ -246,8 +248,11 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   onEquipCosmetic,
   onBuyPremiumPass,
   onBuyPassBundle50,
-  onClaimPassReward,
-  onPreviewBattlePassItem,
+  onBuyLevels,
+  onGiftPass,
+  onClaimPassReward: _onClaimPassReward,
+  onPreviewBattlePassItem: _onPreviewBattlePassItem,
+  onPreviewPassEntry,
   onAddFriend,
   onInviteFriend,
   onRemoveFromParty,
@@ -288,11 +293,6 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   const [accEmail, setAccEmail] = useState(saveData.account?.email ?? '');
   const [accPassword, setAccPassword] = useState('');
   const [modeModalOpen, setModeModalOpen] = useState(false);
-  const [buyCoinsModalOpen, setBuyCoinsModalOpen] = useState(false);
-  const [passPage, setPassPage] = useState(1);
-  const [selectedTier, setSelectedTier] = useState(1);
-  const [selectedPassItemId, setSelectedPassItemId] = useState<string>(SEASON_1_PASS_ITEMS[0].id);
-  const [selectedTrack, setSelectedTrack] = useState<'free' | 'premium'>('premium');
   const [newsFilter, setNewsFilter] = useState<NewsCategory | 'todos'>('todos');
   const [seasonCountdown, setSeasonCountdown] = useState(() => getSeasonCountdown());
   const [shopNow, setShopNow] = useState<Date>(() => new Date());
@@ -351,34 +351,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
     return saveData.equippedEmote === item.id;
   };
 
-  useEffect(() => {
-    if (activeTab !== 'battlepass') return;
-    try {
-      if (passPage === 11) {
-        onPreviewBattlePassItem(
-          {
-            tier: 100,
-            page: 10,
-            xpRequired: 0,
-            premiumReward: {
-              kind: 'cosmetic',
-              cosmeticId: 'skin_midgard',
-              label: 'Midgärd — Guerreiro Arco-Íris',
-              rarity: 'mythic',
-            },
-          },
-          'premium'
-        );
-        return;
-      }
-      const tierObj = BATTLE_PASS_TIERS.find((t) => t.tier === selectedTier) ?? BATTLE_PASS_TIERS[0];
-      const effectiveTrack =
-        selectedTrack === 'free' && !tierObj.freeReward ? 'premium' : selectedTrack;
-      onPreviewBattlePassItem(tierObj, effectiveTrack);
-    } catch (err) {
-      console.warn('[BattlePass] Erro ao atualizar prévia 3D:', err);
-    }
-  }, [activeTab, passPage, selectedTier, selectedTrack, onPreviewBattlePassItem]);
+
 
   useEffect(() => {
     if (activeTab !== 'locker' || !onPreviewLockerItem) return;
@@ -1085,423 +1058,23 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
   }
 
   // =========================================================================
-  // =========================================================================
-  // PASSE DE BATALHA TEMPORADA 1: 150 ITENS ÚNICOS · 11 PÁGINAS + SECRETA
+  // PASSE DE BATALHA TEMPORADA 1: REDESIGN AAA (150 ITENS ÚNICOS · 11 PÁGINAS)
   // =========================================================================
   if (activeTab === 'battlepass') {
-    const activePageData =
-      SEASON_1_PASS_PAGES.find((p) => p.page === passPage) ?? SEASON_1_PASS_PAGES[0];
-    const isSecretPage = Boolean(activePageData.isSecret);
-    const activeItem =
-      activePageData.items.find((it) => it.id === selectedPassItemId) ?? activePageData.items[0];
-    const claimedItemIds = saveData.claimedBattlePassItemIds ?? [];
-    const isItemClaimed = claimedItemIds.includes(activeItem.id);
-    const isItemUnlocked = level >= activeItem.tierRequired;
-    const canClaimItem =
-      isItemUnlocked && !isItemClaimed && (activeItem.free || saveData.hasPremiumPass);
-
-    const activeRarity = RARITY_COLORS[activeItem.rarity];
-    const activeCosmetic =
-      activeItem.kind === 'cosmetic' && activeItem.cosmeticId
-        ? getCosmetic(activeItem.cosmeticId)
-        : null;
-
-    const CAT_LABELS: Record<BattlePassItemEntry['category'], string> = {
-      skin: 'Skin',
-      spray: 'Spray',
-      pickaxe: 'Picareta',
-      glider: 'Asa-Delta',
-      emote: 'Emote',
-      weapon_skin: 'Skin de Arma',
-      wrap: 'Wrap',
-      music_track: 'Trilha',
-      loading_screen: 'Tela de Carr.',
-      banner: 'Banner',
-      icon: 'Ícone',
-      backbling: 'Mochila',
-      bcoins: 'B-Coins',
-    };
-
-    const midgardCosmetic = getCosmetic('skin_midgard');
-    const midgardChecklist = [
-      { label: 'Passe de Batalha Premium', done: saveData.hasPremiumPass, progress: saveData.hasPremiumPass ? 'ATIVO' : '0/1' },
-      { label: 'Nível 100 do Passe', done: level >= 100, progress: `${Math.min(level, 100)}/100` },
-      { label: 'Derrotar Chefão Midgärd 1x na Caverna Esquecida', done: saveData.midgardBossKills >= 1, progress: `${Math.min(saveData.midgardBossKills, 1)}/1` },
-      { label: 'Abrir 50 Baús na Ilha', done: saveData.chestsOpened >= 50, progress: `${Math.min(saveData.chestsOpened, 50)}/50` },
-      { label: '25 Eliminações com Espingarda', done: saveData.shotgunElims >= 25, progress: `${Math.min(saveData.shotgunElims, 25)}/25` },
-    ];
-    const midgardReady = midgardChecklist.every((c) => c.done) && !saveData.midgardClaimed;
-
     return (
-      <BattlePassErrorBoundary resetKey={`${passPage}-${activeItem.id}`}>
-        <div
-          data-testid="battlepass-tab"
-          className="fixed inset-x-0 top-14 sm:top-16 bottom-0 z-20 pointer-events-none flex flex-col lg:flex-row justify-between p-3 sm:p-5 gap-4 overflow-y-auto lg:overflow-hidden"
-        >
-          <div className="pointer-events-auto w-full lg:w-[60%] fn-card rounded-3xl p-3 sm:p-4 flex flex-col max-h-[68vh] lg:max-h-full overflow-y-auto">
-            {/* Season 1 Live Countdown Banner */}
-            <div className="mb-3 px-3 py-2 rounded-xl bg-gradient-to-r from-[#7F1D1D] via-[#0F172A] to-[#0C4A6E] border-2 border-[#FFE600] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-hud font-black uppercase text-[#FFE600]">
-                <Clock className="w-4 h-4 shrink-0" />
-                <span>TEMPORADA 1 TERMINA EM {SEASON_1_END_LABEL}</span>
-              </div>
-              <span
-                data-testid="bp-season-countdown"
-                className="font-mono-num text-xs sm:text-sm font-black text-white"
-              >
-                {seasonCountdown.formatted}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-white/15">
-              <div>
-                <div className="text-[11px] font-hud font-black uppercase text-[#FFE600]">
-                  TEMPORADA 1 · {SEASON_1_PASS_ITEMS.length} ITENS ÚNICOS · 11 PÁGINAS (ZERO REPETIÇÃO)
-                </div>
-                <h2 className="font-hud text-xl sm:text-2xl font-black uppercase text-white fn-text-outline">
-                  PÁG. {activePageData.page} — {activePageData.title}
-                </h2>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="text-right min-w-[108px]">
-                  <div className="font-mono-num text-sm font-black text-[#FFE600]">
-                    Nível {level} / 100
-                  </div>
-                  <div className="font-mono-num text-[10px] text-[#38BDF8]">
-                    {currentXp}/{nextLevelXp} XP
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-[#090D16] border border-white/20 mt-0.5 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#FFE600] to-[#FF9500]"
-                      style={{ width: `${Math.min(100, (currentXp / nextLevelXp) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-                {!saveData.hasPremiumPass && (
-                  <button
-                    onClick={() => {
-                      if (saveData.bcoins < BATTLE_PASS_PRICE) setBuyCoinsModalOpen(true);
-                      else onBuyPremiumPass();
-                    }}
-                    className="fn-btn px-3 py-2 rounded-xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-[11px] uppercase fn-text-outline flex items-center gap-1 cursor-pointer"
-                  >
-                    <Crown className="w-3.5 h-3.5" />
-                    <span>COMPRAR PASSE</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* 11 Pages Strip */}
-            <div className="flex items-center gap-1.5 mb-3 overflow-x-auto py-1 shrink-0 min-h-[50px]">
-              <button
-                onClick={() => {
-                  const next = Math.max(1, passPage - 1);
-                  setPassPage(next);
-                  setSelectedPassItemId(SEASON_1_PASS_PAGES[next - 1].items[0].id);
-                }}
-                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[36px]"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              {SEASON_1_PASS_PAGES.map((pg) => {
-                const active = passPage === pg.page;
-                return (
-                  <button
-                    key={pg.page}
-                    data-testid={`bp-page-${pg.page}`}
-                    onClick={() => {
-                      setPassPage(pg.page);
-                      setSelectedPassItemId(pg.items[0].id);
-                    }}
-                    className={`fn-btn flex items-center gap-1.5 px-2.5 py-1 rounded-xl border-2 text-[11px] font-hud font-black whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
-                      active
-                        ? pg.isSecret
-                          ? 'bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] border-white'
-                          : 'bg-[#FFE600] text-[#090D16] border-white'
-                        : pg.isSecret
-                          ? 'bg-[#091224] text-[#FF2E88] border-[#FF2E88]'
-                          : 'bg-[#091224] border-white/15 text-slate-200 hover:border-[#38BDF8]'
-                    }`}
-                  >
-                    <img
-                      src={pg.portraitUrl}
-                      alt={pg.skinName}
-                      onError={(e) => {
-                        e.currentTarget.style.visibility = 'hidden';
-                      }}
-                      className="w-5 h-5 rounded object-cover object-top border border-black/40 bg-[#1E293B]"
-                    />
-                    <span>{pg.isSecret ? '11 · SECRETA' : `Pág. ${pg.page}`}</span>
-                  </button>
-                );
-              })}
-
-              <button
-                onClick={() => {
-                  const next = Math.min(11, passPage + 1);
-                  setPassPage(next);
-                  setSelectedPassItemId(SEASON_1_PASS_PAGES[next - 1].items[0].id);
-                }}
-                className="fn-btn p-2 rounded-xl bg-[#091224] text-white border border-white/25 cursor-pointer shrink-0 min-h-[36px]"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Page Hero Skin Banner with Real Photo */}
-            <div
-              className="mb-3 rounded-2xl p-3 border-2 flex items-center gap-3 bg-[#090D16]/90 shrink-0"
-              style={{ borderColor: activePageData.themeColor }}
-            >
-              <img
-                src={activePageData.portraitUrl}
-                alt={activePageData.skinName}
-                onError={(e) => {
-                  e.currentTarget.style.visibility = 'hidden';
-                }}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover object-top border-2 border-white/70 shrink-0 bg-[#1E293B]"
-              />
-              <div className="min-w-0">
-                <div className="text-[10px] font-hud font-black uppercase text-[#FFE600]">
-                  {isSecretPage
-                    ? 'SECRETA · PÁGINA 11 · EXCLUSIVA'
-                    : `SKIN DA PÁGINA ${activePageData.page} · ${activePageData.items.length} ITENS ÚNICOS`}
-                </div>
-                <div className="font-display text-lg sm:text-xl font-black italic text-white leading-tight truncate">
-                  {activePageData.skinName}
-                </div>
-                <div className="text-xs text-slate-300 truncate">{activePageData.subtitle}</div>
-              </div>
-            </div>
-
-            {/* Unique Themed Items Grid (All mandatory categories!) */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-              {activePageData.items.map((item) => {
-                const selected = item.id === activeItem.id;
-                const unlocked = level >= item.tierRequired;
-                const claimed = claimedItemIds.includes(item.id);
-                const rColor = RARITY_COLORS[item.rarity];
-                const showPhoto =
-                  item.category === 'skin' || item.category === 'loading_screen';
-
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => setSelectedPassItemId(item.id)}
-                    className={`text-left p-2 rounded-xl border-2 cursor-pointer flex flex-col justify-between min-h-[118px] transition-transform ${
-                      selected
-                        ? 'bg-[#FFE600] text-[#090D16] border-white -translate-y-0.5'
-                        : 'bg-[#090D16] text-white border-white/15 hover:border-[#38BDF8]'
-                    }`}
-                    style={{
-                      borderBottomColor: selected ? '#090D16' : rColor.hex,
-                      borderBottomWidth: '4px',
-                    }}
-                  >
-                    <div className="flex items-center justify-between text-[9px] font-black w-full">
-                      <span className={selected ? 'text-[#090D16]' : 'text-[#FDE047]'}>
-                        #{item.globalIndex} · {CAT_LABELS[item.category]}
-                      </span>
-                      {claimed ? (
-                        <Check className="w-3.5 h-3.5 text-[#22C55E]" />
-                      ) : !unlocked ? (
-                        <Lock className="w-3 h-3 opacity-60" />
-                      ) : null}
-                    </div>
-
-                    <div className="flex items-center justify-center my-1">
-                      {item.kind === 'bcoins' ? (
-                        <div className="w-12 h-12 rounded-lg bg-[#1E293B] border border-[#FACC15] flex items-center justify-center">
-                          <Coins className="w-7 h-7 text-[#FACC15]" />
-                        </div>
-                      ) : showPhoto && item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.label}
-                          onError={(e) => {
-                            e.currentTarget.style.visibility = 'hidden';
-                          }}
-                          className="w-12 h-12 rounded-lg object-cover object-top border border-white/40 bg-[#1E293B]"
-                        />
-                      ) : (
-                        <CosmeticThumbnail
-                          previewKey={item.cosmeticId ?? 'bcoins'}
-                          rarity={item.rarity}
-                          size={64}
-                          autoSpin={false}
-                          className="w-12 h-12 rounded-lg border border-white/30"
-                        />
-                      )}
-                    </div>
-
-                    <div>
-                      <div className="font-display text-[10px] font-black leading-tight line-clamp-1">
-                        {item.label}
-                      </div>
-                      <div
-                        className="text-[9px] font-bold"
-                        style={{ color: selected ? '#090D16' : rColor.hex }}
-                      >
-                        {item.free ? 'Grátis' : 'Premium'} · Nv.{item.tierRequired}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {isSecretPage && (
-              <div className="mt-3 p-3 rounded-xl bg-[#090D16] border-2 border-[#FF2E88] space-y-1.5">
-                <div className="text-[11px] font-hud font-black text-[#FF2E88]">
-                  DESAFIOS SECRETOS DE MIDGÅRD ARCO-ÍRIS
-                </div>
-                {midgardChecklist.map((req) => (
-                  <div key={req.label} className="flex items-center justify-between text-[11px]">
-                    <span className={req.done ? 'text-[#4ADE80] font-bold' : 'text-slate-300'}>
-                      {req.done ? '✓ ' : '• '} {req.label}
-                    </span>
-                    <span className="font-mono-num font-black text-[#FFE600]">{req.progress}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Right Panel: Selected Reward Preview */}
-          <div className="pointer-events-none w-full lg:w-[38%] flex flex-col justify-end">
-            <div className="pointer-events-auto fn-card rounded-3xl p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="font-hud text-xs font-black uppercase" style={{ color: activeRarity.hex }}>
-                  {activeRarity.label} · {CAT_LABELS[activeItem.category]} · ITEM #{activeItem.globalIndex}/150
-                </span>
-                <span className="px-2 py-0.5 rounded bg-[#090D16] border border-white/20 text-[10px] font-bold text-[#FFE600]">
-                  {activeItem.free ? 'GRÁTIS' : 'PREMIUM'}
-                </span>
-              </div>
-
-              <div className="flex items-start gap-3 mb-4">
-                {activeItem.kind === 'bcoins' ? (
-                  <div className="w-24 h-24 rounded-2xl bg-[#1E293B] border-2 border-[#FACC15] flex items-center justify-center shrink-0">
-                    <Coins className="w-12 h-12 text-[#FACC15]" />
-                  </div>
-                ) : activeItem.imageUrl &&
-                  (activeItem.category === 'skin' || activeItem.category === 'loading_screen') ? (
-                  <img
-                    src={activeItem.imageUrl}
-                    alt={activeItem.label}
-                    onError={(e) => {
-                      e.currentTarget.style.visibility = 'hidden';
-                    }}
-                    className="w-24 h-24 rounded-2xl object-cover object-top border-2 border-[#FFD400] shrink-0 bg-[#1E293B]"
-                  />
-                ) : (
-                  <CosmeticThumbnail
-                    previewKey={activeCosmetic ? activeCosmetic.id : 'bcoins'}
-                    rarity={activeItem.rarity}
-                    size={108}
-                    autoSpin={false}
-                    className="w-24 h-24 rounded-2xl border-2 border-[#FFD400] shrink-0"
-                  />
-                )}
-                <div className="min-w-0">
-                  <h3 className="font-hud text-xl font-black uppercase text-white fn-text-outline mb-1">
-                    {activeItem.label}
-                  </h3>
-                  <p className="text-xs text-slate-200 leading-relaxed">{activeItem.description}</p>
-                </div>
-              </div>
-
-              {isSecretPage && midgardReady && activeItem.category === 'skin' ? (
-                <button
-                  onClick={onClaimMidgardSecret}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF2E88] via-[#FFD400] to-[#00D4FF] text-[#090D16] font-hud font-black text-sm uppercase cursor-pointer"
-                >
-                  RESGATAR MIDGÅRD ARCO-ÍRIS!
-                </button>
-              ) : isItemClaimed ? (
-                <div className="w-full py-3 rounded-2xl bg-[#16A34A] text-white font-hud font-black text-sm text-center">
-                  RECOMPENSA RESGATADA
-                </div>
-              ) : canClaimItem ? (
-                <button
-                  onClick={() => onClaimPassItem?.(activeItem)}
-                  className="fn-btn w-full py-3 min-h-[46px] rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud text-base font-black uppercase fn-text-outline cursor-pointer"
-                >
-                  RESGATAR ITEM
-                </button>
-              ) : !isItemUnlocked ? (
-                <div className="w-full py-3 rounded-2xl bg-[#090D16] text-slate-300 border border-white/15 font-semibold text-xs text-center">
-                  Alcance o Nível {activeItem.tierRequired} para desbloquear
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <button
-                    onClick={() => {
-                      if (saveData.bcoins < BATTLE_PASS_PRICE) setBuyCoinsModalOpen(true);
-                      else onBuyPremiumPass();
-                    }}
-                    className="fn-btn w-full py-2.5 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#FFE600] to-[#FF9500] font-hud font-black text-xs uppercase fn-text-outline cursor-pointer"
-                  >
-                    PASSE - 15.000.000 B-Coins
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (saveData.bcoins < BATTLE_PASS_BUNDLE_PRICE) setBuyCoinsModalOpen(true);
-                      else onBuyPassBundle50();
-                    }}
-                    className="fn-btn w-full py-2.5 rounded-2xl hud-btn-fn bg-gradient-to-b from-[#00E5FF] to-[#0284C7] text-white font-hud font-black text-xs uppercase cursor-pointer"
-                  >
-                    PASSE NÍVEL 50 - 25.000.000 B-Coins
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {passCelebration && (
-            <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center pt-20">
-              <div className="px-6 py-3 bg-[#FFE600] text-[#090D16] comic-plate-lg font-display text-lg font-black">
-                PASSE PREMIUM DESBLOQUEADO!
-              </div>
-            </div>
-          )}
-
-          {buyCoinsModalOpen && (
-            <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/85 p-4">
-              <div className="boom-metal-bg comic-plate-lg max-w-md w-full p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#FF3366]/50">
-                  <h3 className="font-display text-xl font-black italic text-[#FF3366] flex items-center gap-2">
-                    <Coins className="w-5 h-5" /> SALDO INSUFICIENTE
-                  </h3>
-                  <button
-                    onClick={() => setBuyCoinsModalOpen(false)}
-                    className="px-3 py-1 bg-[#FF3366] text-white font-display text-xs font-black border-2 border-[#090D16] cursor-pointer"
-                  >
-                    FECHAR
-                  </button>
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  Saldo atual:{' '}
-                  <strong className="text-[#FFE600] font-mono-num">
-                    {saveData.bcoins.toLocaleString('pt-BR')} B-Coins
-                  </strong>
-                  . Jogue partidas e complete missões para acumular mais B-Coins!
-                </p>
-                <button
-                  onClick={() => {
-                    setBuyCoinsModalOpen(false);
-                    onNavigateTab?.('play');
-                  }}
-                  className="w-full py-3 rounded-xl bg-[#FFE600] text-[#090D16] font-display text-sm font-black cursor-pointer"
-                >
-                  JOGAR AGORA
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+      <BattlePassErrorBoundary resetKey={activeTab}>
+        <BattlePassScreen
+          saveData={saveData}
+          passCelebration={passCelebration}
+          onBuyPremiumPass={onBuyPremiumPass}
+          onBuyPassBundle50={onBuyPassBundle50}
+          onBuyLevels={(levels) => onBuyLevels?.(levels) ?? false}
+          onGiftPass={(name) => onGiftPass?.(name) ?? false}
+          onClaimPassItem={onClaimPassItem}
+          onClaimMidgardSecret={onClaimMidgardSecret}
+          onPreviewPassEntry={onPreviewPassEntry}
+          onNavigateTab={onNavigateTab}
+        />
       </BattlePassErrorBoundary>
     );
   }
