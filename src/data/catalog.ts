@@ -18,7 +18,8 @@ import {
 export const MAP_SIZE = 2200;
 export const MAP_HALF = MAP_SIZE / 2; // 1100m half-extent around 3D Battle Royale Map.glb
 
-export const MAP_GLB_URL = '/3D%20Battle%20Royale%20Map.glb';
+export const MAP_GLB_URL =
+  'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/3D%20Battle%20Royale%20Map.glb';
 export const MAP_GLB_FALLBACK_URL =
   'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/3D%20Battle%20Royale%20Map.glb';
 
