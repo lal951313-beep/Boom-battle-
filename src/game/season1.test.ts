@@ -21,6 +21,7 @@ import {
 } from '../data/season1Data';
 import { POIS } from '../data/catalog';
 import {
+  detectMobileDevice,
   getMaxVisibleGrass,
   getMaxVisibleTrees,
   HOUSE_LOAD_DIST,
@@ -30,6 +31,7 @@ import {
   shouldUnloadDistance,
   TEMPLE_LOAD_DIST,
   TEMPLE_UNLOAD_DIST,
+  WORLD_GLB_URLS,
 } from '../engine/lazyWorldStreamer';
 import { sampleProceduralTerrain } from '../engine/proceduralTerrain';
 import { resolveGraphicsConfig } from './rules';
@@ -233,7 +235,7 @@ test('Performance mode disables shadows/particles and caps FPS cleanly', () => {
       buildSensitivity: 1,
       graphicsQuality: 'performance',
       performanceMode: true,
-      fpsLimit: 30,
+      fpsLimit: 60,
       sfxVolume: 0.8,
       musicVolume: 0.4,
       voiceVolume: 0.8,
@@ -244,5 +246,19 @@ test('Performance mode disables shadows/particles and caps FPS cleanly', () => {
   assert.equal(cfg.performanceMode, true);
   assert.equal(cfg.shadowsEnabled, false);
   assert.equal(cfg.particlesEnabled, false);
-  assert.equal(cfg.fpsLimit, 30);
+  assert.equal(cfg.fpsLimit, 60);
 });
+
+test('WORLD_GLB_URLS uses exact official GitHub RAW URLs and exports mobile detector', () => {
+  assert.deepEqual(WORLD_GLB_URLS, {
+    greekTemple: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/greek_temple.glb',
+    greekAmphoras: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/greek_amphoras_set_02.glb',
+    house: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/living_roomkitchenbedroom.glb',
+    fantasyTree: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/fantasy_tree.glb',
+    mushroomTree: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/mushroom__tree.glb',
+    leafTree: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/leaf_tree.glb',
+    realisticGrass: 'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/realistic_grass.glb',
+  });
+  assert.equal(typeof detectMobileDevice(), 'boolean');
+});
+

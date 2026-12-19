@@ -828,7 +828,10 @@ export const MatchHud: React.FC<MatchHudProps> = ({
               <img
                 src={hud.npcDialogue.portraitUrl}
                 alt={hud.npcDialogue.name}
-                className="w-16 h-16 rounded-xl object-cover object-top border-2 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.style.visibility = 'hidden';
+                }}
+                className="w-16 h-16 rounded-xl object-cover object-top border-2 shrink-0 bg-[#1E293B]"
                 style={{ borderColor: hud.npcDialogue.accentColor }}
               />
               <div className="flex-1 min-w-0">

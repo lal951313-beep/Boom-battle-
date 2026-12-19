@@ -120,6 +120,11 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
   autoSpin = true,
 }) => {
   const [hovered, setHovered] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [previewKey]);
 
   const cosmetic: CosmeticItem | null =
     COSMETICS.find((c) => c.id === previewKey) ??
@@ -130,9 +135,9 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
   const portraitUrl = cosmetic?.portraitUrl;
   const cropIdx = cosmetic?.portraitCropIndex;
 
-  if (!portraitUrl) {
+  if (!portraitUrl || imgError) {
     return (
-      <div className={`relative overflow-hidden ${className}`}>
+      <div className={`relative overflow-hidden bg-[#64748B] ${className}`}>
         <Mini3DCanvas
           previewKey={previewKey}
           rarity={rarity}
@@ -150,7 +155,7 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`relative overflow-hidden bg-[#070E1E] ${className}`}
+      className={`relative overflow-hidden bg-[#64748B] ${className}`}
     >
       {hovered ? (
         <Mini3DCanvas
@@ -166,6 +171,7 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
             src={portraitUrl}
             alt={cosmetic?.name ?? previewKey}
             loading="lazy"
+            onError={() => setImgError(true)}
             className="h-full w-[400%] max-w-none object-cover object-top select-none"
             style={{ marginLeft: `-${cropIdx * 100}%` }}
           />
@@ -175,6 +181,7 @@ export const CosmeticThumbnail: React.FC<CosmeticThumbnailProps> = ({
           src={portraitUrl}
           alt={cosmetic?.name ?? previewKey}
           loading="lazy"
+          onError={() => setImgError(true)}
           className="w-full h-full object-cover object-top select-none"
         />
       )}

@@ -62,7 +62,7 @@ import {
   createVehicleMesh,
   VehicleRig,
 } from './characterMesh';
-import { disposeObject3D, instantiateGlbProp, loadGlbAsset } from './glbLoader';
+import { disposeObject3D, instantiateGlbProp, loadGlbAsset, unloadGlbAsset } from './glbLoader';
 import {
   AMPHORA_LOAD_DIST,
   AMPHORA_UNLOAD_DIST,
@@ -71,10 +71,10 @@ import {
   HOUSE_LOAD_DIST,
   HOUSE_UNLOAD_DIST,
   MAX_VISIBLE_HOUSES,
-  TEMPLE_LOAD_DIST,
   TEMPLE_UNLOAD_DIST,
   TREE_LOAD_DIST,
   TREE_UNLOAD_DIST,
+  WORLD_GLB_URLS,
   getMaxVisibleGrass,
   getMaxVisibleTrees,
   selectNearestIndices,
@@ -285,9 +285,10 @@ export class BattleRoyaleEngine {
   private templePos = { x: 210, z: -260 };
   private templeGroup: THREE.Group | null = null;
   private templeFallback: THREE.Group | null = null;
-  private templeGlbLoaded = false;
+  private templeGlbFailed = false;
   private templeLoading = false;
   private amphorasLoaded = false;
+  private amphorasFailed = false;
   private amphorasLoading = false;
   private greekAmphoras: Array<{
     mesh: THREE.Object3D;
@@ -305,6 +306,7 @@ export class BattleRoyaleEngine {
     glbObj: THREE.Object3D | null;
     fallback: THREE.Group | null;
     loading: boolean;
+    failed: boolean;
   }> = [];
   private treeSlots: Array<{
     x: number;
@@ -313,10 +315,13 @@ export class BattleRoyaleEngine {
     scale: number;
     rotY: number;
     obj: THREE.Object3D | null;
+    fallback: THREE.Group | null;
     loading: boolean;
+    failed: boolean;
   }> = [];
   private grassGroup: THREE.Group | null = null;
   private grassLoaded = false;
+  private grassFailed = false;
   private grassLoading = false;
   private worldRes!: WorldBuildResult;
   private colliders: ColliderBox[] = [];
@@ -1035,117 +1040,46 @@ export class BattleRoyaleEngine {
     this.handleResize();
   }
 
-  private createMarbleTempleFallback(): THREE.Group {
+  private createGrayCube(width: number, height: number, depth: number): THREE.Group {
     const group = new THREE.Group();
-    const marble = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.55, metalness: 0.08 });
-    const gold = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.35, metalness: 0.6 });
-
-    const base = new THREE.Mesh(new THREE.BoxGeometry(22, 1.4, 18), marble);
-    base.position.y = 0.7;
-    group.add(base);
-
-    const step = new THREE.Mesh(new THREE.BoxGeometry(25, 0.7, 21), marble);
-    step.position.y = 0.35;
-    group.add(step);
-
-    const colGeo = new THREE.CylinderGeometry(0.65, 0.78, 8.2, 8);
-    const colPositions: Array<[number, number]> = [
-      [-9, -7], [-4.5, -7], [0, -7], [4.5, -7], [9, -7],
-      [-9, 7], [-4.5, 7], [4.5, 7], [9, 7],
-      [-9, -2.5], [-9, 2.5], [9, -2.5], [9, 2.5],
-    ];
-    for (const [cx, cz] of colPositions) {
-      const col = new THREE.Mesh(colGeo, marble);
-      col.position.set(cx, 5.2, cz);
-      group.add(col);
-    }
-
-    const roofBase = new THREE.Mesh(new THREE.BoxGeometry(23, 1.2, 19), marble);
-    roofBase.position.y = 9.7;
-    group.add(roofBase);
-
-    const pediment = new THREE.Mesh(new THREE.ConeGeometry(12.5, 3.6, 4), gold);
-    pediment.rotation.y = Math.PI / 4;
-    pediment.scale.set(1.3, 1, 1.05);
-    pediment.position.y = 11.9;
-    group.add(pediment);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x808080 });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
+    mesh.position.y = height * 0.5;
+    group.add(mesh);
     return group;
   }
 
-  private createSimpleHouseFallback(): THREE.Group {
-    const g = new THREE.Group();
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#E2D4B7', roughness: 0.85 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#B45309', roughness: 0.75 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.7 });
-
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.35, 8.5), trimMat);
-    floor.position.y = 0.175;
-    g.add(floor);
-
-    // Walls with open front doorway
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(10, 4.2, 0.4), wallMat);
-    backWall.position.set(0, 2.25, -4.05);
-    g.add(backWall);
-
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.2, 8.5), wallMat);
-    leftWall.position.set(-4.8, 2.25, 0);
-    g.add(leftWall);
-
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.2, 8.5), wallMat);
-    rightWall.position.set(4.8, 2.25, 0);
-    g.add(rightWall);
-
-    const frontL = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.2, 0.4), wallMat);
-    frontL.position.set(-3.1, 2.25, 4.05);
-    g.add(frontL);
-
-    const frontR = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.2, 0.4), wallMat);
-    frontR.position.set(3.1, 2.25, 4.05);
-    g.add(frontR);
-
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(7.8, 2.8, 4), roofMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.12, 1, 0.94);
-    roof.position.y = 5.75;
-    g.add(roof);
-    return g;
+  private removeAndDispose(obj: THREE.Object3D | null | undefined) {
+    if (!obj) return;
+    this.scene.remove(obj);
+    disposeObject3D(obj);
   }
 
-  private createMushroomTreeFallback(scale: number): THREE.Group {
-    const g = new THREE.Group();
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45 * scale, 0.72 * scale, 4.6 * scale, 8),
-      new THREE.MeshStandardMaterial({ color: '#F5F5DC', roughness: 0.85 })
-    );
-    stem.position.y = 2.3 * scale;
-    g.add(stem);
-
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(2.6 * scale, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      new THREE.MeshStandardMaterial({ color: '#E11D48', emissive: '#881337', emissiveIntensity: 0.25, roughness: 0.55 })
-    );
-    cap.position.y = 4.2 * scale;
-    g.add(cap);
-    return g;
-  }
-
-  private createAmphoraFallback(): THREE.Group {
-    const g = new THREE.Group();
-    const clay = new THREE.MeshStandardMaterial({ color: '#C27442', roughness: 0.72 });
-    const rim = new THREE.MeshStandardMaterial({ color: '#FDE68A', roughness: 0.5, metalness: 0.2 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.9, 8), clay);
-    body.position.y = 0.45;
-    g.add(body);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.34, 8), rim);
-    neck.position.y = 1.05;
-    g.add(neck);
-    return g;
+  private applyLowTextureCap(root: THREE.Object3D, isPerfMode: boolean) {
+    if (!isPerfMode && !this.isSoftwareGl) return;
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        const std = m as THREE.MeshStandardMaterial;
+        for (const tex of [std.map, std.normalMap, std.roughnessMap, std.metalnessMap, std.emissiveMap]) {
+          if (tex) {
+            tex.anisotropy = 1;
+            tex.needsUpdate = true;
+          }
+        }
+      }
+    });
   }
 
   private initLazyWorldSlots() {
-    // 1. Templo Grego placeholder (GLB loads ONLY within 150m!)
+    // 1. Templo Grego simple gray cube placeholder (real RAW GLB loads ONLY within 150m!)
     const ty = groundHeightAt(this.templePos.x, this.templePos.z);
-    const fallbackTemple = this.createMarbleTempleFallback();
+    const fallbackTemple = this.createGrayCube(14, 9, 12);
     fallbackTemple.position.set(this.templePos.x, ty, this.templePos.z);
     this.scene.add(fallbackTemple);
     this.templeFallback = fallbackTemple;
@@ -1155,14 +1089,14 @@ export class BattleRoyaleEngine {
     this.spawnLootPickup('big_shield', this.templePos.x + 2, this.templePos.z + 1);
     this.spawnLootPickup('shotgun_epic', this.templePos.x, this.templePos.z - 4);
 
-    // 2. Breakable Greek amphora slots around temple (10 slots, GLB lazy-loaded < 120m)
+    // 2. Breakable Greek amphora slots around temple (10 slots, real RAW GLB lazy-loaded < 120m)
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2;
       const dist = 13 + (i % 2) * 3.5;
       const ax = this.templePos.x + Math.cos(ang) * dist;
       const az = this.templePos.z + Math.sin(ang) * dist;
       const ay = groundHeightAt(ax, az);
-      const ampMesh = this.createAmphoraFallback();
+      const ampMesh = this.createGrayCube(0.6, 0.9, 0.6);
       ampMesh.position.set(ax, ay, az);
       this.scene.add(ampMesh);
       this.greekAmphoras.push({ mesh: ampMesh, glbMesh: null, x: ax, y: ay, z: az, hp: 35, broken: false });
@@ -1181,7 +1115,7 @@ export class BattleRoyaleEngine {
     ];
     houseCoords.forEach(([hx, hz, rotY], idx) => {
       const hy = groundHeightAt(hx, hz);
-      const fallback = this.createSimpleHouseFallback();
+      const fallback = this.createGrayCube(7.5, 4.2, 6.5);
       fallback.position.set(hx, hy, hz);
       fallback.rotation.y = rotY;
       fallback.visible = false;
@@ -1227,10 +1161,10 @@ export class BattleRoyaleEngine {
       this.spawnLootPickup(idx % 2 === 0 ? 'ar_rare' : 'shotgun_rare', hx - 1.4, hz);
       this.spawnLootPickup('mini_shield', hx + 1.5, hz - 1.2);
 
-      this.houseSlots.push({ x: hx, z: hz, rotY, glbObj: null, fallback, loading: false });
+      this.houseSlots.push({ x: hx, z: hz, rotY, glbObj: null, fallback, loading: false, failed: false });
     });
 
-    // 4. 30 Tree slots (lazy-loaded within 175m, capped by Performance Mode / software GL)
+    // 4. 30 Tree slots (lazy-loaded within 175m from official GitHub RAW URLs, capped by Performance Mode / software GL)
     const kinds: Array<'leaf' | 'fantasy' | 'mushroom'> = ['leaf', 'fantasy', 'mushroom'];
     for (let i = 0; i < 30; i++) {
       const ang = (i / 30) * Math.PI * 2 + 0.2;
@@ -1245,7 +1179,9 @@ export class BattleRoyaleEngine {
         scale: 0.9 + (i % 4) * 0.16,
         rotY: (i * 1.17) % (Math.PI * 2),
         obj: null,
+        fallback: null,
         loading: false,
+        failed: false,
       });
     }
 
@@ -1262,41 +1198,54 @@ export class BattleRoyaleEngine {
     const player = { x: this.px, z: this.pz };
     const isPerfMode = Boolean(this.settings.performanceMode || this.settings.graphicsQuality === 'performance');
 
-    // A) Templo Grego (< 150m load, > 220m hide)
+    // A) Templo Grego (< 150m load, > 220m real unload from memory)
     if (shouldLoadTemple(player, this.templePos)) {
       if (this.templeGroup) {
         this.templeGroup.visible = true;
         if (this.templeFallback) this.templeFallback.visible = false;
-      } else if (!this.templeGlbLoaded && !this.templeLoading && !this.isSoftwareGl) {
+      } else if (!this.templeGlbFailed && !this.templeLoading) {
         this.templeLoading = true;
-        loadGlbAsset('/greek_temple.glb')
+        loadGlbAsset(WORLD_GLB_URLS.greekTemple)
           .then((gltf) => {
             if (this.disposed) return;
             const obj = instantiateGlbProp(gltf, 26, 'bottom');
+            this.applyLowTextureCap(obj, isPerfMode);
             obj.position.set(this.templePos.x, groundHeightAt(this.templePos.x, this.templePos.z), this.templePos.z);
             this.scene.add(obj);
             this.templeGroup = obj;
-            this.templeGlbLoaded = true;
             if (this.templeFallback) this.templeFallback.visible = false;
           })
           .catch(() => {
-            // Missing or failed GLB: keep marble fallback cleanly without gray screen
-            this.templeGlbLoaded = true;
+            // Failed RAW GLB: keep simple gray cube without crashing
+            this.templeGlbFailed = true;
           })
           .finally(() => {
             this.templeLoading = false;
           });
       }
     } else if (shouldUnloadDistance(player, this.templePos, TEMPLE_UNLOAD_DIST)) {
-      if (this.templeGroup) this.templeGroup.visible = false;
+      if (this.templeGroup) {
+        this.removeAndDispose(this.templeGroup);
+        this.templeGroup = null;
+        unloadGlbAsset(WORLD_GLB_URLS.greekTemple);
+      }
       if (this.templeFallback) this.templeFallback.visible = true;
     }
 
-    // B) Greek Amphoras (< 120m load, > 180m hide)
+    // B) Greek Amphoras (< 120m load, > 180m real unload from memory)
     if (shouldUnloadDistance(player, this.templePos, AMPHORA_UNLOAD_DIST)) {
+      let hadGlb = false;
       for (const a of this.greekAmphoras) {
         a.mesh.visible = false;
-        if (a.glbMesh) a.glbMesh.visible = false;
+        if (a.glbMesh) {
+          this.removeAndDispose(a.glbMesh);
+          a.glbMesh = null;
+          hadGlb = true;
+        }
+      }
+      if (hadGlb) {
+        this.amphorasLoaded = false;
+        unloadGlbAsset(WORLD_GLB_URLS.greekAmphoras);
       }
     } else if (Math.hypot(player.x - this.templePos.x, player.z - this.templePos.z) <= AMPHORA_LOAD_DIST) {
       for (const a of this.greekAmphoras) {
@@ -1305,15 +1254,16 @@ export class BattleRoyaleEngine {
           else a.mesh.visible = true;
         }
       }
-      if (!this.amphorasLoaded && !this.amphorasLoading && !this.isSoftwareGl) {
+      if (!this.amphorasLoaded && !this.amphorasFailed && !this.amphorasLoading) {
         this.amphorasLoading = true;
-        loadGlbAsset('/greek_amphoras_set_02.glb')
+        loadGlbAsset(WORLD_GLB_URLS.greekAmphoras)
           .then((gltf) => {
             if (this.disposed) return;
             this.amphorasLoaded = true;
             for (const a of this.greekAmphoras) {
               if (a.broken) continue;
               const obj = instantiateGlbProp(gltf, 1.3, 'bottom');
+              this.applyLowTextureCap(obj, isPerfMode);
               obj.position.set(a.x, a.y, a.z);
               this.scene.add(obj);
               a.glbMesh = obj;
@@ -1321,7 +1271,7 @@ export class BattleRoyaleEngine {
             }
           })
           .catch(() => {
-            this.amphorasLoaded = true;
+            this.amphorasFailed = true;
           })
           .finally(() => {
             this.amphorasLoading = false;
@@ -1329,24 +1279,27 @@ export class BattleRoyaleEngine {
       }
     }
 
-    // C) Standardized Houses: ONLY the 3 closest within 165m visible/loaded
+    // C) Standardized Houses: ONLY the 3 closest within 165m loaded; distant unloaded from memory
     const activeHouses = new Set(
       selectNearestIndices(player, this.houseSlots, MAX_VISIBLE_HOUSES, HOUSE_LOAD_DIST)
     );
+    let anyHouseGlbMounted = false;
     this.houseSlots.forEach((slot, idx) => {
       const want = activeHouses.has(idx);
       if (want) {
         if (slot.glbObj) {
           slot.glbObj.visible = true;
           if (slot.fallback) slot.fallback.visible = false;
+          anyHouseGlbMounted = true;
         } else if (slot.fallback) {
           slot.fallback.visible = true;
-          if (!slot.loading && !this.isSoftwareGl) {
+          if (!slot.loading && !slot.failed) {
             slot.loading = true;
-            loadGlbAsset('/living_roomkitchenbedroom.glb')
+            loadGlbAsset(WORLD_GLB_URLS.house)
               .then((gltf) => {
                 if (this.disposed) return;
                 const obj = instantiateGlbProp(gltf, 10.5, 'bottom');
+                this.applyLowTextureCap(obj, isPerfMode);
                 obj.position.set(slot.x, groundHeightAt(slot.x, slot.z), slot.z);
                 obj.rotation.y = slot.rotY;
                 this.scene.add(obj);
@@ -1354,74 +1307,109 @@ export class BattleRoyaleEngine {
                 if (slot.fallback) slot.fallback.visible = false;
               })
               .catch(() => {
-                // Keep clean fallback house
+                slot.failed = true;
               })
               .finally(() => {
                 slot.loading = false;
               });
           }
         }
-      } else if (shouldUnloadDistance(player, slot, HOUSE_UNLOAD_DIST) || !want) {
-        if (slot.glbObj) slot.glbObj.visible = false;
+      } else {
+        if (slot.glbObj && (shouldUnloadDistance(player, slot, HOUSE_UNLOAD_DIST) || !want)) {
+          this.removeAndDispose(slot.glbObj);
+          slot.glbObj = null;
+        }
         if (slot.fallback) slot.fallback.visible = false;
       }
     });
+    if (!anyHouseGlbMounted && this.houseSlots.every((h) => !h.loading && !h.glbObj)) {
+      unloadGlbAsset(WORLD_GLB_URLS.house);
+    }
 
-    // D) Trees: strictly capped at 30 (12 perf / 8 software GL)
+    // D) Trees: strictly capped at 30 (12 perf / 8 software GL); distant unloaded from memory
     const maxTrees = getMaxVisibleTrees(isPerfMode, this.isSoftwareGl);
     const activeTrees = new Set(selectNearestIndices(player, this.treeSlots, maxTrees, TREE_LOAD_DIST));
+    const mountedTreeKinds = new Set<'leaf' | 'fantasy' | 'mushroom'>();
     this.treeSlots.forEach((slot, idx) => {
       const want = activeTrees.has(idx);
       if (want) {
         if (slot.obj) {
           slot.obj.visible = true;
+          mountedTreeKinds.add(slot.kind);
+          if (slot.fallback) slot.fallback.visible = false;
         } else if (!slot.loading) {
-          slot.loading = true;
-          if (this.isSoftwareGl) {
-            const fallback = this.createMushroomTreeFallback(slot.scale * 0.85);
-            fallback.position.set(slot.x, groundHeightAt(slot.x, slot.z), slot.z);
-            this.scene.add(fallback);
-            slot.obj = fallback;
-            slot.loading = false;
+          if (slot.failed) {
+            if (!slot.fallback) {
+              const cube = this.createGrayCube(1.4 * slot.scale, 3.6 * slot.scale, 1.4 * slot.scale);
+              cube.position.set(slot.x, groundHeightAt(slot.x, slot.z), slot.z);
+              this.scene.add(cube);
+              slot.fallback = cube;
+            }
+            slot.fallback.visible = true;
             return;
           }
+          slot.loading = true;
+          if (!slot.fallback) {
+            const cube = this.createGrayCube(1.4 * slot.scale, 3.6 * slot.scale, 1.4 * slot.scale);
+            cube.position.set(slot.x, groundHeightAt(slot.x, slot.z), slot.z);
+            this.scene.add(cube);
+            slot.fallback = cube;
+          }
+          slot.fallback.visible = true;
           const url =
             slot.kind === 'leaf'
-              ? '/leaf_tree.glb'
+              ? WORLD_GLB_URLS.leafTree
               : slot.kind === 'fantasy'
-                ? '/fantasy_tree.glb'
-                : '/mushroom__tree.glb';
+                ? WORLD_GLB_URLS.fantasyTree
+                : WORLD_GLB_URLS.mushroomTree;
           loadGlbAsset(url)
             .then((gltf) => {
               if (this.disposed) return;
               const obj = instantiateGlbProp(gltf, 7.5 * slot.scale, 'bottom');
+              this.applyLowTextureCap(obj, isPerfMode);
               obj.position.set(slot.x, groundHeightAt(slot.x, slot.z), slot.z);
               obj.rotation.y = slot.rotY;
               this.scene.add(obj);
               slot.obj = obj;
+              if (slot.fallback) slot.fallback.visible = false;
             })
             .catch(() => {
-              if (this.disposed || slot.obj) return;
-              if (slot.kind === 'mushroom') {
-                const fallback = this.createMushroomTreeFallback(slot.scale);
-                fallback.position.set(slot.x, groundHeightAt(slot.x, slot.z), slot.z);
-                this.scene.add(fallback);
-                slot.obj = fallback;
-              }
+              slot.failed = true;
             })
             .finally(() => {
               slot.loading = false;
             });
         }
-      } else if (slot.obj && shouldUnloadDistance(player, slot, TREE_UNLOAD_DIST)) {
-        slot.obj.visible = false;
+      } else if (shouldUnloadDistance(player, slot, TREE_UNLOAD_DIST)) {
+        if (slot.obj) {
+          this.removeAndDispose(slot.obj);
+          slot.obj = null;
+        }
+        if (slot.fallback) slot.fallback.visible = false;
+      } else {
+        if (slot.obj) mountedTreeKinds.add(slot.kind);
       }
     });
+    const treeUrlMap: Record<'leaf' | 'fantasy' | 'mushroom', string> = {
+      leaf: WORLD_GLB_URLS.leafTree,
+      fantasy: WORLD_GLB_URLS.fantasyTree,
+      mushroom: WORLD_GLB_URLS.mushroomTree,
+    };
+    for (const kind of ['leaf', 'fantasy', 'mushroom'] as const) {
+      if (!mountedTreeKinds.has(kind) && this.treeSlots.every((t) => t.kind !== kind || (!t.loading && !t.obj))) {
+        unloadGlbAsset(treeUrlMap[kind]);
+      }
+    }
 
-    // E) Grass: 1 single cached GLB model repeated up to 200 (40 perf / 0 software GL)
+    // E) Grass: 1 single cached GLB model instanced up to 200 (40 perf / 0 software GL)
     const maxGrass = getMaxVisibleGrass(isPerfMode, this.isSoftwareGl);
     if (maxGrass <= 0) {
-      if (this.grassGroup) this.grassGroup.visible = false;
+      if (this.grassGroup) {
+        this.removeAndDispose(this.grassGroup);
+        this.grassGroup = null;
+        this.grassLoaded = false;
+        unloadGlbAsset(WORLD_GLB_URLS.realisticGrass);
+      }
       return;
     }
     const grassAnchor = { x: this.px, z: this.pz };
@@ -1433,17 +1421,45 @@ export class BattleRoyaleEngine {
       if (distMoved <= GRASS_LOAD_DIST) {
         this.grassGroup.visible = true;
       } else if (distMoved > GRASS_UNLOAD_DIST) {
-        this.grassGroup.visible = false;
+        this.removeAndDispose(this.grassGroup);
+        this.grassGroup = null;
+        this.grassLoaded = false;
+        unloadGlbAsset(WORLD_GLB_URLS.realisticGrass);
       }
-    } else if (!this.grassLoaded && !this.grassLoading) {
+    } else if (!this.grassLoaded && !this.grassFailed && !this.grassLoading) {
       this.grassLoading = true;
-      loadGlbAsset('/realistic_grass.glb')
+      loadGlbAsset(WORLD_GLB_URLS.realisticGrass)
         .then((gltf) => {
           if (this.disposed) return;
-          this.grassLoaded = true;
-          const group = new THREE.Group();
-          group.position.set(grassAnchor.x, 0, grassAnchor.z);
+          let srcMesh: THREE.Mesh | null = null;
+          gltf.scene.traverse((child) => {
+            if (!srcMesh && (child as THREE.Mesh).isMesh) {
+              srcMesh = child as THREE.Mesh;
+            }
+          });
+          if (!srcMesh) {
+            this.grassFailed = true;
+            return;
+          }
+          const baseMesh = srcMesh as THREE.Mesh;
+          const geo = baseMesh.geometry.clone();
+          const rawMat = Array.isArray(baseMesh.material) ? baseMesh.material[0] : baseMesh.material;
+          const mat = rawMat.clone();
+          if (isPerfMode || this.isSoftwareGl) {
+            const std = mat as THREE.MeshStandardMaterial;
+            if (std.map) std.map.anisotropy = 1;
+          }
+          const box = new THREE.Box3().setFromBufferAttribute(geo.attributes.position as THREE.BufferAttribute);
+          const height = Math.max(0.01, box.max.y - box.min.y);
+          const normScale = 1.35 / height;
+          const yOffset = -box.min.y * normScale;
+
           const count = Math.min(maxGrass, 200);
+          const instanced = new THREE.InstancedMesh(geo, mat, count);
+          instanced.castShadow = false;
+          instanced.receiveShadow = false;
+          const dummy = new THREE.Object3D();
+          const tint = new THREE.Color();
           const snowMatTint = new THREE.Color('#E2F1FF');
           for (let i = 0; i < count; i++) {
             const ang = (i * 2.39996) % (Math.PI * 2);
@@ -1452,25 +1468,31 @@ export class BattleRoyaleEngine {
             const gz = Math.sin(ang) * r;
             const wx = grassAnchor.x + gx;
             const wz = grassAnchor.z + gz;
-            const patch = instantiateGlbProp(gltf, 1.35, 'bottom');
-            patch.position.set(gx, groundHeightAt(wx, wz), gz);
-            patch.rotation.y = ang;
+            dummy.position.set(gx, groundHeightAt(wx, wz) + yOffset, gz);
+            dummy.rotation.set(0, ang, 0);
+            dummy.scale.setScalar(normScale);
+            dummy.updateMatrix();
+            instanced.setMatrixAt(i, dummy.matrix);
             const terrain = sampleProceduralTerrain(wx, wz);
             if (terrain.biome === 'snow') {
-              patch.traverse((child) => {
-                const m = (child as THREE.Mesh).material;
-                if (m && 'color' in m && (m as THREE.MeshStandardMaterial).color) {
-                  (m as THREE.MeshStandardMaterial).color.lerp(snowMatTint, 0.55);
-                }
-              });
+              tint.copy(snowMatTint);
+            } else {
+              tint.setHex(0xffffff);
             }
-            group.add(patch);
+            instanced.setColorAt(i, tint);
           }
+          instanced.instanceMatrix.needsUpdate = true;
+          if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
+
+          const group = new THREE.Group();
+          group.position.set(grassAnchor.x, 0, grassAnchor.z);
+          group.add(instanced);
           this.scene.add(group);
           this.grassGroup = group;
+          this.grassLoaded = true;
         })
         .catch(() => {
-          this.grassLoaded = true;
+          this.grassFailed = true;
         })
         .finally(() => {
           this.grassLoading = false;
@@ -5953,9 +5975,7 @@ export class BattleRoyaleEngine {
       label: 'Templo Grego',
     });
     for (const h of this.houseSlots) {
-      if (h.glbObj?.visible || h.fallback?.visible) {
-        nearbyAllies.push({ x: h.x, z: h.z, kind: 'house', label: 'Casa' });
-      }
+      nearbyAllies.push({ x: h.x, z: h.z, kind: 'house', label: 'Casa' });
     }
 
     const bossDist = Math.round(Math.hypot(this.boss.x - this.px, this.boss.z - this.pz));

@@ -1020,6 +1020,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         <img
                           src={entry.imageUrl}
                           alt={entry.title}
+                          onError={(e) => {
+                            e.currentTarget.style.visibility = 'hidden';
+                          }}
                           className="w-full h-full object-cover object-top"
                         />
                         {isNew && (
@@ -1225,7 +1228,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                     <img
                       src={pg.portraitUrl}
                       alt={pg.skinName}
-                      className="w-5 h-5 rounded object-cover object-top border border-black/40"
+                      onError={(e) => {
+                        e.currentTarget.style.visibility = 'hidden';
+                      }}
+                      className="w-5 h-5 rounded object-cover object-top border border-black/40 bg-[#1E293B]"
                     />
                     <span>{pg.isSecret ? '11 · SECRETA' : `Pág. ${pg.page}`}</span>
                   </button>
@@ -1252,7 +1258,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
               <img
                 src={activePageData.portraitUrl}
                 alt={activePageData.skinName}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover object-top border-2 border-white/70 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.style.visibility = 'hidden';
+                }}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover object-top border-2 border-white/70 shrink-0 bg-[#1E293B]"
               />
               <div className="min-w-0">
                 <div className="text-[10px] font-hud font-black uppercase text-[#FFE600]">
@@ -1311,7 +1320,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         <img
                           src={item.imageUrl}
                           alt={item.label}
-                          className="w-12 h-12 rounded-lg object-cover object-top border border-white/40"
+                          onError={(e) => {
+                            e.currentTarget.style.visibility = 'hidden';
+                          }}
+                          className="w-12 h-12 rounded-lg object-cover object-top border border-white/40 bg-[#1E293B]"
                         />
                       ) : (
                         <CosmeticThumbnail
@@ -1379,7 +1391,10 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                   <img
                     src={activeItem.imageUrl}
                     alt={activeItem.label}
-                    className="w-24 h-24 rounded-2xl object-cover object-top border-2 border-[#FFD400] shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.style.visibility = 'hidden';
+                    }}
+                    className="w-24 h-24 rounded-2xl object-cover object-top border-2 border-[#FFD400] shrink-0 bg-[#1E293B]"
                   />
                 ) : (
                   <CosmeticThumbnail
@@ -1809,6 +1824,9 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                         <img
                           src={kit.imageUrl}
                           alt={kit.name}
+                          onError={(e) => {
+                            e.currentTarget.style.visibility = 'hidden';
+                          }}
                           className="w-full h-full object-cover object-top"
                         />
                         <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#DC2626] text-white text-[9px] font-black uppercase">
@@ -2380,7 +2398,7 @@ export const LobbyOverlays: React.FC<LobbyOverlaysProps> = ({
                             shadowsEnabled: false,
                             particlesEnabled: false,
                             lodDistance: 'short',
-                            fpsLimit: 30,
+                            fpsLimit: 60,
                           }
                         : {
                             performanceMode: false,

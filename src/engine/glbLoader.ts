@@ -66,6 +66,7 @@ export interface GlbCharacterInstance {
 
 const loaderSingleton = (() => {
   const gltfLoader = new GLTFLoader();
+  gltfLoader.setCrossOrigin('anonymous');
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('/draco/');
   dracoLoader.preload();
@@ -239,6 +240,16 @@ export function unloadUnusedGlbAssets(keepUrls: Set<string>): number {
     unloaded += 1;
   }
   return unloaded;
+}
+
+export function unloadGlbAsset(url: string): boolean {
+  const gltf = resolvedGltfCache.get(url);
+  if (!gltf) return false;
+  resolvedGltfCache.delete(url);
+  gltfPromiseCache.delete(url);
+  onLoadedListeners.delete(url);
+  disposeObject3DInternal(gltf.scene, true);
+  return true;
 }
 
 export function createNoModelCube(align: 'bottom' | 'center' = 'bottom'): THREE.Group {

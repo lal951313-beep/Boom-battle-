@@ -1,3 +1,20 @@
+export const WORLD_GLB_URLS = {
+  greekTemple:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/greek_temple.glb',
+  greekAmphoras:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/greek_amphoras_set_02.glb',
+  house:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/living_roomkitchenbedroom.glb',
+  fantasyTree:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/fantasy_tree.glb',
+  mushroomTree:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/mushroom__tree.glb',
+  leafTree:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/leaf_tree.glb',
+  realisticGrass:
+    'https://raw.githubusercontent.com/lal951313-beep/Boom-battle-/main/realistic_grass.glb',
+} as const;
+
 export const TEMPLE_LOAD_DIST = 150;
 export const TEMPLE_UNLOAD_DIST = 220;
 
@@ -62,13 +79,17 @@ export function getMaxVisibleGrass(performanceMode: boolean, isSoftwareGl: boole
   return performanceMode ? MAX_VISIBLE_GRASS_PERF : MAX_VISIBLE_GRASS;
 }
 
-export function detectWeakMobileDevice(): boolean {
+export function detectMobileDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
-  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+export function detectWeakMobileDevice(): boolean {
+  if (!detectMobileDevice()) return false;
   const nav = navigator as Navigator & { deviceMemory?: number };
   const lowRam = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4;
   const lowCores = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4;
   const narrowScreen = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 520;
-  return isMobileUa && (lowRam || lowCores || narrowScreen);
+  return lowRam || lowCores || narrowScreen;
 }

@@ -112,6 +112,9 @@ export const ChaleBoomTab: React.FC<ChaleBoomTabProps> = ({ save, onClaimNextGif
                 <img
                   src={selectedGift.imageUrl}
                   alt={selectedGift.title}
+                  onError={(e) => {
+                    e.currentTarget.style.visibility = 'hidden';
+                  }}
                   className="w-full h-full object-cover object-top"
                 />
               ) : (
@@ -190,6 +193,9 @@ export const ChaleBoomTab: React.FC<ChaleBoomTabProps> = ({ save, onClaimNextGif
                       <img
                         src={gift.imageUrl}
                         alt={gift.title}
+                        onError={(e) => {
+                          e.currentTarget.style.visibility = 'hidden';
+                        }}
                         className={`w-full h-full object-cover object-top ${claimed ? 'opacity-100' : isNext ? 'opacity-85' : 'opacity-45 grayscale'}`}
                       />
                     ) : (
